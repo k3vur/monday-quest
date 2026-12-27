@@ -9,6 +9,7 @@ export const MAX_SCREENSHOTS_PER_GAME = 30;
 export const MAX_IMPORT_BYTES = 15 * 1024 * 1024;
 export const MAX_RAWG_IMAGES_PER_GAME = 6;
 export const MAX_RAWG_RESPONSE_BYTES = 1024 * 1024;
+export const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 export const MAX_MEDIA_BYTES_TOTAL = 1024 * 1024 * 1024;
 export const MAX_GAMES_TOTAL = 1000;
 export const MIN_SESSION_SECRET_BYTES = 32;
