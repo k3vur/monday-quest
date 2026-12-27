@@ -1,13 +1,14 @@
 import { count } from "drizzle-orm";
-import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
+import type { BatchItem } from "drizzle-orm/batch";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { INVITE_TTL_DAYS } from "../../lib/config.ts";
 import { newId } from "../../lib/ids.ts";
 import { casts, gameRatings, games, inviteTokens, rounds, users, vetoes } from "./schema.ts";
 import type { DB } from "./client.ts";
-import type * as schema from "./schema.ts";
 import { getDb } from "./client.ts";
+import { runBatch } from "./batch.ts";
+import { dbDriver } from "./platform.ts";
 import { clearInviteFile, writeInviteFile } from "../auth/inviteFile.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -35,26 +36,30 @@ export async function seed(
     throw new Error("Database already has users; refusing to seed.");
   }
 
-  return await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
-    const adminId = newId();
-    const memberId = newId();
+  // Single-use demo guard above; every statement below is applied as one
+  // atomic multi-write via runBatch (an immediate transaction on sqlite, a D1
+  // batch on Workers). Seeding stays sqlite-only demo tooling.
+  const adminId = newId();
+  const memberId = newId();
 
-    tx.insert(users)
+  const finishedId = newId();
+  const playingId = newId();
+  const hadesId = newId();
+  const balatroId = newId();
+  const splitId = newId();
+  const bluePrinceId = newId();
+  const liesOfPId = newId();
+
+  const roundId = newId();
+  const inviteTokenId = newId();
+
+  const statements: BatchItem<"sqlite">[] = [
+    db.insert(users)
       .values([
         { id: adminId, name: "Alex", isAdmin: true, inviteTokenId: null, createdAt: daysAgo(now, 60) },
         { id: memberId, name: "Sam", isAdmin: false, inviteTokenId: null, createdAt: daysAgo(now, 45) },
-      ])
-      .run();
-
-    const finishedId = newId();
-    const playingId = newId();
-    const hadesId = newId();
-    const balatroId = newId();
-    const splitId = newId();
-    const bluePrinceId = newId();
-    const liesOfPId = newId();
-
-    tx.insert(games)
+      ]),
+    db.insert(games)
       .values([
         {
           id: finishedId,
@@ -153,26 +158,19 @@ export async function seed(
           createdAt: daysAgo(now, 6),
           createdBy: adminId,
         },
-      ])
-      .run();
-
-    tx.insert(gameRatings)
+      ]),
+    db.insert(gameRatings)
       .values([
         { gameId: finishedId, userId: adminId, stars: 5, createdAt: daysAgo(now, 7) },
         { gameId: finishedId, userId: memberId, stars: 4, createdAt: daysAgo(now, 6) },
-      ])
-      .run();
-
-    const roundId = newId();
-    tx.insert(rounds)
+      ]),
+    db.insert(rounds)
       .values({
         id: roundId,
         status: "open",
         openedAt: daysAgo(now, 12),
-      })
-      .run();
-
-    tx.insert(casts)
+      }),
+    db.insert(casts)
       .values([
         {
           id: newId(),
@@ -244,18 +242,13 @@ export async function seed(
           status: "active",
           castAt: daysAgo(now, 1),
         },
-      ])
-      .run();
-
-    tx.insert(vetoes)
+      ]),
+    db.insert(vetoes)
       .values([
         { gameId: liesOfPId, userId: adminId, createdAt: daysAgo(now, 4) },
         { gameId: liesOfPId, userId: memberId, createdAt: daysAgo(now, 3) },
-      ])
-      .run();
-
-    const inviteTokenId = newId();
-    tx.insert(inviteTokens)
+      ]),
+    db.insert(inviteTokens)
       .values({
         id: inviteTokenId,
         createdBy: adminId,
@@ -263,12 +256,25 @@ export async function seed(
         reservedFor: null,
         expiresAt: new Date(now.getTime() + INVITE_TTL_DAYS * DAY_MS),
         createdAt: now,
-      })
-      .run();
-    hooks.onInviteToken?.(inviteTokenId);
+      }),
+  ];
 
-    return { inviteTokenId };
-  });
+  // The protected demo-invite file is a sqlite affordance: on d1 there is no
+  // writable persistent disk, so the file write (and the hook that performs
+  // it) is skipped entirely. The token row is part of the batch, so the file
+  // only exists while the token exists too: if the batch fails after the file
+  // was written, the file is cleared again below.
+  const writesInviteFile = dbDriver() === "sqlite" && hooks.onInviteToken !== undefined;
+  if (writesInviteFile) hooks.onInviteToken!(inviteTokenId);
+
+  try {
+    await runBatch(db, statements);
+  } catch (error) {
+    if (writesInviteFile) clearInviteFile(DEMO_INVITE_FILENAME);
+    throw error;
+  }
+
+  return { inviteTokenId };
 }
 
 const entryUrl = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : null;

@@ -104,3 +104,87 @@ describe("TokenBucketRateLimiter", () => {
     );
   });
 });
+
+import { createTestDb } from "../helpers/db";
+import { rateWindows } from "../../src/server/db/schema";
+import {
+  consumeFixedWindow,
+} from "../../src/server/rateLimit";
+import {
+  fixedWindowConfigFrom,
+  fixedWindowRetryAfterSeconds,
+  fixedWindowStart,
+} from "../../src/lib/rateLimit";
+
+describe("fixed window math (d1 public limiter)", () => {
+  it("derives the window length as one full bucket refill from config.ts limits", () => {
+    expect(fixedWindowConfigFrom({ capacity: 10, refillPerSecond: 1 / 60 })).toEqual({
+      capacity: 10,
+      windowMs: 600_000,
+    });
+    expect(fixedWindowConfigFrom({ capacity: 60, refillPerSecond: 1 })).toEqual({
+      capacity: 60,
+      windowMs: 60_000,
+    });
+  });
+
+  it("floors the window start to the window boundary", () => {
+    expect(fixedWindowStart(0, 60_000)).toBe(0);
+    expect(fixedWindowStart(59_999, 60_000)).toBe(0);
+    expect(fixedWindowStart(60_000, 60_000)).toBe(60_000);
+    expect(fixedWindowStart(175_000_123_456, 60_000)).toBe(175_000_080_000);
+  });
+
+  it("computes Retry-After from the window remainder, at least one second", () => {
+    expect(fixedWindowRetryAfterSeconds(0, 60_000)).toBe(60);
+    expect(fixedWindowRetryAfterSeconds(61_000, 60_000)).toBe(59);
+    expect(fixedWindowRetryAfterSeconds(119_999, 60_000)).toBe(1);
+    expect(fixedWindowRetryAfterSeconds(120_000, 60_000)).toBe(60);
+  });
+});
+
+describe("consumeFixedWindow (durable rate_windows backend)", () => {
+  const config = { capacity: 2, windowMs: 60_000 };
+  const t0 = 1_767_000_000_000;
+
+  it("allows up to capacity requests then rejects until the next window", async () => {
+    const db = createTestDb();
+
+    expect(await consumeFixedWindow(db, "join", "ip", config, t0)).toEqual({
+      allowed: true,
+      retryAfterSeconds: 0,
+    });
+    expect(await consumeFixedWindow(db, "join", "ip", config, t0 + 1)).toEqual({
+      allowed: true,
+      retryAfterSeconds: 0,
+    });
+    const limited = await consumeFixedWindow(db, "join", "ip", config, t0 + 2);
+    expect(limited.allowed).toBe(false);
+    // 59,998 ms remain in the window -> ceil to 60 whole seconds.
+    expect(limited.retryAfterSeconds).toBe(60);
+
+    // A different key is tracked independently.
+    expect((await consumeFixedWindow(db, "join", "other", config, t0)).allowed).toBe(true);
+  });
+
+  it("resets the count when the next window starts and prunes stale rows", async () => {
+    const db = createTestDb();
+    expect((await consumeFixedWindow(db, "join", "ip", config, t0)).allowed).toBe(true);
+
+    // Same window, next day boundary not crossed: still limited after capacity.
+    await consumeFixedWindow(db, "join", "ip", config, t0 + 1);
+    expect((await consumeFixedWindow(db, "join", "ip", config, t0 + 2)).allowed).toBe(false);
+
+    // New window: allowed again, and the previous window's rows are pruned.
+    const nextWindow = t0 + 60_000;
+    expect((await consumeFixedWindow(db, "join", "ip", config, nextWindow)).allowed).toBe(true);
+
+    const rows = await db.select().from(rateWindows).all();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ bucket: "join", key: "ip", windowStart: nextWindow, count: 1 });
+  });
+
+  it("rejects capacity 0 configuration", () => {
+    expect(() => fixedWindowConfigFrom({ capacity: 0, refillPerSecond: 1 })).toThrow(/positive/);
+  });
+});

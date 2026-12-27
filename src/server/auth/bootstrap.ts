@@ -5,8 +5,10 @@ import {
   sessionSecret,
   trustProxy,
 } from "../../lib/config.ts";
+import { dbDriver } from "../db/platform.ts";
+import { getDb } from "../db/client.ts";
 import { setupTokenFromEnv } from "./invites.ts";
-import { runSetupBootstrap } from "./setup.ts";
+import { ensureSetupReady } from "./setup.ts";
 
 export function validateAuthBootstrapConfig(): void {
   sessionSecret();
@@ -24,5 +26,13 @@ export default definePlugin(async () => {
     console.error(`[mondayquest] Refusing to start: ${message}`);
     process.exit(1);
   }
-  await runSetupBootstrap();
+  // On the sqlite driver the setup bootstrap still runs at boot; on d1 there
+  // is no writable persistent disk and no clean boot moment, so the plugin
+  // no-ops and setup initialization happens lazily per isolate from the
+  // public join/invite-lookup paths (see ensureSetupReady in setup.ts). The
+  // driver check only reads DB_DRIVER from the environment — globalThis.__env__
+  // (the Workers bindings) is never touched at module scope or here.
+  if (dbDriver() === "sqlite") {
+    await ensureSetupReady(getDb());
+  }
 });

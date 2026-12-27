@@ -17,7 +17,7 @@ import {
   listInviteTokenDTOs,
   validateInviteToken as validateInviteTokenService,
 } from "./invites.ts";
-import { clearSetupInviteFile } from "./setup.ts";
+import { clearSetupInviteFile, ensureSetupReady } from "./setup.ts";
 import { issueJoinSessionCookie } from "./joinSession.ts";
 import { clearAdminRecoveryInviteFile, joinRecoveryFor } from "./joinRecovery.ts";
 import {
@@ -56,8 +56,11 @@ export const withAdmin = createMiddleware({ type: "function" })
 export const joinWithInvite = createServerFn({ method: "POST" })
   .validator(schemaValidator(joinInputSchema))
   .handler(async ({ data }) => {
-    enforcePublicRateLimit(joinRateLimiter, "join");
+    await enforcePublicRateLimit(joinRateLimiter, "join");
     const db = getDb();
+    // Lazy Workers bootstrap (no-op once per process; see setup.ts). On the
+    // sqlite driver the Nitro plugin already ran it at boot.
+    await ensureSetupReady(db);
     const user = await joinWithInviteToken(db, data.token, data.name);
     clearSetupInviteFile();
     await issueJoinSessionCookie(user, undefined, joinRecoveryFor(db, user));
@@ -135,15 +138,21 @@ export const clearExpiredTokens = createServerFn({ method: "POST" })
 export const validateInviteToken = createServerFn({ method: "GET" })
   .validator(schemaValidator(tokenInputSchema))
   .handler(async ({ data }) => {
-    enforcePublicRateLimit(inviteLookupRateLimiter, "invite-lookup");
-    return await validateInviteTokenService(getDb(), data.token);
+    await enforcePublicRateLimit(inviteLookupRateLimiter, "invite-lookup");
+    const db = getDb();
+    // Same lazy Workers bootstrap as the join endpoint; on sqlite this is a
+    // cached no-op after the boot plugin (public invite GETs still never
+    // re-run the disk-based setup bootstrap there).
+    await ensureSetupReady(db);
+    return await validateInviteTokenService(db, data.token);
   });
 
 export const getJoinStatus = createServerFn({ method: "GET" })
   .validator(schemaValidator(emptyInputSchema))
   .handler(async () => {
-    enforcePublicRateLimit(inviteLookupRateLimiter, "invite-lookup");
+    await enforcePublicRateLimit(inviteLookupRateLimiter, "invite-lookup");
     const db = getDb();
+    await ensureSetupReady(db);
     return {
       hasUsers: await hasUsers(db),
       envSetupToken: hasSetupEnvToken(),
