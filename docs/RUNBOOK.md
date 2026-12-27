@@ -19,13 +19,13 @@ surface is. For the product/domain spec see
 ## 2. Configuration
 
 The sqlite (self-hosted) driver reads `.env`; the d1 (Workers) driver reads
-Cloudflare bindings (`DB`, `MEDIA` in `cloudflare.config.ts`/`wrangler.jsonc`),
-Workers secrets (`cf workers secrets update`), and `.dev.vars` for local
-`pnpm dev:workers`.
+Cloudflare bindings (`DB`, `MEDIA` in `wrangler.jsonc`), Workers secrets
+uploaded by CI from GitHub Actions secrets ([CF-DEPLOY.md](CF-DEPLOY.md)), and
+`.dev.vars` for local `pnpm dev:workers`.
 
 | Variable | Required | Default | Purpose |
 |----------|----------|---------|---------|
-| `SESSION_SECRET` | yes | — | Signs session JWTs; minimum 32 UTF-8 bytes. On d1: `cf workers secrets update SESSION_SECRET --worker mondayquest` |
+| `SESSION_SECRET` | yes | — | Signs session JWTs; minimum 32 UTF-8 bytes. On d1: supplied as a GitHub Actions secret and deployed by CI ([CF-DEPLOY.md](CF-DEPLOY.md)) |
 | `DB_DRIVER` | no | `sqlite` | `sqlite` (better-sqlite3 + `data/app.db`) or `d1` (Cloudflare D1 binding `DB`; the workers build sets it via `build:workers`) |
 | `DATA_DIR` | no | `./data` | Holds `app.db`, `media/`, and protected invite files (sqlite driver only) |
 | `PORT` | no | `3000` | Listen port (sqlite driver) |
@@ -56,19 +56,21 @@ pnpm build             # → .output/server/index.mjs
 pnpm start             # node --env-file-if-exists=.env .output/server/index.mjs
 ```
 
-Workers path (d1 driver):
+Workers path (d1 driver; deploys run on push to `main` via
+`.github/workflows/ci.yml` — see [CF-DEPLOY.md](CF-DEPLOY.md)):
 
 ```bash
 pnpm build:workers     # DB_DRIVER=d1 NITRO_PRESET=cloudflare_module vite build
 pnpm dev:workers       # local workers dev server on :8787 (needs .dev.vars)
-pnpm deploy:workers    # build + cf Build Output conversion + cf deploy --prebuilt
-pnpm d1:migrate:local  # apply drizzle/0*.sql to the local D1 (cf d1 raw --local)
-pnpm d1:migrate:remote # apply drizzle/0*.sql to the remote D1, in order
+pnpm deploy:workers    # manual ops deploy: build + BOS conversion + cf deploy --prebuilt
+pnpm d1:migrate:local  # cf d1 migrations apply --local --persist-to .wrangler/state (tracked, re-runnable)
+pnpm d1:migrate:remote # cf d1 migrations apply (tracked in d1_migrations, re-runnable)
 ```
 
 Migrations: the sqlite driver auto-applies pending migrations on first DB
-access; the d1 driver never does — run `pnpm d1:migrate:remote` after creating
-the database (see CF-DEPLOY.md). Migrations 0004–0006 matter for the port:
+access; the d1 driver never does — CI applies them on every push to `main`
+(`pnpm d1:migrate:remote`, tracked in `d1_migrations`, re-runnable; see
+CF-DEPLOY.md). Migrations 0004–0006 matter for the port:
 0004 adds `app_counters`, `rate_windows`, and `screenshots.content_type` /
 `screenshots.bytes`; 0005 adds `rounds_singleton_idx` (one open/picking
 round); 0006 adds `games_single_playing_idx` (one playing game).

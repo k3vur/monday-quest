@@ -42,8 +42,8 @@ points to what you liked at the end.
   The first user becomes admin.
 - **Two deployment paths** — self-hosted Node 22 + Nitro (Docker, SQLite +
   files on local disk, exposed through `tailscale funnel` or `tailscale serve`
-  for private access) or Cloudflare Workers with D1 + R2
-  (`DB_DRIVER=d1`, see `docs/CF-DEPLOY.md`).
+  for private access) or Cloudflare Workers with D1 + R2 (`DB_DRIVER=d1`,
+  deployed by GitHub Actions on push to `main`; see `docs/CF-DEPLOY.md`).
 
 ## Quickstart (development)
 
@@ -140,5 +140,5 @@ pnpm start
   Funnel/Serve, first-boot setup, session-version rollout, invites, and
   backups.
 - [docs/CF-DEPLOY.md](docs/CF-DEPLOY.md) — deploying to Cloudflare Workers
-  (D1 database, R2 media bucket, secrets, first admin, and data migration
-  from a self-hosted instance).
+  via GitHub Actions (D1 database, R2 media bucket, CI secrets, first admin,
+  and data migration from a self-hosted instance).

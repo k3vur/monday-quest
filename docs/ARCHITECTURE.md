@@ -1029,13 +1029,16 @@ first user becomes admin → create invite/reserved re-invite links for the
 group.
 
 **Cloudflare Workers:** `DB_DRIVER=d1`, built with `NITRO_PRESET=cloudflare_module`
-(`pnpm build:workers`, deployed via `pnpm deploy:workers` from the root
-`wrangler.jsonc`). The D1 database is bound as `DB` and the R2 bucket as
-`MEDIA`; `SESSION_SECRET` and `SETUP_INVITE_TOKEN` are wrangler secrets. Migrations
-are applied with `pnpm d1:migrate:remote` (there are no auto-migrations on
-D1). No writable disk: the generated setup-token/file branches are sqlite-only
-and `SETUP_INVITE_TOKEN` is the only bootstrap path. Operator procedure:
-[CF-DEPLOY.md](CF-DEPLOY.md).
+(`pnpm build:workers`). `wrangler.jsonc` is the single workers config: the D1
+database is bound as `DB` and the R2 bucket as `MEDIA`. Deploys run in
+`.github/workflows/ci.yml` on push to `main` (build → BOS conversion → bucket
+ensure → `pnpm d1:migrate:remote` → `cf deploy --prebuilt` with a secrets file
+built from GitHub Actions secrets); `pnpm deploy:workers` remains for manual
+ops. `SESSION_SECRET` and `SETUP_INVITE_TOKEN` are Worker secrets uploaded by
+CI. Migrations are tracked in `d1_migrations` via `cf d1 migrations apply`
+(there are no auto-migrations on D1). No writable disk: the generated
+setup-token/file branches are sqlite-only and `SETUP_INVITE_TOKEN` is the only
+bootstrap path. Operator procedure: [CF-DEPLOY.md](CF-DEPLOY.md).
 
 Common hardening (both paths): 1 MiB request-body cap (node path; the
 Workers preset does not enforce Nitro's cap — same-origin bodies only, see
@@ -1107,7 +1110,8 @@ source:
 - Dual database driver (`src/server/db/client.ts`, `client.sqlite.ts`,
   `client.d1.ts`, `platform.ts`): env `DB_DRIVER` selects better-sqlite3
   (local dev, tests, Docker — WAL, auto-migrations) or Cloudflare D1 (binding
-  `DB` via `globalThis.__env__`; migrations via wrangler, none auto-applied).
+  `DB` via `globalThis.__env__`; migrations via `pnpm d1:migrate:remote`
+  (`cf d1 migrations apply`, tracked in `d1_migrations`; none auto-applied).
   Services see one async Drizzle surface; nothing in `src/server/**` calls
   `db.transaction` directly — multi-statement invariants use guarded single
   statements (`UPDATE/INSERT ... WHERE <precondition> [RETURNING]`) or the
@@ -1166,8 +1170,9 @@ source:
   `NITRO_PRESET=cloudflare_module` + the `DB_DRIVER` define, D1/R2 bindings,
   `build:workers` / `dev:workers` / `deploy:workers` / `d1:migrate:*`
   scripts, and a gitignored `.dev.vars` for local wrangler dev.
-- `drizzle-orm` remains pinned at 0.45.4 with its pnpm patch; `nitro` remains a
-  3.0 release candidate. Recheck both during upgrades.
+- `drizzle-orm` remains pinned at 0.45.4 with its pnpm patch; `nitro` is
+  pinned to the stable date-versioned 3.0 line (`3.0.26122300`). Recheck both
+  during upgrades.
 
 **Verification gate**
 

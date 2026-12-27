@@ -70,17 +70,20 @@ pnpm db:studio      # drizzle-kit studio (DB browser)
 pnpm db:seed       # demo data ONLY; refuses to run if any user exists
 pnpm build:workers # DB_DRIVER=d1 NITRO_PRESET=cloudflare_module vite build
 pnpm dev:workers   # local workers dev server on :8787 (needs .dev.vars)
-pnpm deploy:workers # build:workers + cf Build Output conversion + cf deploy --prebuilt
-pnpm d1:migrate:local  # apply drizzle/0*.sql to local D1 (cf d1 raw --local)
-pnpm d1:migrate:remote # apply drizzle/0*.sql to remote D1 (cf d1 query), in order
+pnpm deploy:workers # manual ops deploy: build:workers + BOS conversion + cf deploy --prebuilt
+pnpm d1:migrate:local  # cf d1 migrations apply --local --persist-to .wrangler/state (tracked, re-runnable)
+pnpm d1:migrate:remote # cf d1 migrations apply (tracked in d1_migrations, re-runnable; CI runs it on main)
 ```
 
 Standard check: `pnpm typecheck && pnpm test`.
 
-Workers tooling is Cloudflare's `cf` CLI (`cloudflare.config.ts`, wrapped by
-`scripts/cf.sh`); wrangler stays installed as a devDependency because
-`wrangler dev` is the local workers runtime behind `dev:workers` and bulk D1
-imports (cf d1 has no `--file`) fall back to it.
+Workers tooling is Cloudflare's `cf` CLI (`scripts/cf.sh` wraps it for hosts
+without Node); `wrangler.jsonc` is the single workers config. wrangler remains
+installed as a devDependency only for the local dev runtime behind
+`dev:workers` (`wrangler dev`) and bulk D1 imports (cf d1 has no `--file`).
+Deploys run in `.github/workflows/ci.yml` on push to `main` (check job, then
+build + BOS conversion + bucket ensure + migrations + `cf deploy --prebuilt`),
+with credentials and runtime secrets from GitHub Actions secrets.
 
 ### E2E gotchas
 
@@ -206,7 +209,9 @@ tests/               # mirrors src structure by domain
   (`patches/drizzle-orm@0.45.4.patch` adds the missing `boolean` export for
   sqlite-core; referenced in `pnpm-workspace.yaml`). Upgrading drizzle-orm
   invalidates the patch — check whether it's still needed first.
-- `nitro` is a **3.0 release candidate** (`3.0.261211-rc`); expect RC-level churn.
+- `nitro` is pinned to the stable date-versioned 3.0 line (`3.0.26122300`);
+  TypeScript is 7.x (tsgo) and `@types/node` is deliberately kept on 22 to
+  match the Node 22 runtime (Docker, scripts, e2e, CI).
 - **CSP and security headers are set in `vite.config.ts`** (Nitro routeRules),
   not in app code. `img-src` allowlists only `i.ytimg.com` and
   `media.rawg.io`; `frame-src` only `www.youtube-nocookie.com`. Adding any
@@ -267,13 +272,17 @@ volume is retained outside the app for recovery; do not delete it. Production
 publishes only `127.0.0.1:3000`, uses `COOKIE_SECURE=true`, and expects
 Tailscale Funnel/Serve on the host to proxy to that loopback port.
 
-**Cloudflare Workers:** `pnpm deploy:workers` builds the prebuilt worker and
-deploys it with `cf deploy --prebuilt` (config in `cloudflare.config.ts`, kept
-in sync with `wrangler.jsonc` — D1 binding `DB`, R2 binding `MEDIA`; secrets
-via `cf workers secrets update`). The sqlite-vs-d1 switch is env `DB_DRIVER`
-(the workers build defines it); setup bootstrap on d1 needs
-`SETUP_INVITE_TOKEN` (a Workers secret). Operator procedure in
-`docs/CF-DEPLOY.md`.
+**Cloudflare Workers:** deployed by GitHub Actions (`.github/workflows/ci.yml`)
+on every push to `main`: the `check` job runs typecheck + tests, then the
+`deploy` job builds the prebuilt worker (`pnpm build:workers`), converts it to
+the cf Build Output (`scripts/bos-from-nitro.mjs`), ensures the R2 bucket,
+applies D1 migrations (`pnpm d1:migrate:remote`, tracked in `d1_migrations`),
+and runs `cf deploy --prebuilt` with runtime secrets from a `--secrets-file`
+built from GitHub Actions secrets. `wrangler.jsonc` is the single workers
+config (D1 binding `DB`, R2 binding `MEDIA`); `pnpm deploy:workers` remains for
+manual ops deploys. The sqlite-vs-d1 switch is env `DB_DRIVER` (the workers
+build defines it); setup bootstrap on d1 needs `SETUP_INVITE_TOKEN` (a Worker
+secret uploaded by CI). Operator procedure in `docs/CF-DEPLOY.md`.
 
 Full instructions in `docs/DEPLOY.md` (self-hosted); operational notes in
 `docs/RUNBOOK.md`; host-specific Funnel steps in

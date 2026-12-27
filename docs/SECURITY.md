@@ -287,6 +287,22 @@ Code: `src/server/entry.ts`, `src/server/rateLimit.ts`, `src/lib/rateLimit.ts`,
 - To stop public exposure, disable Funnel. To invalidate all sessions after an
   incident, rotate `SESSION_SECRET` and use reserved re-invites; do not rely on
   rolling back to an older image for revocation.
+- On the Workers path, GitHub Actions secrets (`CLOUDFLARE_API_TOKEN`,
+  `CLOUDFLARE_ACCOUNT_ID`, `SESSION_SECRET`, optional `SETUP_INVITE_TOKEN` and
+  `RAWG_API_KEY`) are bearer credentials: keep them only in GitHub Actions
+  secrets, never in the workflow file, `wrangler.jsonc`, logs, or the repo. The
+  deploy step writes a mode-`0600` secrets file in `$RUNNER_TEMP` and removes it
+  (`if: always()`); rotate the API token from the Cloudflare dashboard if it
+  leaks.
+- `SETUP_INVITE_TOKEN` is the only bootstrap path on d1 and a bearer bootstrap
+  secret: delete the GitHub Actions secret once the first admin has joined and
+  push to `main` so the next deploy drops it from the Worker. Never paste it
+  into chats or tickets.
+- CI deploys (`.github/workflows/ci.yml` on push to `main`) are the only
+  sanctioned remote deploy path; see `docs/CF-DEPLOY.md`. D1 and R2 persist
+  across deploys, migrations are one-way, and rollback is `git revert` on
+  `main` (not manual state edits); rotate `SESSION_SECRET` plus reserved
+  re-invites to invalidate sessions after an incident.
 
 The full procedure is in `DEPLOY.md` sections 8–11.
 
