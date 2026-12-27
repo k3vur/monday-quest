@@ -164,6 +164,21 @@ describe("session tokens", () => {
       sessionVersion: 1,
     });
   });
+
+  it("increments an existing user's session version", async () => {
+    const db = createTestDb();
+    db.insert(users)
+      .values({ id: "user-1", name: "Alex", isAdmin: false, sessionVersion: 2, createdAt: new Date() })
+      .run();
+
+    await expect(incrementSessionVersion(db, "user-1")).resolves.toBeUndefined();
+    expect((await db.select().from(users).where(eq(users.id, "user-1")).get())?.sessionVersion).toBe(3);
+  });
+
+  it("rejects bumping the session version of an unknown user", async () => {
+    const db = createTestDb();
+    await expect(incrementSessionVersion(db, "no-such-user")).rejects.toThrow("User not found.");
+  });
 });
 
 describe("session guards", () => {

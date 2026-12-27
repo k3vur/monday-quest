@@ -8,6 +8,39 @@ export interface RateLimitResult {
   retryAfterSeconds: number;
 }
 
+// Fixed-window parameters for the durable (D1) public limiter.
+export interface FixedWindowConfig {
+  capacity: number;
+  windowMs: number;
+}
+
+// The fixed window grants `capacity` requests per window, with the window
+// length equal to one full bucket refill (capacity / refillPerSecond). That
+// matches the token bucket's steady-state rate exactly; the only difference is
+// the classic fixed-window boundary effect (a burst can straddle two windows),
+// which is the accepted trade-off for limits that are durable across isolates.
+export function fixedWindowConfigFrom(config: RateLimitConfig): FixedWindowConfig {
+  if (config.capacity <= 0 || config.refillPerSecond <= 0) {
+    throw new Error("Rate limit configuration must be positive.");
+  }
+  return {
+    capacity: config.capacity,
+    windowMs: Math.max(1, Math.round((config.capacity / config.refillPerSecond) * 1000)),
+  };
+}
+
+// Epoch-ms start of the fixed window containing nowMs.
+export function fixedWindowStart(nowMs: number, windowMs: number): number {
+  return Math.floor(nowMs / windowMs) * windowMs;
+}
+
+// Whole seconds until the current fixed window ends (at least 1), used for the
+// Retry-After header.
+export function fixedWindowRetryAfterSeconds(nowMs: number, windowMs: number): number {
+  const windowEnd = fixedWindowStart(nowMs, windowMs) + windowMs;
+  return Math.max(1, Math.ceil((windowEnd - nowMs) / 1000));
+}
+
 interface Bucket {
   tokens: number;
   updatedAt: number;
@@ -28,6 +61,12 @@ export class TokenBucketRateLimiter {
 
   get bucketCount(): number {
     return this.buckets.size;
+  }
+
+  // Read-only view of the limiter constants (used by the durable D1 limiter,
+  // which reuses the same config.ts capacities).
+  get limitConfig(): RateLimitConfig {
+    return this.config;
   }
 
   consume(key: string): RateLimitResult {

@@ -47,12 +47,18 @@ export async function updateUserName(db: DB, id: string, name: string): Promise<
 }
 
 export async function incrementSessionVersion(db: DB, userId: string): Promise<void> {
-  const result = await db
+  // Guarded RETURNING instead of RunResult.changes: on the D1 driver the run
+  // result carries its count in `meta.changes` (not `.changes`), so the old
+  // check would have misbehaved in production. An empty RETURNING result means
+  // zero rows were updated — the user does not exist — exactly the condition
+  // the old check guarded, with the same error.
+  const updated = await db
     .update(users)
     .set({ sessionVersion: sql`${users.sessionVersion} + 1` })
     .where(eq(users.id, userId))
-    .run();
-  if (result.changes !== 1) throw new Error("User not found.");
+    .returning({ id: users.id })
+    .all();
+  if (updated.length !== 1) throw new Error("User not found.");
 }
 
 export async function computeUnspentPoints(db: DB, userId: string): Promise<number> {
