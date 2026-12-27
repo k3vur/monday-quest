@@ -69,13 +69,18 @@ pnpm db:migrate     # apply migrations to data/app.db
 pnpm db:studio      # drizzle-kit studio (DB browser)
 pnpm db:seed       # demo data ONLY; refuses to run if any user exists
 pnpm build:workers # DB_DRIVER=d1 NITRO_PRESET=cloudflare_module vite build
-pnpm dev:workers   # local wrangler dev on :8787 (needs .dev.vars)
-pnpm deploy:workers # build:workers + wrangler deploy
-pnpm d1:migrate:local  # apply drizzle/0*.sql to local D1 (--local)
-pnpm d1:migrate:remote # apply drizzle/0*.sql to remote D1, in order
+pnpm dev:workers   # local workers dev server on :8787 (needs .dev.vars)
+pnpm deploy:workers # build:workers + cf Build Output conversion + cf deploy --prebuilt
+pnpm d1:migrate:local  # apply drizzle/0*.sql to local D1 (cf d1 raw --local)
+pnpm d1:migrate:remote # apply drizzle/0*.sql to remote D1 (cf d1 query), in order
 ```
 
 Standard check: `pnpm typecheck && pnpm test`.
+
+Workers tooling is Cloudflare's `cf` CLI (`cloudflare.config.ts`, wrapped by
+`scripts/cf.sh`); wrangler stays installed as a devDependency because
+`wrangler dev` is the local workers runtime behind `dev:workers` and bulk D1
+imports (cf d1 has no `--file`) fall back to it.
 
 ### E2E gotchas
 
@@ -193,7 +198,7 @@ tests/               # mirrors src structure by domain
 - **Migrations**: edit `src/server/db/schema.ts`, then `pnpm db:generate`
   (never hand-write SQL in `drizzle/`). On sqlite, `getDb()` auto-runs
   migrations on first access, so tests and fresh boots just work; on d1
-  migrations run via `pnpm d1:migrate:remote` (wrangler), never auto-applied.
+  migrations run via `pnpm d1:migrate:remote` (cf), never auto-applied.
 
 ## Gotchas
 
@@ -262,11 +267,13 @@ volume is retained outside the app for recovery; do not delete it. Production
 publishes only `127.0.0.1:3000`, uses `COOKIE_SECURE=true`, and expects
 Tailscale Funnel/Serve on the host to proxy to that loopback port.
 
-**Cloudflare Workers:** `pnpm deploy:workers` from the root `wrangler.jsonc`
-(D1 binding `DB`, R2 binding `MEDIA`; secrets via `wrangler secret put`). The
-sqlite-vs-d1 switch is env `DB_DRIVER` (the workers build defines it);
-setup bootstrap on d1 needs `SETUP_INVITE_TOKEN` (wrangler secret). Operator
-procedure in `docs/CF-DEPLOY.md`.
+**Cloudflare Workers:** `pnpm deploy:workers` builds the prebuilt worker and
+deploys it with `cf deploy --prebuilt` (config in `cloudflare.config.ts`, kept
+in sync with `wrangler.jsonc` — D1 binding `DB`, R2 binding `MEDIA`; secrets
+via `cf workers secrets update`). The sqlite-vs-d1 switch is env `DB_DRIVER`
+(the workers build defines it); setup bootstrap on d1 needs
+`SETUP_INVITE_TOKEN` (a Workers secret). Operator procedure in
+`docs/CF-DEPLOY.md`.
 
 Full instructions in `docs/DEPLOY.md` (self-hosted); operational notes in
 `docs/RUNBOOK.md`; host-specific Funnel steps in

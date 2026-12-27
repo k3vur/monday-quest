@@ -12,9 +12,10 @@
 # Also run `pnpm d1:migrate:local` from the repo root first: wrangler dev stores
 # its local D1 state in `.wrangler/state` (same place the migration script uses).
 #
-# PRODUCTION: these are secrets. Set them with `wrangler secret put
-# SESSION_SECRET` and `wrangler secret put SETUP_INVITE_TOKEN`; never put them
-# in wrangler.jsonc.
+# PRODUCTION: these are secrets. Set them with `cf workers secrets update
+# SESSION_SECRET --worker mondayquest` and `cf workers secrets update
+# SETUP_INVITE_TOKEN --worker mondayquest`; never put them in
+# cloudflare.config.ts or wrangler.jsonc.
 #
 # Required: >= 32 bytes (64 hex characters), same rule as SESSION_SECRET in
 # .env. Generate with: openssl rand -hex 32

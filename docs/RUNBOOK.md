@@ -19,17 +19,18 @@ surface is. For the product/domain spec see
 ## 2. Configuration
 
 The sqlite (self-hosted) driver reads `.env`; the d1 (Workers) driver reads
-Cloudflare bindings (`DB`, `MEDIA` in `wrangler.jsonc`), `wrangler secret put`
-secrets, and `.dev.vars` for local `wrangler dev`.
+Cloudflare bindings (`DB`, `MEDIA` in `cloudflare.config.ts`/`wrangler.jsonc`),
+Workers secrets (`cf workers secrets update`), and `.dev.vars` for local
+`pnpm dev:workers`.
 
 | Variable | Required | Default | Purpose |
 |----------|----------|---------|---------|
-| `SESSION_SECRET` | yes | — | Signs session JWTs; minimum 32 UTF-8 bytes. On d1: `wrangler secret put SESSION_SECRET` |
+| `SESSION_SECRET` | yes | — | Signs session JWTs; minimum 32 UTF-8 bytes. On d1: `cf workers secrets update SESSION_SECRET --worker mondayquest` |
 | `DB_DRIVER` | no | `sqlite` | `sqlite` (better-sqlite3 + `data/app.db`) or `d1` (Cloudflare D1 binding `DB`; the workers build sets it via `build:workers`) |
 | `DATA_DIR` | no | `./data` | Holds `app.db`, `media/`, and protected invite files (sqlite driver only) |
 | `PORT` | no | `3000` | Listen port (sqlite driver) |
-| `COOKIE_SECURE` | no | `true` | Set `false` only for plain-http LAN testing; production uses `true` (on d1 it is pinned `true` in `wrangler.jsonc` vars) |
-| `SETUP_INVITE_TOKEN` | no | — | Optional first-admin token, at least 32 random characters; remove after setup. On d1 it is a wrangler secret and the **only** bootstrap path |
+| `COOKIE_SECURE` | no | `true` | Set `false` only for plain-http LAN testing; production uses `true` (on d1 it is pinned `true` in the `COOKIE_SECURE` var) |
+| `SETUP_INVITE_TOKEN` | no | — | Optional first-admin token, at least 32 random characters; remove after setup. On d1 it is a Workers secret and the **only** bootstrap path |
 | `LEGACY_SESSION_GRACE_UNTIL` | no | — | Temporary ISO expiry for cookies without a session version during the rollout in DEPLOY.md; normally empty |
 | `PUBLIC_URL` | no | `http://localhost:<port>` | Base URL written into setup/demo invite files |
 | `RAWG_API_KEY` | no | — | Server-only RAWG key for search and image imports; manual game entry still works without it |
@@ -59,9 +60,9 @@ Workers path (d1 driver):
 
 ```bash
 pnpm build:workers     # DB_DRIVER=d1 NITRO_PRESET=cloudflare_module vite build
-pnpm dev:workers       # local wrangler dev on :8787 (needs .dev.vars)
-pnpm deploy:workers    # build + wrangler deploy
-pnpm d1:migrate:local  # apply drizzle/0*.sql to the local D1 (wrangler --local)
+pnpm dev:workers       # local workers dev server on :8787 (needs .dev.vars)
+pnpm deploy:workers    # build + cf Build Output conversion + cf deploy --prebuilt
+pnpm d1:migrate:local  # apply drizzle/0*.sql to the local D1 (cf d1 raw --local)
 pnpm d1:migrate:remote # apply drizzle/0*.sql to the remote D1, in order
 ```
 
@@ -102,7 +103,7 @@ older cookies for that member.
   generated setup file. Remove the env variable after the first admin joins.
 - On the d1 driver there are no invite files and no generated token: bootstrap
   runs lazily per isolate from the first join/invite-lookup request and
-  validates `SETUP_INVITE_TOKEN` (a wrangler secret) only. Public invite GETs
+  validates `SETUP_INVITE_TOKEN` (a Workers secret) only. Public invite GETs
   may trigger that env-token validation and stale-row cleanup — never token
   generation, never file writes.
 - `pnpm db:seed` is local-demo-only and refuses a database with users. It writes
