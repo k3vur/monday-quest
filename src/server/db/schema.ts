@@ -50,7 +50,12 @@ export const screenshots = sqliteTable(
   {
     id: text("id").primaryKey(), // nanoid
     gameId: text("game_id").notNull(),
-    filename: text("filename").notNull(), // "<ulid>.webp" under data/media/<gameId>/
+    filename: text("filename").notNull(), // "<ulid>.<ext>" under media/<gameId>/ (object key)
+    // Content type + stored size of the media object (R2 on the workers
+    // platform, DATA_DIR/media on the sqlite platform). Legacy rows imported
+    // from a pre-workers database keep image/webp defaults.
+    contentType: text("content_type").notNull().default("image/webp"),
+    bytes: integer("bytes"),
     caption: text("caption").notNull().default(""),
     uploadedBy: text("uploaded_by").notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
@@ -154,4 +159,26 @@ export const gameRatings = sqliteTable(
       .$defaultFn(() => new Date()),
   },
   (t) => [primaryKey({ columns: [t.gameId, t.userId] })],
+);
+
+// Cross-instance app counters maintained transactionally with their related
+// writes (e.g. total media bytes) — replaces same-process filesystem checks,
+// which do not survive multi-isolate workers deployments.
+export const appCounters = sqliteTable("app_counters", {
+  name: text("name").primaryKey(),
+  value: integer("value").notNull().default(0),
+});
+
+// Fixed-window counters backing the public (unauthenticated) rate limits on
+// the workers platform, where per-isolate in-memory buckets would multiply by
+// the number of warm isolates. One row per (limiter, key, window).
+export const rateWindows = sqliteTable(
+  "rate_windows",
+  {
+    bucket: text("bucket").notNull(), // limiter name, e.g. "join"
+    key: text("key").notNull(), // client ip ("*" when unavailable)
+    windowStart: integer("window_start").notNull(), // epoch ms, window start
+    count: integer("count").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.bucket, t.key, t.windowStart] })],
 );
