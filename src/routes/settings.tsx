@@ -2,19 +2,20 @@ import { createFileRoute } from "@tanstack/react-router";
 import { SettingsInviteManager } from "../components/SettingsInviteManager";
 import { SettingsLogoutButton } from "../components/SettingsLogoutButton";
 import { SettingsNameForm } from "../components/SettingsNameForm";
-import { getMe, listInviteTokens } from "../server/auth/fns";
+import { getMe, listInviteTokens, listMembers } from "../server/auth/fns";
 
 export const Route = createFileRoute("/settings")({
   loader: async () => {
     const me = await getMe();
     const tokens = me.isAdmin ? await listInviteTokens() : [];
-    return { me, tokens };
+    const members = me.isAdmin ? await listMembers() : [];
+    return { me, tokens, members };
   },
   component: SettingsPage,
 });
 
 function SettingsPage() {
-  const { me, tokens } = Route.useLoaderData();
+  const { me, tokens, members } = Route.useLoaderData();
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -37,7 +38,8 @@ function SettingsPage() {
         <h2 className="text-sm font-semibold text-zinc-200">Session</h2>
         <p className="mt-1 text-xs text-zinc-500">
           Signed in as <span className="font-semibold text-zinc-300">{me.name}</span>. Logging out
-          clears this browser&apos;s session; you will need a fresh invite link to get back in.
+          clears this browser&apos;s session; you will need a re-invite link from an admin to get
+          back in.
         </p>
         <div className="mt-4">
           <SettingsLogoutButton />
@@ -45,7 +47,7 @@ function SettingsPage() {
       </section>
 
       {me.isAdmin ? (
-        <SettingsInviteManager tokens={tokens} />
+        <SettingsInviteManager tokens={tokens} members={members} />
       ) : (
         <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-5 sm:p-6">
           <h2 className="text-sm font-semibold text-zinc-200">Invites</h2>

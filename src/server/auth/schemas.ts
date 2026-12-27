@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BadRequestError } from "../errors.ts";
 
 export const nameSchema = z
   .string()
@@ -9,7 +10,8 @@ export const nameSchema = z
 export const tokenSchema = z
   .string()
   .trim()
-  .min(1, "Invite token is required.");
+  .min(1, "Invite token is required.")
+  .max(128, "Invite token is too long.");
 
 export const joinInputSchema = z.object({
   token: tokenSchema,
@@ -24,13 +26,17 @@ export const tokenInputSchema = z.object({
   token: tokenSchema,
 });
 
+export const reInviteInputSchema = z.object({
+  userId: z.string().trim().min(1, "Pick a member to re-invite."),
+});
+
 export const emptyInputSchema = z.object({}).optional();
 
 export function schemaValidator<TSchema extends z.ZodType>(schema: TSchema) {
   const validate = (value: unknown) => {
     const result = schema.safeParse(value);
     if (!result.success) {
-      throw new Error(result.error.issues[0]?.message ?? "Invalid input.");
+      throw new BadRequestError(result.error.issues[0]?.message ?? "Invalid input.");
     }
     return { value: result.data };
   };

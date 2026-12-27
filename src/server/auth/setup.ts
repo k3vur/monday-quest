@@ -1,40 +1,37 @@
 import { getDb } from "../db/client.ts";
+import type { DB } from "../db/client.ts";
 import { ensureSetupInviteToken } from "./invites.ts";
 import type { SetupBootstrapResult } from "./invites.ts";
+import { clearInviteFile, inviteFilePath, writeInviteFile } from "./inviteFile.ts";
 
-const logState = globalThis as typeof globalThis & {
-  __gamesBacklogLastLoggedToken?: string | null;
-};
+export const SETUP_INVITE_FILENAME = "setup-invite.txt";
 
-function logOnce(token: string, line: string): void {
-  if (logState.__gamesBacklogLastLoggedToken === token) return;
-  logState.__gamesBacklogLastLoggedToken = token;
-  console.log(line);
+export function setupInviteFilePath(): string {
+  return inviteFilePath(SETUP_INVITE_FILENAME);
 }
 
-export function logSetupInviteLink(token: string): void {
-  const port = process.env.PORT ?? "3000";
-  const base = process.env.PUBLIC_URL ?? `http://localhost:${port}`;
-  console.log(`[games-backlog] First-time setup invite link: ${base}/join/${token}`);
+export function writeSetupInviteFile(token: string): string {
+  return writeInviteFile(SETUP_INVITE_FILENAME, token);
 }
 
-export function runSetupBootstrap(): SetupBootstrapResult | null {
-  try {
-    const result = ensureSetupInviteToken(getDb());
-    if (!result) return null;
-    if (result.source === "generated") {
-      const port = process.env.PORT ?? "3000";
-      const base = process.env.PUBLIC_URL ?? `http://localhost:${port}`;
-      logOnce(result.token, `[games-backlog] First-time setup invite link: ${base}/join/${result.token}`);
-    } else {
-      logOnce(`env:${result.token}`, "[games-backlog] First-time setup token from SETUP_INVITE_TOKEN is ready to use.");
-    }
-    return result;
-  } catch (error) {
-    console.warn(
-      "[games-backlog] Skipped setup invite token bootstrap:",
-      error instanceof Error ? error.message : String(error),
-    );
+export function clearSetupInviteFile(): void {
+  clearInviteFile(SETUP_INVITE_FILENAME);
+}
+
+export function runSetupBootstrap(db: DB = getDb()): SetupBootstrapResult | null {
+  const result = ensureSetupInviteToken(db);
+  if (!result) {
+    clearSetupInviteFile();
     return null;
   }
+  if (result.source === "generated") {
+    writeSetupInviteFile(result.token);
+    console.log(
+      `[games-backlog] First-time setup invite written to ${SETUP_INVITE_FILENAME} under DATA_DIR.`,
+    );
+  } else {
+    clearSetupInviteFile();
+    console.log("[games-backlog] First-time setup token from SETUP_INVITE_TOKEN is ready to use.");
+  }
+  return result;
 }

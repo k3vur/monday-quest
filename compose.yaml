@@ -1,7 +1,7 @@
 # Dev/local compose — build-and-run straight from the source tree, data in the
 # throwaway `games-backlog-data` volume. Production is separate: version-tagged
-# images rolled out by ./deploy/deploy.sh via deploy/compose.prod.yaml
-# (project games-backlog-prod, volume games-backlog-prod-data).
+# images rolled out by ../games-backlog-deploy/deploy.sh via that directory's
+# compose.prod.yaml (project games-backlog-prod, volume games-backlog-prod-data-v2).
 services:
   app:
     build:
@@ -13,8 +13,9 @@ services:
       - "3000:3000"
     volumes:
       - games-backlog-data:/data
-    # Optional project .env supplies SESSION_SECRET and any optional vars
-    # (PUBLIC_URL, COOKIE_SECURE, SETUP_INVITE_TOKEN, RAWG_API_KEY).
+    # Optional project .env supplies SESSION_SECRET and optional vars
+    # (PUBLIC_URL, COOKIE_SECURE, SETUP_INVITE_TOKEN, RAWG_API_KEY,
+    # LEGACY_SESSION_GRACE_UNTIL, TRUST_PROXY).
     env_file:
       - path: .env
         required: false
@@ -24,8 +25,9 @@ services:
       # move the DB out of the volume).
       DATA_DIR: /data
       PORT: "3000"
+      TRUST_PROXY: ${TRUST_PROXY:-false}
       # From the shell or the project .env; empty => the app refuses to start
-      # (fail fast) as it requires >= 16 chars.
+      # (fail fast) as it requires >= 32 bytes.
       SESSION_SECRET: ${SESSION_SECRET:-}
 
 volumes:

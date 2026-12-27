@@ -137,7 +137,7 @@ describe("deletePitchFor", () => {
     seedGame(db, "g1", "u1");
     const { id } = addPitchFor(db, "u2", "g1", "Bye");
 
-    deletePitchFor(db, { id: "u2", name: "Sam", isAdmin: false }, id);
+    deletePitchFor(db, { id: "u2", name: "Sam", isAdmin: false, sessionVersion: 0 }, id);
     expect(pitchRows(db, "g1")).toHaveLength(0);
   });
 
@@ -148,7 +148,7 @@ describe("deletePitchFor", () => {
     const { id } = addPitchFor(db, "u2", "g1", "Keep me");
 
     expect(() =>
-      deletePitchFor(db, { id: "u3", name: "Jo", isAdmin: false }, id),
+      deletePitchFor(db, { id: "u3", name: "Jo", isAdmin: false, sessionVersion: 0 }, id),
     ).toThrow(/only the person who wrote a pitch or an admin/i);
     expect(pitchRows(db, "g1")).toHaveLength(1);
   });
@@ -159,7 +159,7 @@ describe("deletePitchFor", () => {
     seedGame(db, "g1", "u1");
     const { id } = addPitchFor(db, "u2", "g1", "Admin removes me");
 
-    deletePitchFor(db, { id: "u1", name: "Alex", isAdmin: true }, id);
+    deletePitchFor(db, { id: "u1", name: "Alex", isAdmin: true, sessionVersion: 0 }, id);
     expect(pitchRows(db, "g1")).toHaveLength(0);
   });
 
@@ -167,7 +167,7 @@ describe("deletePitchFor", () => {
     const db = createTestDb();
     seedUsers(db);
     expect(() =>
-      deletePitchFor(db, { id: "u1", name: "Alex", isAdmin: true }, "missing"),
+      deletePitchFor(db, { id: "u1", name: "Alex", isAdmin: true, sessionVersion: 0 }, "missing"),
     ).toThrow(/pitch not found/i);
   });
 });

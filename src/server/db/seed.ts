@@ -6,8 +6,10 @@ import { newId } from "../../lib/ids.ts";
 import { casts, gameRatings, games, inviteTokens, rounds, users, vetoes } from "./schema.ts";
 import type { DB } from "./client.ts";
 import { getDb } from "./client.ts";
+import { clearInviteFile, writeInviteFile } from "../auth/inviteFile.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+export const DEMO_INVITE_FILENAME = "demo-invite.txt";
 
 function daysAgo(now: Date, days: number): Date {
   return new Date(now.getTime() - days * DAY_MS);
@@ -17,7 +19,15 @@ export interface SeedResult {
   inviteTokenId: string;
 }
 
-export function seed(db: DB, now: Date = new Date()): SeedResult {
+export interface SeedHooks {
+  onInviteToken?: (token: string) => void;
+}
+
+export function seed(
+  db: DB,
+  now: Date = new Date(),
+  hooks: SeedHooks = {},
+): SeedResult {
   const existing = db.select({ total: count() }).from(users).get()?.total ?? 0;
   if (existing > 0) {
     throw new Error("Database already has users; refusing to seed.");
@@ -248,10 +258,12 @@ export function seed(db: DB, now: Date = new Date()): SeedResult {
         id: inviteTokenId,
         createdBy: adminId,
         usedBy: null,
+        reservedFor: null,
         expiresAt: new Date(now.getTime() + INVITE_TTL_DAYS * DAY_MS),
         createdAt: now,
       })
       .run();
+    hooks.onInviteToken?.(inviteTokenId);
 
     return { inviteTokenId };
   });
@@ -260,13 +272,20 @@ export function seed(db: DB, now: Date = new Date()): SeedResult {
 const entryUrl = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : null;
 
 if (entryUrl === import.meta.url) {
+  let inviteFileWritten = false;
   try {
-    const { inviteTokenId } = seed(getDb());
-    const port = process.env.PORT ?? "3000";
-    const base = process.env.PUBLIC_URL ?? `http://localhost:${port}`;
+    seed(getDb(), new Date(), {
+      onInviteToken: (token) => {
+        writeInviteFile(DEMO_INVITE_FILENAME, token);
+        inviteFileWritten = true;
+      },
+    });
     console.log("Seeded database with demo data.");
-    console.log(`[games-backlog] Demo invite link (join as a new member): ${base}/join/${inviteTokenId}`);
+    console.log(
+      `[games-backlog] Demo invite link written to ${DEMO_INVITE_FILENAME} under DATA_DIR.`,
+    );
   } catch (error) {
+    if (inviteFileWritten) clearInviteFile(DEMO_INVITE_FILENAME);
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
   }

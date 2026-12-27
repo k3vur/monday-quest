@@ -1,32 +1,33 @@
 import { SignJWT, jwtVerify } from "jose";
 import { deleteCookie, getCookie, setCookie } from "@tanstack/react-start/server";
-import { SESSION_TTL_DAYS, sessionSecret } from "../../lib/config.ts";
+import {
+  cookieSecure,
+  legacySessionGraceUntil,
+  SESSION_TTL_DAYS,
+  sessionSecret,
+} from "../../lib/config.ts";
 import { getDb } from "../db/client.ts";
 import type { DB } from "../db/client.ts";
 import { getUserById } from "./users.ts";
 
 export const SESSION_COOKIE_NAME = "gb_session";
 
-function cookieSecure(): boolean {
-  const raw = process.env.COOKIE_SECURE;
-  if (raw === undefined || raw === "") return true;
-  const value = raw.trim().toLowerCase();
-  if (value === "true") return true;
-  if (value === "false") return false;
-  throw new Error("COOKIE_SECURE env must be 'true' or 'false'");
-}
-
 const SESSION_TTL_SECONDS = SESSION_TTL_DAYS * 24 * 60 * 60;
 
-export interface SessionUser {
+export interface SessionTokenUser {
   id: string;
   name: string;
+  sessionVersion: number;
+}
+
+export interface SessionUser extends SessionTokenUser {
   isAdmin: boolean;
 }
 
 export interface SessionPayload {
   sub: string;
   name: string;
+  sessionVersion: number | null;
 }
 
 export class UnauthorizedError extends Error {
@@ -52,11 +53,11 @@ function sessionKey(): Uint8Array {
 }
 
 export async function createSessionToken(
-  user: { id: string; name: string },
+  user: SessionTokenUser,
   now: Date = new Date(),
 ): Promise<string> {
   const issuedAt = Math.floor(now.getTime() / 1000);
-  return new SignJWT({ name: user.name })
+  return new SignJWT({ name: user.name, sv: user.sessionVersion })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(user.id)
     .setIssuedAt(issuedAt)
@@ -69,7 +70,13 @@ export async function verifySessionToken(token: string): Promise<SessionPayload 
   try {
     const { payload } = await jwtVerify(token, key, { algorithms: ["HS256"] });
     if (typeof payload.sub !== "string" || typeof payload.name !== "string") return null;
-    return { sub: payload.sub, name: payload.name };
+    if (payload.sv === undefined) {
+      return { sub: payload.sub, name: payload.name, sessionVersion: null };
+    }
+    if (typeof payload.sv !== "number" || !Number.isInteger(payload.sv) || payload.sv < 0) {
+      return null;
+    }
+    return { sub: payload.sub, name: payload.name, sessionVersion: payload.sv };
   } catch {
     return null;
   }
@@ -81,7 +88,20 @@ export async function resolveSession(db: DB, token: string | null | undefined): 
   if (!payload) return null;
   const row = getUserById(db, payload.sub);
   if (!row) return null;
-  return { id: row.id, name: row.name, isAdmin: row.isAdmin };
+  if (payload.sessionVersion === null) {
+    const graceUntil = legacySessionGraceUntil();
+    if (row.sessionVersion !== 0 || graceUntil === null || Date.now() >= graceUntil) {
+      return null;
+    }
+  } else if (row.sessionVersion !== payload.sessionVersion) {
+    return null;
+  }
+  return {
+    id: row.id,
+    name: row.name,
+    isAdmin: row.isAdmin,
+    sessionVersion: row.sessionVersion,
+  };
 }
 
 export function requireSessionUser(user: SessionUser | null): SessionUser {
@@ -95,7 +115,7 @@ export function requireAdminUser(user: SessionUser | null): SessionUser {
   return signedIn;
 }
 
-export async function setSessionCookie(user: { id: string; name: string }): Promise<void> {
+export async function setSessionCookie(user: SessionTokenUser): Promise<void> {
   const token = await createSessionToken(user);
   setCookie(SESSION_COOKIE_NAME, token, {
     httpOnly: true,

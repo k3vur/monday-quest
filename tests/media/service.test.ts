@@ -87,6 +87,7 @@ describe("media listing and deletion", () => {
         id: "user-2",
         name: "Other",
         isAdmin: false,
+        sessionVersion: 0,
       }),
     ).rejects.toThrow(/imported a screenshot or an admin/i);
     expect(db.select().from(screenshots).get()).toBeDefined();
@@ -96,6 +97,7 @@ describe("media listing and deletion", () => {
       id: "user-1",
       name: "Importer",
       isAdmin: false,
+      sessionVersion: 0,
     });
     expect(db.select().from(screenshots).all()).toHaveLength(0);
     expect(existsSync(fullPath)).toBe(false);
@@ -117,7 +119,7 @@ describe("media listing and deletion", () => {
     const db = createTestDb();
     seedGame(db);
     const processed = await seedScreenshot(db);
-    const user = { id: "user-1", name: "Importer", isAdmin: false };
+    const user = { id: "user-1", name: "Importer", isAdmin: false, sessionVersion: 0 };
     const fullPath = join(tempDir, "media", "game-1", processed.filename);
 
     await expect(
@@ -139,7 +141,7 @@ describe("media listing and deletion", () => {
     const db = createTestDb();
     seedGame(db);
     const processed = await seedScreenshot(db);
-    const user = { id: "user-1", name: "Importer", isAdmin: false };
+    const user = { id: "user-1", name: "Importer", isAdmin: false, sessionVersion: 0 };
     const fullPath = join(tempDir, "media", "game-1", processed.filename);
     db.run(sql`
       CREATE TRIGGER fail_screenshot_delete BEFORE DELETE ON screenshots
@@ -164,6 +166,7 @@ describe("media listing and deletion", () => {
       id: "admin-1",
       name: "Admin",
       isAdmin: true,
+      sessionVersion: 0,
     });
 
     expect(db.select().from(screenshots).all()).toHaveLength(0);

@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { withAdmin, withSession } from "../auth/fns.ts";
 import { schemaValidator } from "../auth/schemas.ts";
 import { getDb } from "../db/client.ts";
+import { enforceUserRateLimit, gameCreateRateLimiter } from "../rateLimit.ts";
 import {
   addPitchInputSchema,
   createGameInputSchema,
@@ -44,7 +45,10 @@ export const getGame = createServerFn({ method: "GET" })
 export const createGame = createServerFn({ method: "POST" })
   .middleware([withSession])
   .validator(schemaValidator(createGameInputSchema))
-  .handler(async ({ context, data }) => createGameFor(getDb(), context.user.id, data));
+  .handler(async ({ context, data }) => {
+    enforceUserRateLimit(gameCreateRateLimiter, "game-create", context.user.id);
+    return createGameFor(getDb(), context.user.id, data);
+  });
 
 export const updateGame = createServerFn({ method: "POST" })
   .middleware([withSession])

@@ -1,9 +1,10 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { joinWithInvite } from "../server/auth/fns";
+import { clientErrorMessage } from "../lib/errors";
 
-export function AuthJoinForm({ token }: { token: string }) {
-  const [name, setName] = useState("");
+export function AuthJoinForm({ token, reservedName }: { token: string; reservedName?: string | null }) {
+  const [name, setName] = useState(reservedName ?? "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -16,7 +17,7 @@ export function AuthJoinForm({ token }: { token: string }) {
       const result = await joinWithInvite({ data: { token, name } });
       window.location.assign(result.redirect);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not join. Please try again.");
+      setError(clientErrorMessage(err, "Could not join. Please try again."));
       setPending(false);
     }
   }
@@ -24,7 +25,9 @@ export function AuthJoinForm({ token }: { token: string }) {
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <label className="block space-y-1.5">
-        <span className="text-sm font-medium text-zinc-300">Pick your name</span>
+        <span className="text-sm font-medium text-zinc-300">
+          {reservedName ? "Your name" : "Pick your name"}
+        </span>
         <input
           type="text"
           name="name"
@@ -34,8 +37,9 @@ export function AuthJoinForm({ token }: { token: string }) {
           required
           autoFocus
           autoComplete="name"
+          readOnly={Boolean(reservedName)}
           placeholder="How the group knows you"
-          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none"
+          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none read-only:text-zinc-400"
         />
       </label>
       {error ? (
@@ -48,7 +52,13 @@ export function AuthJoinForm({ token }: { token: string }) {
         disabled={pending || name.trim().length === 0}
         className="w-full rounded-lg bg-violet-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-50"
       >
-        {pending ? "Joining..." : "Join"}
+        {pending
+          ? reservedName
+            ? "Signing in..."
+            : "Joining..."
+          : reservedName
+            ? "Sign back in"
+            : "Join"}
       </button>
     </form>
   );

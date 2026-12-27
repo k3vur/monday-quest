@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
 import type { InviteTokenDTO } from "../server/auth/invites";
+import type { MemberSummary } from "../server/auth/users";
 import {
   clearExpiredTokens,
   createInviteToken,
+  createReInviteToken,
 } from "../server/auth/fns";
 import {
   formatInviteDate,
@@ -11,9 +13,11 @@ import {
   inviteUrl,
   isSetupToken,
 } from "./SettingsInviteFormat";
+import { clientErrorMessage } from "../lib/errors";
 
 export interface SettingsInviteManagerProps {
   tokens: InviteTokenDTO[];
+  members: MemberSummary[];
 }
 
 async function copyToClipboard(text: string): Promise<boolean> {
@@ -42,12 +46,15 @@ async function copyToClipboard(text: string): Promise<boolean> {
   }
 }
 
-export function SettingsInviteManager({ tokens }: SettingsInviteManagerProps) {
+export function SettingsInviteManager({ tokens, members }: SettingsInviteManagerProps) {
   const router = useRouter();
   const [origin, setOrigin] = useState("");
   const [createdUrl, setCreatedUrl] = useState<string | null>(null);
+  const [createdNote, setCreatedNote] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [reinviting, setReinviting] = useState(false);
+  const [memberId, setMemberId] = useState("");
   const [clearing, setClearing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,11 +72,34 @@ export function SettingsInviteManager({ tokens }: SettingsInviteManagerProps) {
     try {
       const result = await createInviteToken();
       setCreatedUrl(inviteUrl(window.location.origin, result.token));
+      setCreatedNote("Share it with someone new. It works once and creates their account.");
       await router.invalidate();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create an invite link.");
+      setError(clientErrorMessage(err, "Could not create an invite link."));
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function createReInvite() {
+    if (reinviting || memberId.length === 0) return;
+    setReinviting(true);
+    setError(null);
+    setCopied(null);
+    try {
+      const result = await createReInviteToken({ data: { userId: memberId } });
+      const member = members.find((candidate) => candidate.id === memberId);
+      setCreatedUrl(inviteUrl(window.location.origin, result.token));
+      setCreatedNote(
+        member
+          ? `For ${member.name} to sign back into their account. It works once — send it only to them.`
+          : "It works once and signs that member straight back in.",
+      );
+      await router.invalidate();
+    } catch (err) {
+      setError(clientErrorMessage(err, "Could not create a re-invite link."));
+    } finally {
+      setReinviting(false);
     }
   }
 
@@ -81,7 +111,7 @@ export function SettingsInviteManager({ tokens }: SettingsInviteManagerProps) {
       await clearExpiredTokens();
       await router.invalidate();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not clear expired invites.");
+      setError(clientErrorMessage(err, "Could not clear expired invites."));
     } finally {
       setClearing(false);
     }
@@ -103,8 +133,9 @@ export function SettingsInviteManager({ tokens }: SettingsInviteManagerProps) {
         <div className="space-y-1">
           <h2 className="text-sm font-semibold text-zinc-200">Invite links</h2>
           <p className="text-xs text-zinc-500">
-            Single-use links that let a friend join the group. Each link expires 7 days after it
-            is created.
+            Single-use links for the group. A plain invite creates a new account; a re-invite
+            signs an existing member back in (lost session, cleared cookies). Each link expires 7
+            days after it is created.
           </p>
         </div>
         <button
@@ -132,9 +163,37 @@ export function SettingsInviteManager({ tokens }: SettingsInviteManagerProps) {
               {copied === createdUrl ? "Copied" : "Copy"}
             </button>
           </div>
-          <p className="text-[11px] text-zinc-400">Share it with the group. It works once.</p>
+          {createdNote ? <p className="text-[11px] text-zinc-400">{createdNote}</p> : null}
         </div>
       ) : null}
+
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-3">
+        <label htmlFor="re-invite-member" className="text-xs font-semibold text-zinc-400">
+          Re-invite a member
+        </label>
+        <select
+          id="re-invite-member"
+          value={memberId}
+          onChange={(event) => setMemberId(event.target.value)}
+          className="min-w-0 flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-sm text-zinc-200 focus:border-violet-500 focus:outline-none"
+        >
+          <option value="">Pick a member…</option>
+          {members.map((member) => (
+            <option key={member.id} value={member.id}>
+              {member.name}
+              {member.isAdmin ? " (admin)" : ""}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          onClick={createReInvite}
+          disabled={reinviting || memberId.length === 0}
+          className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-semibold text-zinc-300 transition-colors hover:border-violet-500 hover:text-violet-200 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          {reinviting ? "Creating..." : "Create re-invite link"}
+        </button>
+      </div>
 
       {error ? (
         <p role="alert" className="rounded-lg border border-red-900/60 bg-red-950/40 px-3 py-2 text-sm text-red-300">
@@ -184,6 +243,11 @@ export function SettingsInviteManager({ tokens }: SettingsInviteManagerProps) {
                     {isSetupToken(token.createdBy) ? (
                       <span className="inline-flex items-center rounded-full border border-zinc-700 bg-zinc-800/60 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
                         setup
+                      </span>
+                    ) : null}
+                    {token.reservedForName ? (
+                      <span className="inline-flex items-center rounded-full border border-sky-800 bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-sky-300">
+                        re-invite · {token.reservedForName}
                       </span>
                     ) : null}
                     <code className="min-w-0 flex-1 truncate text-xs text-zinc-400">

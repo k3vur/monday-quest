@@ -1,0 +1,33 @@
+import type { DB } from "../db/client.ts";
+import { clearInviteFile, inviteFilePath, inviteUrl, writeInviteFile } from "./inviteFile.ts";
+import { createReInvite } from "./invites.ts";
+import type { UserRow } from "./users.ts";
+
+export const ADMIN_RECOVERY_INVITE_FILENAME = "admin-recovery-invite.txt";
+
+export function adminRecoveryInviteFilePath(): string {
+  return inviteFilePath(ADMIN_RECOVERY_INVITE_FILENAME);
+}
+
+export function clearAdminRecoveryInviteFile(): void {
+  clearInviteFile(ADMIN_RECOVERY_INVITE_FILENAME);
+}
+
+export const ADMIN_JOIN_COOKIE_FAILURE_MESSAGE =
+  "Sign-in was processed, but the session cookie could not be set. Use this new single-use admin recovery link; the consumed link cannot be retried:";
+
+export function createAdminJoinRecovery(db: DB, user: UserRow): string {
+  const recovery = createReInvite(db, user.id, user.id);
+  const url = inviteUrl(recovery.id);
+  try {
+    writeInviteFile(ADMIN_RECOVERY_INVITE_FILENAME, recovery.id);
+  } catch {
+    // The same new link is returned to the join client as a fallback.
+    console.error("[games-backlog] Could not write admin recovery invite file.");
+  }
+  return `${ADMIN_JOIN_COOKIE_FAILURE_MESSAGE} ${url}`;
+}
+
+export function joinRecoveryFor(db: DB, user: UserRow): (() => string) | undefined {
+  return user.isAdmin ? () => createAdminJoinRecovery(db, user) : undefined;
+}

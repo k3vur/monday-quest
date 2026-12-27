@@ -15,10 +15,12 @@ function JoinTokenPage() {
     <section className="mx-auto max-w-md rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
       <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Join MONGamedAY</h1>
       <p className="mt-1 pb-5 text-sm text-zinc-400">
-        One invite link, one name, and you are in the group backlog.
+        {validation.reservedName
+          ? `Welcome back, ${validation.reservedName}. This link signs you straight back into your account.`
+          : "One invite link, one name, and you are in the group backlog."}
       </p>
       {validation.valid ? (
-        <AuthJoinForm token={token} />
+        <AuthJoinForm token={token} reservedName={validation.reservedName} />
       ) : (
         <p role="alert" className="rounded-lg border border-red-900/60 bg-red-950/40 px-3 py-2 text-sm text-red-300">
           {validation.message ?? "This invite link is not valid."}

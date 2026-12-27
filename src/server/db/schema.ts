@@ -4,6 +4,7 @@ export const users = sqliteTable("users", {
   id: text("id").primaryKey(), // nanoid
   name: text("name").notNull(),
   isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
+  sessionVersion: integer("session_version").notNull().default(0),
   inviteTokenId: text("invite_token_id"),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
@@ -14,6 +15,8 @@ export const inviteTokens = sqliteTable("invite_tokens", {
   id: text("id").primaryKey(), // nanoid; the token itself
   createdBy: text("created_by").notNull(),
   usedBy: text("used_by"),
+  // when set, the link re-logs-in this existing user instead of creating a new one
+  reservedFor: text("reserved_for"),
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()

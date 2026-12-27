@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "../helpers/db";
-import { casts, gameRatings, games, rounds, users, vetoes } from "../../src/server/db/schema";
+import { casts, gameRatings, games, inviteTokens, rounds, users, vetoes } from "../../src/server/db/schema";
 import { seed } from "../../src/server/db/seed";
 
 describe("seed", () => {
@@ -37,5 +37,21 @@ describe("seed", () => {
     expect(allFlags).toHaveLength(2);
 
     expect(() => seed(db, now)).toThrow(/refusing to seed/i);
+  });
+
+  it("rolls back all demo data when the protected invite file cannot be written", () => {
+    const db = createTestDb();
+
+    expect(() =>
+      seed(db, new Date("2026-01-10T12:00:00Z"), {
+        onInviteToken: () => {
+          throw new Error("disk full");
+        },
+      }),
+    ).toThrow(/disk full/);
+
+    expect(db.select().from(users).all()).toHaveLength(0);
+    expect(db.select().from(games).all()).toHaveLength(0);
+    expect(db.select().from(inviteTokens).all()).toHaveLength(0);
   });
 });

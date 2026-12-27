@@ -13,9 +13,13 @@ function JoinIndexPage() {
     <section className="mx-auto max-w-md rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
       <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Join MONGamedAY</h1>
       {status.hasUsers ? (
-        <p className="mt-3 text-sm text-zinc-400">
-          Ask the group for an invite link and open it to pick your name.
-        </p>
+        <div className="mt-3 space-y-2 text-sm text-zinc-400">
+          <p>New here? Ask the group for an invite link and open it to pick your name.</p>
+          <p>
+            Already a member but signed out (new browser, cleared cookies)? Ask an admin for a
+            re-invite link to get straight back into your account.
+          </p>
+        </div>
       ) : status.envSetupToken ? (
         <div className="mt-3 space-y-2 text-sm text-zinc-400">
           <p>First-time setup is waiting for you.</p>
@@ -28,8 +32,9 @@ function JoinIndexPage() {
         <div className="mt-3 space-y-2 text-sm text-zinc-400">
           <p>First-time setup is waiting for you.</p>
           <p>
-            A one-time join link was printed to the server log on boot. Open it to create the first account,
-            which becomes the group admin.
+            The server operator can open <code>setup-invite.txt</code> in the app&apos;s data
+            directory to create the first account, which becomes the group admin. The link is not
+            printed in server logs.
           </p>
         </div>
       )}
