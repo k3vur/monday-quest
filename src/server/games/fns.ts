@@ -33,29 +33,29 @@ import {
 export const listGames = createServerFn({ method: "GET" })
   .middleware([withSession])
   .validator(schemaValidator(listGamesInputSchema))
-  .handler(({ context, data }) =>
-    listGamesFor(getDb(), context.user.id, data.status),
+  .handler(async ({ context, data }) =>
+    await listGamesFor(getDb(), context.user.id, data.status),
   );
 
 export const getGame = createServerFn({ method: "GET" })
   .middleware([withSession])
   .validator(schemaValidator(getGameInputSchema))
-  .handler(({ context, data }) => getGameFor(getDb(), context.user.id, data.id));
+  .handler(async ({ context, data }) => await getGameFor(getDb(), context.user.id, data.id));
 
 export const createGame = createServerFn({ method: "POST" })
   .middleware([withSession])
   .validator(schemaValidator(createGameInputSchema))
   .handler(async ({ context, data }) => {
     enforceUserRateLimit(gameCreateRateLimiter, "game-create", context.user.id);
-    return createGameFor(getDb(), context.user.id, data);
+    return await createGameFor(getDb(), context.user.id, data);
   });
 
 export const updateGame = createServerFn({ method: "POST" })
   .middleware([withSession])
   .validator(schemaValidator(updateGameInputSchema))
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     const { id, ...values } = data;
-    updateGameFor(getDb(), id, values);
+    await updateGameFor(getDb(), id, values);
     return {};
   });
 
@@ -70,45 +70,45 @@ export const deleteGame = createServerFn({ method: "POST" })
 export const startPlaying = createServerFn({ method: "POST" })
   .middleware([withSession])
   .validator(schemaValidator(startPlayingInputSchema))
-  .handler(({ data }) => {
-    startPlayingFor(getDb(), data.gameId);
+  .handler(async ({ data }) => {
+    await startPlayingFor(getDb(), data.gameId);
     return {};
   });
 
 export const finishGame = createServerFn({ method: "POST" })
   .middleware([withSession])
   .validator(schemaValidator(finishGameInputSchema))
-  .handler(({ context, data }) =>
-    finishGameFor(getDb(), context.user.id, data.gameId, data.stars),
+  .handler(async ({ context, data }) =>
+    await finishGameFor(getDb(), context.user.id, data.gameId, data.stars),
   );
 
 export const rateGame = createServerFn({ method: "POST" })
   .middleware([withSession])
   .validator(schemaValidator(rateGameInputSchema))
-  .handler(({ context, data }) => {
-    rateGameFor(getDb(), context.user.id, data.gameId, data.stars);
+  .handler(async ({ context, data }) => {
+    await rateGameFor(getDb(), context.user.id, data.gameId, data.stars);
     return {};
   });
 
 export const addPitch = createServerFn({ method: "POST" })
   .middleware([withSession])
   .validator(schemaValidator(addPitchInputSchema))
-  .handler(({ context, data }) =>
-    addPitchFor(getDb(), context.user.id, data.gameId, data.text),
+  .handler(async ({ context, data }) =>
+    await addPitchFor(getDb(), context.user.id, data.gameId, data.text),
   );
 
 export const editPitch = createServerFn({ method: "POST" })
   .middleware([withSession])
   .validator(schemaValidator(editPitchInputSchema))
-  .handler(({ context, data }) => {
-    editPitchFor(getDb(), context.user.id, data.id, data.text);
+  .handler(async ({ context, data }) => {
+    await editPitchFor(getDb(), context.user.id, data.id, data.text);
     return {};
   });
 
 export const deletePitch = createServerFn({ method: "POST" })
   .middleware([withSession])
   .validator(schemaValidator(deletePitchInputSchema))
-  .handler(({ context, data }) => {
-    deletePitchFor(getDb(), context.user, data.id);
+  .handler(async ({ context, data }) => {
+    await deletePitchFor(getDb(), context.user, data.id);
     return {};
   });

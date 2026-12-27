@@ -40,19 +40,19 @@ export function mediaThumbUrl(gameId: string, filename: string): string {
   return `/media/${gameId}/${thumb}`;
 }
 
-function buildSummaries(
+async function buildSummaries(
   db: DB,
   userId: string,
   gameRows: readonly GameRow[],
-): GameSummary[] {
+): Promise<GameSummary[]> {
   if (gameRows.length === 0) return [];
-  const activeCasts = db
+  const activeCasts = await db
     .select()
     .from(casts)
     .where(eq(casts.status, "active"))
     .all();
-  const allVetoes = db.select().from(vetoes).all();
-  const allScreenshots = db
+  const allVetoes = await db.select().from(vetoes).all();
+  const allScreenshots = await db
     .select()
     .from(screenshots)
     .orderBy(asc(screenshots.createdAt), asc(screenshots.id))
@@ -89,22 +89,25 @@ function buildSummaries(
   });
 }
 
-export function getRoundStateFor(db: DB, userId: string): RoundState {
-  const picking = db
+export async function getRoundStateFor(
+  db: DB,
+  userId: string,
+): Promise<RoundState> {
+  const picking = await db
     .select()
     .from(rounds)
     .where(eq(rounds.status, "picking"))
     .orderBy(desc(rounds.openedAt))
     .get();
-  const current = picking ?? ensureOpenRound(db);
-  const activeCasts = db
+  const current = picking ?? (await ensureOpenRound(db));
+  const activeCasts = await db
     .select()
     .from(casts)
     .where(and(eq(casts.roundId, current.id), eq(casts.status, "active")))
     .all();
   const unspentPoints = unspentBudget(userId, activeCasts, current.id);
 
-  const backlogGames = db
+  const backlogGames = await db
     .select()
     .from(games)
     .where(eq(games.status, "backlog"))
@@ -112,7 +115,7 @@ export function getRoundStateFor(db: DB, userId: string): RoundState {
   const createdAtById = new Map(
     backlogGames.map((game) => [game.id, game.createdAt.getTime()]),
   );
-  const ranked = buildSummaries(db, userId, backlogGames).sort(
+  const ranked = (await buildSummaries(db, userId, backlogGames)).sort(
     (a, b) =>
       b.score - a.score ||
       (createdAtById.get(a.id) ?? 0) - (createdAtById.get(b.id) ?? 0),
@@ -135,13 +138,13 @@ export function getRoundStateFor(db: DB, userId: string): RoundState {
   };
 }
 
-export function castPointsFor(
+export async function castPointsFor(
   db: DB,
   userId: string,
   gameId: string,
   points: number,
-): CastResult {
-  return db.transaction((tx) => {
+): Promise<CastResult> {
+  return await db.transaction((tx) => {
     const game = tx.select().from(games).where(eq(games.id, gameId)).get();
     if (!game) throw new Error("Game not found.");
     const picking = tx
@@ -208,12 +211,12 @@ export function castPointsFor(
   });
 }
 
-export function revokePointsFor(
+export async function revokePointsFor(
   db: DB,
   userId: string,
   castId: string,
-): CastResult {
-  return db.transaction((tx) => {
+): Promise<CastResult> {
+  return await db.transaction((tx) => {
     const picking = tx
       .select()
       .from(rounds)
@@ -249,12 +252,12 @@ export function revokePointsFor(
   });
 }
 
-export function uncastPointFor(
+export async function uncastPointFor(
   db: DB,
   userId: string,
   gameId: string,
-): CastResult {
-  return db.transaction((tx) => {
+): Promise<CastResult> {
+  return await db.transaction((tx) => {
     const picking = tx
       .select()
       .from(rounds)
@@ -319,8 +322,12 @@ export function uncastPointFor(
   });
 }
 
-export function flagGameFor(db: DB, userId: string, gameId: string): void {
-  db.transaction((tx) => {
+export async function flagGameFor(
+  db: DB,
+  userId: string,
+  gameId: string,
+): Promise<void> {
+  await db.transaction((tx) => {
     const game = tx.select().from(games).where(eq(games.id, gameId)).get();
     if (!game) throw new Error("Game not found.");
     if (game.status !== "backlog") {
@@ -349,8 +356,12 @@ export function flagGameFor(db: DB, userId: string, gameId: string): void {
   });
 }
 
-export function unflagGameFor(db: DB, userId: string, gameId: string): void {
-  db.transaction((tx) => {
+export async function unflagGameFor(
+  db: DB,
+  userId: string,
+  gameId: string,
+): Promise<void> {
+  await db.transaction((tx) => {
     const game = tx.select().from(games).where(eq(games.id, gameId)).get();
     if (!game) throw new Error("Game not found.");
     if (game.status !== "backlog") {
@@ -362,31 +373,36 @@ export function unflagGameFor(db: DB, userId: string, gameId: string): void {
   });
 }
 
-export function getSwipeDeckFor(db: DB, userId: string): SwipeCard[] {
+export async function getSwipeDeckFor(
+  db: DB,
+  userId: string,
+): Promise<SwipeCard[]> {
   const swipedIds = new Set(
-    db
-      .select({ gameId: swipes.gameId })
-      .from(swipes)
-      .where(eq(swipes.userId, userId))
-      .all()
-      .map((row) => row.gameId),
+    (
+      await db
+        .select({ gameId: swipes.gameId })
+        .from(swipes)
+        .where(eq(swipes.userId, userId))
+        .all()
+    ).map((row) => row.gameId),
   );
-  const deckGames = db
-    .select()
-    .from(games)
-    .where(eq(games.status, "backlog"))
-    .orderBy(desc(games.createdAt))
-    .all()
-    .filter((game) => !swipedIds.has(game.id));
+  const deckGames = (
+    await db
+      .select()
+      .from(games)
+      .where(eq(games.status, "backlog"))
+      .orderBy(desc(games.createdAt))
+      .all()
+  ).filter((game) => !swipedIds.has(game.id));
   if (deckGames.length === 0) return [];
 
   const summaryById = new Map(
-    buildSummaries(db, userId, deckGames).map((summary) => [
+    (await buildSummaries(db, userId, deckGames)).map((summary) => [
       summary.id,
       summary,
     ]),
   );
-  const allShots = db
+  const allShots = await db
     .select()
     .from(screenshots)
     .orderBy(asc(screenshots.createdAt), asc(screenshots.id))
@@ -409,13 +425,13 @@ export function getSwipeDeckFor(db: DB, userId: string): SwipeCard[] {
   });
 }
 
-export function recordSwipeFor(
+export async function recordSwipeFor(
   db: DB,
   userId: string,
   gameId: string,
   liked: boolean,
-): void {
-  db.transaction((tx) => {
+): Promise<void> {
+  await db.transaction((tx) => {
     const game = tx.select().from(games).where(eq(games.id, gameId)).get();
     if (!game) throw new Error("Game not found.");
     if (game.status !== "backlog") {
@@ -431,7 +447,7 @@ export function recordSwipeFor(
   });
 }
 
-export function resetMySwipesFor(db: DB, userId: string): void {
-  db.delete(swipes).where(eq(swipes.userId, userId)).run();
+export async function resetMySwipesFor(db: DB, userId: string): Promise<void> {
+  await db.delete(swipes).where(eq(swipes.userId, userId)).run();
 }
 

@@ -82,14 +82,14 @@ describe("setup invite file", () => {
     expect(readFileSync(setupInviteFilePath(), "utf8")).toContain("token-456");
   });
 
-  it("removes a stale generated file when an env setup token is configured", () => {
+  it("removes a stale generated file when an env setup token is configured", async () => {
     const db = createTestDb();
-    const generated = runSetupBootstrap(db);
+    const generated = await runSetupBootstrap(db);
     expect(generated?.source).toBe("generated");
     expect(existsSync(setupInviteFilePath())).toBe(true);
 
     process.env.SETUP_INVITE_TOKEN = "env-setup-token-0123456789abcdef";
-    const configured = runSetupBootstrap(db);
+    const configured = await runSetupBootstrap(db);
 
     expect(configured?.source).toBe("env");
     expect(existsSync(setupInviteFilePath())).toBe(false);

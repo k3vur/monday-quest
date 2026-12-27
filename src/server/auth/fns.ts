@@ -58,7 +58,7 @@ export const joinWithInvite = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     enforcePublicRateLimit(joinRateLimiter, "join");
     const db = getDb();
-    const user = joinWithInviteToken(db, data.token, data.name);
+    const user = await joinWithInviteToken(db, data.token, data.name);
     clearSetupInviteFile();
     await issueJoinSessionCookie(user, undefined, joinRecoveryFor(db, user));
     if (user.isAdmin) clearAdminRecoveryInviteFile();
@@ -68,8 +68,8 @@ export const joinWithInvite = createServerFn({ method: "POST" })
 export const logout = createServerFn({ method: "POST" })
   .middleware([withSession])
   .validator(schemaValidator(emptyInputSchema))
-  .handler(({ context }) => {
-    incrementSessionVersion(getDb(), context.user.id);
+  .handler(async ({ context }) => {
+    await incrementSessionVersion(getDb(), context.user.id);
     clearSessionCookie();
     return { ok: true as const, redirect: "/join" };
   });
@@ -77,13 +77,13 @@ export const logout = createServerFn({ method: "POST" })
 export const getMe = createServerFn({ method: "GET" })
   .middleware([withSession])
   .validator(schemaValidator(emptyInputSchema))
-  .handler(({ context }) => {
+  .handler(async ({ context }) => {
     const db = getDb();
     return {
       id: context.user.id,
       name: context.user.name,
       isAdmin: context.user.isAdmin,
-      unspentPoints: computeUnspentPoints(db, context.user.id),
+      unspentPoints: await computeUnspentPoints(db, context.user.id),
     };
   });
 
@@ -91,7 +91,7 @@ export const updateMyName = createServerFn({ method: "POST" })
   .middleware([withSession])
   .validator(schemaValidator(updateNameInputSchema))
   .handler(async ({ context, data }) => {
-    const updated = updateUserName(getDb(), context.user.id, data.name);
+    const updated = await updateUserName(getDb(), context.user.id, data.name);
     await setSessionCookie(updated);
     return {};
   });
@@ -99,53 +99,53 @@ export const updateMyName = createServerFn({ method: "POST" })
 export const createInviteToken = createServerFn({ method: "POST" })
   .middleware([withAdmin])
   .validator(schemaValidator(emptyInputSchema))
-  .handler(({ context }) => {
+  .handler(async ({ context }) => {
     enforceUserRateLimit(inviteCreateRateLimiter, "invite-create", context.user.id);
-    const row = createInvite(getDb(), context.user.id);
+    const row = await createInvite(getDb(), context.user.id);
     return { token: row.id };
   });
 
 export const createReInviteToken = createServerFn({ method: "POST" })
   .middleware([withAdmin])
   .validator(schemaValidator(reInviteInputSchema))
-  .handler(({ context, data }) => {
+  .handler(async ({ context, data }) => {
     enforceUserRateLimit(inviteCreateRateLimiter, "invite-create", context.user.id);
-    const row = createReInvite(getDb(), context.user.id, data.userId);
+    const row = await createReInvite(getDb(), context.user.id, data.userId);
     return { token: row.id };
   });
 
 export const listMembers = createServerFn({ method: "GET" })
   .middleware([withAdmin])
   .validator(schemaValidator(emptyInputSchema))
-  .handler(() => listUserSummaries(getDb()));
+  .handler(async () => await listUserSummaries(getDb()));
 
 export const listInviteTokens = createServerFn({ method: "GET" })
   .middleware([withAdmin])
   .validator(schemaValidator(emptyInputSchema))
-  .handler(() => listInviteTokenDTOs(getDb()));
+  .handler(async () => await listInviteTokenDTOs(getDb()));
 
 export const clearExpiredTokens = createServerFn({ method: "POST" })
   .middleware([withAdmin])
   .validator(schemaValidator(emptyInputSchema))
-  .handler(() => {
-    clearExpiredInviteTokens(getDb());
+  .handler(async () => {
+    await clearExpiredInviteTokens(getDb());
     return {};
   });
 
 export const validateInviteToken = createServerFn({ method: "GET" })
   .validator(schemaValidator(tokenInputSchema))
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
     enforcePublicRateLimit(inviteLookupRateLimiter, "invite-lookup");
-    return validateInviteTokenService(getDb(), data.token);
+    return await validateInviteTokenService(getDb(), data.token);
   });
 
 export const getJoinStatus = createServerFn({ method: "GET" })
   .validator(schemaValidator(emptyInputSchema))
-  .handler(() => {
+  .handler(async () => {
     enforcePublicRateLimit(inviteLookupRateLimiter, "invite-lookup");
     const db = getDb();
     return {
-      hasUsers: hasUsers(db),
+      hasUsers: await hasUsers(db),
       envSetupToken: hasSetupEnvToken(),
     };
   });

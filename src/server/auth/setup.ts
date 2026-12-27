@@ -18,8 +18,8 @@ export function clearSetupInviteFile(): void {
   clearInviteFile(SETUP_INVITE_FILENAME);
 }
 
-export function runSetupBootstrap(db: DB = getDb()): SetupBootstrapResult | null {
-  const result = ensureSetupInviteToken(db);
+export async function runSetupBootstrap(db: DB = getDb()): Promise<SetupBootstrapResult | null> {
+  const result = await ensureSetupInviteToken(db);
   if (!result) {
     clearSetupInviteFile();
     return null;

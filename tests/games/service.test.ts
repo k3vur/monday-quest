@@ -116,7 +116,7 @@ function seedCast(
 }
 
 describe("listGamesFor", () => {
-  it("builds summaries with scores, my points, flags, thumbs and score ordering", () => {
+  it("builds summaries with scores, my points, flags, thumbs and score ordering", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, { id: "g1", title: "Alpha", createdAt: atMinutes(0), platform: "PC" });
@@ -160,7 +160,7 @@ describe("listGamesFor", () => {
       ])
       .run();
 
-    const all = listGamesFor(db, "u1");
+    const all = await listGamesFor(db, "u1");
     expect(all.map((game) => [game.id, game.score])).toEqual([
       ["g3", 7],
       ["g1", 5],
@@ -203,15 +203,15 @@ describe("listGamesFor", () => {
       coverThumb: null,
     });
 
-    const backlog = listGamesFor(db, "u1", "backlog");
+    const backlog = await listGamesFor(db, "u1", "backlog");
     expect(backlog.map((game) => game.id)).toEqual(["g1", "g2"]);
-    expect(listGamesFor(db, "u1", "finished").map((game) => game.id)).toEqual(["g3"]);
-    expect(listGamesFor(db, "u1", "playing")).toEqual([]);
+    expect((await listGamesFor(db, "u1", "finished")).map((game) => game.id)).toEqual(["g3"]);
+    expect(await listGamesFor(db, "u1", "playing")).toEqual([]);
   });
 });
 
 describe("getGameFor", () => {
-  it("returns the full detail DTO with creator name, casters, flags and ratings", () => {
+  it("returns the full detail DTO with creator name, casters, flags and ratings", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, {
@@ -257,7 +257,7 @@ describe("getGameFor", () => {
       ])
       .run();
 
-    const detail = getGameFor(db, "u1", "g1");
+    const detail = await getGameFor(db, "u1", "g1");
     expect(detail).toMatchObject({
       id: "g1",
       title: "Alpha",
@@ -299,7 +299,7 @@ describe("getGameFor", () => {
     });
   });
 
-  it("reports no ratings, no casts and lifecycle dates for a finished game", () => {
+  it("reports no ratings, no casts and lifecycle dates for a finished game", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, {
@@ -310,7 +310,7 @@ describe("getGameFor", () => {
       createdBy: "u2",
     });
 
-    const detail = getGameFor(db, "u1", "g1");
+    const detail = await getGameFor(db, "u1", "g1");
     expect(detail.startedAt).toBe(atMinutes(100).toISOString());
     expect(detail.finishedAt).toBe(atMinutes(500).toISOString());
     expect(detail.createdBy).toBe("Sam");
@@ -321,9 +321,9 @@ describe("getGameFor", () => {
     expect(detail.screenshots).toEqual([]);
   });
 
-  it("throws for a missing game", () => {
+  it("throws for a missing game", async () => {
     const db = createTestDb();
-    expect(() => getGameFor(db, "u1", "missing")).toThrow(/game not found/i);
+    await expect(getGameFor(db, "u1", "missing")).rejects.toThrow(/game not found/i);
   });
 });
 
@@ -352,10 +352,10 @@ describe("createGameFor and updateGameFor", () => {
       createdBy: "u2",
     });
     expect(row?.createdAt).toBeInstanceOf(Date);
-    expect(getGameFor(db, "u1", id).createdBy).toBe("Sam");
+    expect((await getGameFor(db, "u1", id)).createdBy).toBe("Sam");
   });
 
-  it("updates fields including clearing the trailer and leaves status alone", () => {
+  it("updates fields including clearing the trailer and leaves status alone", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, {
@@ -368,7 +368,7 @@ describe("createGameFor and updateGameFor", () => {
       createdAt: atMinutes(0),
     });
 
-    updateGameFor(db, "g1", {
+    await updateGameFor(db, "g1", {
       title: "New",
       platform: "Switch",
       minPlayers: 2,
@@ -387,7 +387,7 @@ describe("createGameFor and updateGameFor", () => {
       status: "playing",
     });
 
-    expect(() =>
+    await expect(
       updateGameFor(db, "missing", {
         title: "X",
         platform: "",
@@ -396,29 +396,29 @@ describe("createGameFor and updateGameFor", () => {
         pitch: "",
         trailerYoutubeId: null,
       }),
-    ).toThrow(/game not found/i);
+    ).rejects.toThrow(/game not found/i);
   });
 });
 
 describe("startPlayingFor", () => {
-  it("moves a chosen game to playing and sets startedAt", () => {
+  it("moves a chosen game to playing and sets startedAt", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, { id: "g1", status: "chosen" });
 
-    startPlayingFor(db, "g1");
+    await startPlayingFor(db, "g1");
     const row = db.select().from(games).where(eq(games.id, "g1")).get();
     expect(row?.status).toBe("playing");
     expect(row?.startedAt).toBeInstanceOf(Date);
   });
 
-  it("rejects starting a chosen game while another game is already playing", () => {
+  it("rejects starting a chosen game while another game is already playing", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, { id: "chosenGame", status: "chosen" });
     seedGame(db, { id: "playingGame", status: "playing" });
 
-    expect(() => startPlayingFor(db, "chosenGame")).toThrow(/another game is already playing/i);
+    await expect(startPlayingFor(db, "chosenGame")).rejects.toThrow(/another game is already playing/i);
     expect(db.select().from(games).where(eq(games.id, "chosenGame")).get()).toMatchObject({
       status: "chosen",
       startedAt: null,
@@ -428,7 +428,7 @@ describe("startPlayingFor", () => {
     );
   });
 
-  it("rejects every other status and missing games", () => {
+  it("rejects every other status and missing games", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, { id: "backlogGame", status: "backlog" });
@@ -436,17 +436,17 @@ describe("startPlayingFor", () => {
     seedGame(db, { id: "finishedGame", status: "finished" });
 
     for (const id of ["backlogGame", "playingGame", "finishedGame"]) {
-      expect(() => startPlayingFor(db, id)).toThrow(/only a chosen game can be started/i);
+      await expect(startPlayingFor(db, id)).rejects.toThrow(/only a chosen game can be started/i);
       const row = db.select().from(games).where(eq(games.id, id)).get();
       expect(row?.startedAt).toBeNull();
     }
-    expect(() => startPlayingFor(db, "missing")).toThrow(/game not found/i);
+    await expect(startPlayingFor(db, "missing")).rejects.toThrow(/game not found/i);
     expect(db.select().from(games).where(eq(games.id, "backlogGame")).get()?.status).toBe("backlog");
   });
 });
 
 describe("finishGameFor", () => {
-  it("finishes a playing game, upserts my rating and closes an open round into picking", () => {
+  it("finishes a playing game, upserts my rating and closes an open round into picking", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, { id: "g1", status: "playing", startedAt: atMinutes(0) });
@@ -454,7 +454,7 @@ describe("finishGameFor", () => {
       .values({ id: "r1", status: "open", openedAt: atMinutes(0) })
       .run();
 
-    const result = finishGameFor(db, "u1", "g1", 4);
+    const result = await finishGameFor(db, "u1", "g1", 4);
     expect(result).toEqual({ pickPending: true });
 
     const row = db.select().from(games).where(eq(games.id, "g1")).get();
@@ -471,7 +471,7 @@ describe("finishGameFor", () => {
     expect(ratings[0]).toMatchObject({ gameId: "g1", userId: "u1", stars: 4 });
   });
 
-  it("rolls back the finish and rating when round close fails, then allows retry", () => {
+  it("rolls back the finish and rating when round close fails, then allows retry", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, { id: "g1", status: "playing" });
@@ -483,7 +483,7 @@ describe("finishGameFor", () => {
       BEGIN SELECT RAISE(ABORT, 'close failed'); END
     `);
 
-    expect(() => finishGameFor(db, "u1", "g1", 4)).toThrow();
+    await expect(finishGameFor(db, "u1", "g1", 4)).rejects.toThrow();
     expect(db.select().from(games).where(eq(games.id, "g1")).get()).toMatchObject({
       status: "playing",
       finishedAt: null,
@@ -492,23 +492,23 @@ describe("finishGameFor", () => {
     expect(db.select().from(gameRatings).all()).toHaveLength(0);
 
     db.run(sql`DROP TRIGGER fail_round_close`);
-    expect(finishGameFor(db, "u1", "g1", 4)).toEqual({ pickPending: true });
+    expect(await finishGameFor(db, "u1", "g1", 4)).toEqual({ pickPending: true });
     expect(db.select().from(games).where(eq(games.id, "g1")).get()?.status).toBe("finished");
     expect(db.select().from(rounds).where(eq(rounds.id, "r1")).get()?.status).toBe("picking");
   });
 
-  it("does not record a rating when stars are omitted", () => {
+  it("does not record a rating when stars are omitted", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, { id: "g1", status: "playing" });
 
-    const result = finishGameFor(db, "u1", "g1");
+    const result = await finishGameFor(db, "u1", "g1");
     expect(result).toEqual({ pickPending: false });
     expect(db.select().from(gameRatings).all()).toHaveLength(0);
     expect(db.select().from(games).where(eq(games.id, "g1")).get()?.status).toBe("finished");
   });
 
-  it("leaves the open round running when another game is already chosen", () => {
+  it("leaves the open round running when another game is already chosen", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, { id: "chosenGame", status: "chosen" });
@@ -517,7 +517,7 @@ describe("finishGameFor", () => {
       .values({ id: "r1", status: "open", openedAt: atMinutes(0) })
       .run();
 
-    const result = finishGameFor(db, "u1", "playingGame");
+    const result = await finishGameFor(db, "u1", "playingGame");
     expect(result).toEqual({ pickPending: false });
 
     expect(db.select().from(games).where(eq(games.id, "playingGame")).get()?.status).toBe("finished");
@@ -527,16 +527,16 @@ describe("finishGameFor", () => {
     expect(round?.closedAt).toBeNull();
   });
 
-  it("returns pickPending false when there is no open round to close", () => {
+  it("returns pickPending false when there is no open round to close", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, { id: "g1", status: "playing" });
 
-    expect(finishGameFor(db, "u1", "g1")).toEqual({ pickPending: false });
+    expect(await finishGameFor(db, "u1", "g1")).toEqual({ pickPending: false });
     expect(db.select().from(rounds).all()).toHaveLength(0);
   });
 
-  it("rejects non-playing games, missing games and invalid stars without changing state", () => {
+  it("rejects non-playing games, missing games and invalid stars without changing state", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, { id: "backlogGame", status: "backlog" });
@@ -548,32 +548,32 @@ describe("finishGameFor", () => {
       .run();
 
     for (const id of ["backlogGame", "chosenGame", "finishedGame"]) {
-      expect(() => finishGameFor(db, "u1", id)).toThrow(/only a playing game can be finished/i);
+      await expect(finishGameFor(db, "u1", id)).rejects.toThrow(/only a playing game can be finished/i);
     }
-    expect(() => finishGameFor(db, "u1", "missing")).toThrow(/game not found/i);
-    expect(() => finishGameFor(db, "u1", "playingGame", 6)).toThrow(/between 1 and 5 stars/i);
-    expect(() => finishGameFor(db, "u1", "playingGame", 0)).toThrow(/between 1 and 5 stars/i);
+    await expect(finishGameFor(db, "u1", "missing")).rejects.toThrow(/game not found/i);
+    await expect(finishGameFor(db, "u1", "playingGame", 6)).rejects.toThrow(/between 1 and 5 stars/i);
+    await expect(finishGameFor(db, "u1", "playingGame", 0)).rejects.toThrow(/between 1 and 5 stars/i);
 
     expect(db.select().from(games).where(eq(games.id, "playingGame")).get()?.status).toBe("playing");
     expect(db.select().from(rounds).where(eq(rounds.id, "r1")).get()?.status).toBe("open");
     expect(db.select().from(gameRatings).all()).toHaveLength(0);
 
-    finishGameFor(db, "u1", "playingGame");
-    expect(() => finishGameFor(db, "u1", "playingGame")).toThrow(/only a playing game can be finished/i);
+    await finishGameFor(db, "u1", "playingGame");
+    await expect(finishGameFor(db, "u1", "playingGame")).rejects.toThrow(/only a playing game can be finished/i);
   });
 });
 
 describe("rateGameFor", () => {
-  it("upserts a single rating row per user on finished games", () => {
+  it("upserts a single rating row per user on finished games", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, { id: "g1", status: "finished" });
     seedGame(db, { id: "g2", status: "finished" });
 
-    rateGameFor(db, "u1", "g1", 4);
-    rateGameFor(db, "u1", "g1", 5);
-    rateGameFor(db, "u2", "g1", 3);
-    rateGameFor(db, "u1", "g2", 2);
+    await rateGameFor(db, "u1", "g1", 4);
+    await rateGameFor(db, "u1", "g1", 5);
+    await rateGameFor(db, "u2", "g1", 3);
+    await rateGameFor(db, "u1", "g2", 2);
 
     const g1Ratings = db.select().from(gameRatings).where(eq(gameRatings.gameId, "g1")).all();
     expect(g1Ratings).toHaveLength(2);
@@ -583,11 +583,11 @@ describe("rateGameFor", () => {
       db.select().from(gameRatings).where(eq(gameRatings.gameId, "g2")).all(),
     ).toHaveLength(1);
 
-    const detail = getGameFor(db, "u1", "g1");
+    const detail = await getGameFor(db, "u1", "g1");
     expect(detail.ratings).toEqual({ average: 4, mine: 5, count: 2 });
   });
 
-  it("rejects non-finished games, missing games and out-of-range stars", () => {
+  it("rejects non-finished games, missing games and out-of-range stars", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, { id: "backlogGame", status: "backlog" });
@@ -596,12 +596,12 @@ describe("rateGameFor", () => {
     seedGame(db, { id: "finishedGame", status: "finished" });
 
     for (const id of ["backlogGame", "chosenGame", "playingGame"]) {
-      expect(() => rateGameFor(db, "u1", id, 4)).toThrow(/only finished games can be rated/i);
+      await expect(rateGameFor(db, "u1", id, 4)).rejects.toThrow(/only finished games can be rated/i);
     }
-    expect(() => rateGameFor(db, "u1", "missing", 4)).toThrow(/game not found/i);
-    expect(() => rateGameFor(db, "u1", "finishedGame", 0)).toThrow(/between 1 and 5 stars/i);
-    expect(() => rateGameFor(db, "u1", "finishedGame", 6)).toThrow(/between 1 and 5 stars/i);
-    expect(() => rateGameFor(db, "u1", "finishedGame", 3.5)).toThrow(/between 1 and 5 stars/i);
+    await expect(rateGameFor(db, "u1", "missing", 4)).rejects.toThrow(/game not found/i);
+    await expect(rateGameFor(db, "u1", "finishedGame", 0)).rejects.toThrow(/between 1 and 5 stars/i);
+    await expect(rateGameFor(db, "u1", "finishedGame", 6)).rejects.toThrow(/between 1 and 5 stars/i);
+    await expect(rateGameFor(db, "u1", "finishedGame", 3.5)).rejects.toThrow(/between 1 and 5 stars/i);
     expect(db.select().from(gameRatings).all()).toHaveLength(0);
   });
 });
@@ -688,7 +688,7 @@ describe("deleteGameFor", () => {
     const standingsRound = db.select().from(rounds).where(eq(rounds.id, "rDone")).get();
     expect(standingsRound?.standingsJson).toContain("g1");
 
-    expect(() => getGameFor(db, "u1", "g1")).toThrow(/game not found/i);
+    await expect(getGameFor(db, "u1", "g1")).rejects.toThrow(/game not found/i);
   });
 
   it("leaves the game row intact when media removal fails so deletion can be retried", async () => {

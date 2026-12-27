@@ -62,7 +62,7 @@ describe("media listing and deletion", () => {
     seedGame(db);
     const processed = await seedScreenshot(db);
 
-    const listed = listGameScreenshots(db, "game-1");
+    const listed = await listGameScreenshots(db, "game-1");
 
     expect(listed).toHaveLength(1);
     expect(listed[0]).toMatchObject({
@@ -109,10 +109,10 @@ describe("media listing and deletion", () => {
     seedGame(db);
     const processed = await seedScreenshot(db);
 
-    expect(hasScreenshotFileRow(db, "game-1", processed.filename)).toBe(true);
-    expect(hasScreenshotFileRow(db, "game-1", processed.thumbFilename)).toBe(true);
-    expect(hasScreenshotFileRow(db, "game-1", "orphan.webp")).toBe(false);
-    expect(hasScreenshotFileRow(db, "other-game", processed.filename)).toBe(false);
+    expect(await hasScreenshotFileRow(db, "game-1", processed.filename)).toBe(true);
+    expect(await hasScreenshotFileRow(db, "game-1", processed.thumbFilename)).toBe(true);
+    expect(await hasScreenshotFileRow(db, "game-1", "orphan.webp")).toBe(false);
+    expect(await hasScreenshotFileRow(db, "other-game", processed.filename)).toBe(false);
   });
 
   it("keeps the row when file removal fails so deletion can be retried", async () => {

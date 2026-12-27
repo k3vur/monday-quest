@@ -5,11 +5,11 @@ import { casts, gameRatings, games, inviteTokens, rounds, users, vetoes } from "
 import { seed } from "../../src/server/db/seed";
 
 describe("seed", () => {
-  it("creates the demo dataset and refuses to run twice", () => {
+  it("creates the demo dataset and refuses to run twice", async () => {
     const db = createTestDb();
     const now = new Date("2026-01-10T12:00:00Z");
 
-    seed(db, now);
+    await seed(db, now);
 
     const allUsers = db.select().from(users).all();
     expect(allUsers).toHaveLength(2);
@@ -36,19 +36,19 @@ describe("seed", () => {
     const allFlags = db.select().from(vetoes).all();
     expect(allFlags).toHaveLength(2);
 
-    expect(() => seed(db, now)).toThrow(/refusing to seed/i);
+    await expect(seed(db, now)).rejects.toThrow(/refusing to seed/i);
   });
 
-  it("rolls back all demo data when the protected invite file cannot be written", () => {
+  it("rolls back all demo data when the protected invite file cannot be written", async () => {
     const db = createTestDb();
 
-    expect(() =>
+    await expect(
       seed(db, new Date("2026-01-10T12:00:00Z"), {
         onInviteToken: () => {
           throw new Error("disk full");
         },
       }),
-    ).toThrow(/disk full/);
+    ).rejects.toThrow(/disk full/);
 
     expect(db.select().from(users).all()).toHaveLength(0);
     expect(db.select().from(games).all()).toHaveLength(0);

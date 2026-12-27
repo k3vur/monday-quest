@@ -51,25 +51,25 @@ export interface FinishGameResult {
   pickPending: boolean;
 }
 
-function buildSummaries(
+async function buildSummaries(
   db: DB,
   userId: string,
   gameRows: readonly GameRow[],
-): GameSummary[] {
+): Promise<GameSummary[]> {
   if (gameRows.length === 0) return [];
-  const activeCasts = db
+  const activeCasts = await db
     .select()
     .from(casts)
     .where(eq(casts.status, "active"))
     .all();
-  const allVetoes = db.select().from(vetoes).all();
-  const allScreenshots = db
+  const allVetoes = await db.select().from(vetoes).all();
+  const allScreenshots = await db
     .select()
     .from(screenshots)
     .orderBy(asc(screenshots.createdAt), asc(screenshots.id))
     .all();
 
-  return gameRows.map((game) => {
+  return Promise.all(gameRows.map(async (game) => {
     const gameCasts = activeCasts.filter((cast) => cast.gameId === game.id);
     const myPoints = gameCasts
       .filter((cast) => cast.userId === userId)
@@ -94,10 +94,10 @@ function buildSummaries(
       blocked: isBlocked(flagCount),
       screenshotCount: gameShots.length,
       coverThumb: firstShot
-        ? mediaThumbUrl(game.id, firstShot.filename)
+        ? await mediaThumbUrl(game.id, firstShot.filename)
         : null,
     };
-  });
+  }));
 }
 
 function sortSummaries(
@@ -114,27 +114,27 @@ function sortSummaries(
   );
 }
 
-export function listGamesFor(
+export async function listGamesFor(
   db: DB,
   userId: string,
   status?: GameStatus,
-): GameSummary[] {
+): Promise<GameSummary[]> {
   const rows = status
-    ? db.select().from(games).where(eq(games.status, status)).all()
-    : db.select().from(games).all();
-  return sortSummaries(buildSummaries(db, userId, rows), rows);
+    ? await db.select().from(games).where(eq(games.status, status)).all()
+    : await db.select().from(games).all();
+  return sortSummaries(await buildSummaries(db, userId, rows), rows);
 }
 
-export function getGameFor(db: DB, userId: string, id: string): GameDetail {
-  const game = db.select().from(games).where(eq(games.id, id)).get();
+export async function getGameFor(db: DB, userId: string, id: string): Promise<GameDetail> {
+  const game = await db.select().from(games).where(eq(games.id, id)).get();
   if (!game) throw new Error("Game not found.");
-  const summary = buildSummaries(db, userId, [game])[0];
+  const summary = (await buildSummaries(db, userId, [game]))[0];
   if (!summary) throw new Error("Game not found.");
 
-  const userRows = db.select().from(users).all();
+  const userRows = await db.select().from(users).all();
   const nameById = new Map(userRows.map((row) => [row.id, row.name]));
 
-  const activeCasts = db
+  const activeCasts = await db
     .select()
     .from(casts)
     .where(and(eq(casts.gameId, id), eq(casts.status, "active")))
@@ -164,7 +164,7 @@ export function getGameFor(db: DB, userId: string, id: string): GameDetail {
       castAt: cast.castAt.toISOString(),
     }));
 
-  const flagRows = db
+  const flagRows = await db
     .select()
     .from(vetoes)
     .where(eq(vetoes.gameId, id))
@@ -172,7 +172,7 @@ export function getGameFor(db: DB, userId: string, id: string): GameDetail {
     .all();
   const flaggers = flagRows.map((veto) => nameById.get(veto.userId) ?? "Unknown");
 
-  const ratingRows = db
+  const ratingRows = await db
     .select()
     .from(gameRatings)
     .where(eq(gameRatings.gameId, id))
@@ -184,14 +184,14 @@ export function getGameFor(db: DB, userId: string, id: string): GameDetail {
   const mine =
     ratingRows.find((row) => row.userId === userId)?.stars ?? null;
 
-  const screenshotsList = listGameScreenshots(db, id).map((shot) => ({
+  const screenshotsList = (await listGameScreenshots(db, id)).map((shot) => ({
     id: shot.id,
     url: shot.url,
     thumbUrl: shot.thumbUrl,
     caption: shot.caption,
   }));
 
-  const pitchRows = db
+  const pitchRows = await db
     .select()
     .from(pitches)
     .where(eq(pitches.gameId, id))
@@ -229,7 +229,7 @@ export async function createGameFor(
 ): Promise<{ id: string }> {
   const id = newId();
   const maxGames = options.maxGames ?? MAX_GAMES_TOTAL;
-  db.transaction(
+  await db.transaction(
     (tx) => {
       const existing = tx.select({ total: count() }).from(games).get()?.total ?? 0;
       if (existing >= maxGames) throw new Error("The group game limit has been reached.");
@@ -266,10 +266,10 @@ export async function createGameFor(
   return { id };
 }
 
-export function updateGameFor(db: DB, id: string, values: GameFormValues): void {
-  const existing = db.select({ id: games.id }).from(games).where(eq(games.id, id)).get();
+export async function updateGameFor(db: DB, id: string, values: GameFormValues): Promise<void> {
+  const existing = await db.select({ id: games.id }).from(games).where(eq(games.id, id)).get();
   if (!existing) throw new Error("Game not found.");
-  db.update(games)
+  await db.update(games)
     .set({
       title: values.title,
       platform: values.platform,
@@ -286,17 +286,17 @@ export interface DeleteGameOptions {
   removeMedia?: (gameId: string) => Promise<void>;
 }
 
-export function deleteGameFor(
+export async function deleteGameFor(
   db: DB,
   id: string,
   options: DeleteGameOptions = {},
 ): Promise<void> {
-  return runMediaExclusive(async () => {
-    const existing = db.select({ id: games.id }).from(games).where(eq(games.id, id)).get();
+  await runMediaExclusive(async () => {
+    const existing = await db.select({ id: games.id }).from(games).where(eq(games.id, id)).get();
     if (!existing) throw new Error("Game not found.");
     const removeMedia = options.removeMedia ?? removeGameMedia;
     await removeMedia(id);
-    db.transaction(
+    await db.transaction(
       (tx) => {
         tx.delete(casts).where(eq(casts.gameId, id)).run();
         tx.delete(vetoes).where(eq(vetoes.gameId, id)).run();
@@ -311,8 +311,8 @@ export function deleteGameFor(
   });
 }
 
-export function startPlayingFor(db: DB, gameId: string): void {
-  db.transaction(
+export async function startPlayingFor(db: DB, gameId: string): Promise<void> {
+  await db.transaction(
     (tx) => {
       const game = tx.select().from(games).where(eq(games.id, gameId)).get();
       if (!game) throw new Error("Game not found.");
@@ -358,15 +358,15 @@ function upsertRating(
     .run();
 }
 
-export function finishGameFor(
+export async function finishGameFor(
   db: DB,
   userId: string,
   gameId: string,
   stars?: number,
-): FinishGameResult {
+): Promise<FinishGameResult> {
   if (stars !== undefined) assertValidStars(stars);
 
-  return db.transaction(
+  return await db.transaction(
     (tx) => {
       const game = tx.select().from(games).where(eq(games.id, gameId)).get();
       if (!game) throw new Error("Game not found.");
@@ -391,14 +391,14 @@ export function finishGameFor(
   );
 }
 
-export function rateGameFor(
+export async function rateGameFor(
   db: DB,
   userId: string,
   gameId: string,
   stars: number,
-): void {
+): Promise<void> {
   assertValidStars(stars);
-  db.transaction((tx) => {
+  await db.transaction((tx) => {
     const game = tx.select().from(games).where(eq(games.id, gameId)).get();
     if (!game) throw new Error("Game not found.");
     if (game.status !== "finished") {
@@ -408,13 +408,13 @@ export function rateGameFor(
   });
 }
 
-export function addPitchFor(
+export async function addPitchFor(
   db: DB,
   userId: string,
   gameId: string,
   text: string,
-): { id: string } {
-  const game = db
+): Promise<{ id: string }> {
+  const game = await db
     .select({ id: games.id, createdBy: games.createdBy })
     .from(games)
     .where(eq(games.id, gameId))
@@ -425,43 +425,43 @@ export function addPitchFor(
       "This is your game — your pitch is the suggester's pitch. Edit the game to change it.",
     );
   }
-  const existing = db
+  const existing = await db
     .select({ id: pitches.id })
     .from(pitches)
     .where(and(eq(pitches.gameId, gameId), eq(pitches.userId, userId)))
     .get();
   if (existing) throw new Error("You already added a pitch for this game.");
   const id = newId();
-  db.insert(pitches)
+  await db.insert(pitches)
     .values({ id, gameId, userId, text, createdAt: new Date() })
     .run();
   return { id };
 }
 
-export function editPitchFor(
+export async function editPitchFor(
   db: DB,
   userId: string,
   id: string,
   text: string,
-): void {
-  const row = db.select().from(pitches).where(eq(pitches.id, id)).get();
+): Promise<void> {
+  const row = await db.select().from(pitches).where(eq(pitches.id, id)).get();
   if (!row) throw new Error("Pitch not found.");
   if (row.userId !== userId) {
     throw new ForbiddenError("You can only edit your own pitch.");
   }
-  db.update(pitches)
+  await db.update(pitches)
     .set({ text, editedAt: new Date() })
     .where(eq(pitches.id, id))
     .run();
 }
 
-export function deletePitchFor(db: DB, user: SessionUser, id: string): void {
-  const row = db.select().from(pitches).where(eq(pitches.id, id)).get();
+export async function deletePitchFor(db: DB, user: SessionUser, id: string): Promise<void> {
+  const row = await db.select().from(pitches).where(eq(pitches.id, id)).get();
   if (!row) throw new Error("Pitch not found.");
   if (row.userId !== user.id && !user.isAdmin) {
     throw new ForbiddenError(
       "Only the person who wrote a pitch or an admin can delete it.",
     );
   }
-  db.delete(pitches).where(eq(pitches.id, id)).run();
+  await db.delete(pitches).where(eq(pitches.id, id)).run();
 }

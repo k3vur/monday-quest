@@ -8,7 +8,7 @@ import { searchRawgGames } from "./service.ts";
 export const searchGamesExternal = createServerFn({ method: "GET" })
   .middleware([withSession])
   .validator(schemaValidator(rawgSearchInputSchema))
-  .handler(({ context, data }) => {
+  .handler(async ({ context, data }) => {
     enforceUserRateLimit(rawgSearchRateLimiter, "rawg-search", context.user.id);
-    return searchRawgGames(data.query);
+    return await searchRawgGames(data.query);
   });

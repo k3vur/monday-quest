@@ -16,8 +16,8 @@ export function clearAdminRecoveryInviteFile(): void {
 export const ADMIN_JOIN_COOKIE_FAILURE_MESSAGE =
   "Sign-in was processed, but the session cookie could not be set. Use this new single-use admin recovery link; the consumed link cannot be retried:";
 
-export function createAdminJoinRecovery(db: DB, user: UserRow): string {
-  const recovery = createReInvite(db, user.id, user.id);
+export async function createAdminJoinRecovery(db: DB, user: UserRow): Promise<string> {
+  const recovery = await createReInvite(db, user.id, user.id);
   const url = inviteUrl(recovery.id);
   try {
     writeInviteFile(ADMIN_RECOVERY_INVITE_FILENAME, recovery.id);
@@ -28,6 +28,6 @@ export function createAdminJoinRecovery(db: DB, user: UserRow): string {
   return `${ADMIN_JOIN_COOKIE_FAILURE_MESSAGE} ${url}`;
 }
 
-export function joinRecoveryFor(db: DB, user: UserRow): (() => string) | undefined {
+export function joinRecoveryFor(db: DB, user: UserRow): (() => Promise<string>) | undefined {
   return user.isAdmin ? () => createAdminJoinRecovery(db, user) : undefined;
 }

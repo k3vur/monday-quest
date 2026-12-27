@@ -15,21 +15,21 @@ import {
 } from "./helpers";
 
 describe("flagGameFor and unflagGameFor", () => {
-  it("is idempotent per member and game", () => {
+  it("is idempotent per member and game", async () => {
     const db = createTestDb();
     createUser(db, "u1", "Alex");
     createGame(db, "g1");
 
-    flagGameFor(db, "u1", "g1");
-    flagGameFor(db, "u1", "g1");
+    await flagGameFor(db, "u1", "g1");
+    await flagGameFor(db, "u1", "g1");
     expect(db.select().from(vetoes).all()).toHaveLength(1);
 
-    unflagGameFor(db, "u1", "g1");
-    unflagGameFor(db, "u1", "g1");
+    await unflagGameFor(db, "u1", "g1");
+    await unflagGameFor(db, "u1", "g1");
     expect(db.select().from(vetoes).all()).toHaveLength(0);
   });
 
-  it("only allows flagging backlog games", () => {
+  it("only allows flagging backlog games", async () => {
     const db = createTestDb();
     createUser(db, "u1", "Alex");
     createGame(db, "gChosen", { status: "chosen" });
@@ -37,14 +37,14 @@ describe("flagGameFor and unflagGameFor", () => {
     createGame(db, "gFinished", { status: "finished" });
 
     for (const gameId of ["gChosen", "gPlaying", "gFinished"]) {
-      expect(() => flagGameFor(db, "u1", gameId)).toThrow(/Only backlog games/);
-      expect(() => unflagGameFor(db, "u1", gameId)).toThrow(/Only backlog games/);
+      await expect(flagGameFor(db, "u1", gameId)).rejects.toThrow(/Only backlog games/);
+      await expect(unflagGameFor(db, "u1", gameId)).rejects.toThrow(/Only backlog games/);
     }
-    expect(() => flagGameFor(db, "u1", "missing")).toThrow(/Game not found/);
+    await expect(flagGameFor(db, "u1", "missing")).rejects.toThrow(/Game not found/);
     expect(db.select().from(vetoes).all()).toHaveLength(0);
   });
 
-  it("enforces the limit of two active flags per member and frees slots on unflag", () => {
+  it("enforces the limit of two active flags per member and frees slots on unflag", async () => {
     const db = createTestDb();
     createUser(db, "u1", "Alex");
     createUser(db, "u2", "Sam");
@@ -53,19 +53,19 @@ describe("flagGameFor and unflagGameFor", () => {
     createGame(db, "g3");
     createGame(db, "g4");
 
-    flagGameFor(db, "u1", "g1");
-    flagGameFor(db, "u1", "g2");
-    expect(() => flagGameFor(db, "u1", "g3")).toThrow(/at most 2 games/);
+    await flagGameFor(db, "u1", "g1");
+    await flagGameFor(db, "u1", "g2");
+    await expect(flagGameFor(db, "u1", "g3")).rejects.toThrow(/at most 2 games/);
     expect(db.select().from(vetoes).all()).toHaveLength(2);
 
-    flagGameFor(db, "u1", "g1");
+    await flagGameFor(db, "u1", "g1");
     expect(db.select().from(vetoes).all()).toHaveLength(2);
 
-    flagGameFor(db, "u2", "g3");
-    unflagGameFor(db, "u1", "g1");
-    flagGameFor(db, "u1", "g3");
+    await flagGameFor(db, "u2", "g3");
+    await unflagGameFor(db, "u1", "g1");
+    await flagGameFor(db, "u1", "g3");
     expect(db.select().from(vetoes).all()).toHaveLength(3);
-    expect(() => flagGameFor(db, "u1", "g4")).toThrow(/at most 2 games/);
+    await expect(flagGameFor(db, "u1", "g4")).rejects.toThrow(/at most 2 games/);
 
     expect(
       db
@@ -77,8 +77,8 @@ describe("flagGameFor and unflagGameFor", () => {
         .sort(),
     ).toEqual(["u1", "u2"]);
 
-    unflagGameFor(db, "u1", "g2");
-    flagGameFor(db, "u1", "g4");
+    await unflagGameFor(db, "u1", "g2");
+    await flagGameFor(db, "u1", "g4");
     expect(
       db
         .select()
@@ -90,7 +90,7 @@ describe("flagGameFor and unflagGameFor", () => {
     ).toEqual(["g3", "g4"]);
   });
 
-  it("never changes scores and surfaces flag state with names visible", () => {
+  it("never changes scores and surfaces flag state with names visible", async () => {
     const db = createTestDb();
     createUser(db, "u1", "Alex");
     createUser(db, "u2", "Sam");
@@ -99,8 +99,8 @@ describe("flagGameFor and unflagGameFor", () => {
     createRound(db, "r1", "open");
     insertCast(db, { id: "c1", userId: "u1", gameId: "g1", roundId: "r1", points: 3 });
 
-    flagGameFor(db, "u1", "g1");
-    let state = getRoundStateFor(db, "u1");
+    await flagGameFor(db, "u1", "g1");
+    let state = await getRoundStateFor(db, "u1");
     let summary = state.ranked.find((game) => game.id === "g1");
     expect(summary).toMatchObject({
       score: 3,
@@ -113,8 +113,8 @@ describe("flagGameFor and unflagGameFor", () => {
       flagCount: 0,
     });
 
-    flagGameFor(db, "u2", "g1");
-    state = getRoundStateFor(db, "u1");
+    await flagGameFor(db, "u2", "g1");
+    state = await getRoundStateFor(db, "u1");
     summary = state.ranked.find((game) => game.id === "g1");
     expect(summary).toMatchObject({
       score: 3,
@@ -123,8 +123,8 @@ describe("flagGameFor and unflagGameFor", () => {
       blocked: true,
     });
 
-    unflagGameFor(db, "u1", "g1");
-    state = getRoundStateFor(db, "u1");
+    await unflagGameFor(db, "u1", "g1");
+    state = await getRoundStateFor(db, "u1");
     summary = state.ranked.find((game) => game.id === "g1");
     expect(summary).toMatchObject({
       score: 3,

@@ -57,12 +57,12 @@ export function setupTokenFromEnv(env: NodeJS.ProcessEnv = process.env): string 
   return trimmed;
 }
 
-export function countUsers(db: DB): number {
-  return db.select({ total: count() }).from(users).get()?.total ?? 0;
+export async function countUsers(db: DB): Promise<number> {
+  return (await db.select({ total: count() }).from(users).get())?.total ?? 0;
 }
 
-export function hasUsers(db: DB): boolean {
-  return countUsers(db) > 0;
+export async function hasUsers(db: DB): Promise<boolean> {
+  return (await countUsers(db)) > 0;
 }
 
 function deleteUnusedSetupTokens(db: DB): void {
@@ -81,27 +81,27 @@ export function inviteTokenStatus(row: InviteTokenRow, now: Date = new Date()): 
   return "active";
 }
 
-export function validateInviteToken(
+export async function validateInviteToken(
   db: DB,
   token: string,
   now: Date = new Date(),
   env: NodeJS.ProcessEnv = process.env,
-): InviteValidation {
+): Promise<InviteValidation> {
   const trimmed = token.trim();
   if (trimmed.length === 0) {
     return { valid: false, message: INVALID_INVITE_MESSAGE, reservedName: null };
   }
 
-  const row = db.select().from(inviteTokens).where(eq(inviteTokens.id, trimmed)).get();
+  const row = await db.select().from(inviteTokens).where(eq(inviteTokens.id, trimmed)).get();
   if (row) {
-    if (row.createdBy === SETUP_CREATOR && countUsers(db) > 0) {
+    if (row.createdBy === SETUP_CREATOR && (await countUsers(db)) > 0) {
       return { valid: false, message: INVALID_INVITE_MESSAGE, reservedName: null };
     }
     if (row.usedBy || row.expiresAt.getTime() <= now.getTime()) {
       return { valid: false, message: INVALID_INVITE_MESSAGE, reservedName: null };
     }
     if (row.reservedFor) {
-      const reserved = getUserById(db, row.reservedFor);
+      const reserved = await getUserById(db, row.reservedFor);
       if (!reserved) {
         return { valid: false, message: INVALID_INVITE_MESSAGE, reservedName: null };
       }
@@ -111,17 +111,17 @@ export function validateInviteToken(
   }
 
   const envToken = setupTokenFromEnv(env);
-  if (envToken && trimmed === envToken && countUsers(db) === 0) {
+  if (envToken && trimmed === envToken && (await countUsers(db)) === 0) {
     return { valid: true, message: null, reservedName: null };
   }
   return { valid: false, message: INVALID_INVITE_MESSAGE, reservedName: null };
 }
 
-export function createInvite(
+export async function createInvite(
   db: DB,
   createdBy: string,
   options: { ttlDays?: number; reservedFor?: string | null; now?: Date } = {},
-): InviteTokenRow {
+): Promise<InviteTokenRow> {
   const now = options.now ?? new Date();
   const ttlDays = options.ttlDays ?? INVITE_TTL_DAYS;
   const row: InviteTokenRow = {
@@ -132,26 +132,26 @@ export function createInvite(
     expiresAt: new Date(now.getTime() + ttlDays * DAY_MS),
     createdAt: now,
   };
-  db.insert(inviteTokens).values(row).run();
+  await db.insert(inviteTokens).values(row).run();
   return row;
 }
 
-export function createReInvite(
+export async function createReInvite(
   db: DB,
   createdBy: string,
   userId: string,
   options: { ttlDays?: number; now?: Date } = {},
-): InviteTokenRow {
-  const target = getUserById(db, userId);
+): Promise<InviteTokenRow> {
+  const target = await getUserById(db, userId);
   if (!target) throw new BadRequestError("That member does not exist.");
-  return createInvite(db, createdBy, { ...options, reservedFor: target.id });
+  return await createInvite(db, createdBy, { ...options, reservedFor: target.id });
 }
 
-export function ensureSetupInviteToken(
+export async function ensureSetupInviteToken(
   db: DB,
   options: { env?: NodeJS.ProcessEnv; now?: Date } = {},
-): SetupBootstrapResult | null {
-  if (countUsers(db) > 0) {
+): Promise<SetupBootstrapResult | null> {
+  if ((await countUsers(db)) > 0) {
     deleteUnusedSetupTokens(db);
     return null;
   }
@@ -160,13 +160,13 @@ export function ensureSetupInviteToken(
 
   const envToken = setupTokenFromEnv(env);
   if (envToken) {
-    db.delete(inviteTokens)
+    await db.delete(inviteTokens)
       .where(and(eq(inviteTokens.createdBy, SETUP_CREATOR), isNull(inviteTokens.usedBy)))
       .run();
     return { token: envToken, source: "env", created: false };
   }
 
-  const candidates = db
+  const candidates = await db
     .select()
     .from(inviteTokens)
     .where(and(eq(inviteTokens.createdBy, SETUP_CREATOR), isNull(inviteTokens.usedBy)))
@@ -176,7 +176,7 @@ export function ensureSetupInviteToken(
       row.expiresAt.getTime() > now.getTime() && row.id.length >= SETUP_TOKEN_LENGTH,
   );
   if (active) {
-    db.delete(inviteTokens)
+    await db.delete(inviteTokens)
       .where(
         and(
           eq(inviteTokens.createdBy, SETUP_CREATOR),
@@ -188,7 +188,7 @@ export function ensureSetupInviteToken(
     return { token: active.id, source: "generated", created: false };
   }
 
-  db.delete(inviteTokens)
+  await db.delete(inviteTokens)
     .where(and(eq(inviteTokens.createdBy, SETUP_CREATOR), isNull(inviteTokens.usedBy)))
     .run();
   const row: InviteTokenRow = {
@@ -199,16 +199,16 @@ export function ensureSetupInviteToken(
     expiresAt: new Date(now.getTime() + SETUP_INVITE_TTL_HOURS * HOUR_MS),
     createdAt: now,
   };
-  db.insert(inviteTokens).values(row).run();
+  await db.insert(inviteTokens).values(row).run();
   return { token: row.id, source: "generated", created: true };
 }
 
-export function joinWithInviteToken(
+export async function joinWithInviteToken(
   db: DB,
   token: string,
   name: string,
   options: { env?: NodeJS.ProcessEnv; now?: Date } = {},
-): UserRow {
+): Promise<UserRow> {
   const cleanedName = normalizeName(name);
   const trimmedToken = token.trim();
   const now = options.now ?? new Date();
@@ -216,7 +216,7 @@ export function joinWithInviteToken(
 
   if (trimmedToken.length === 0) throw new BadRequestError(INVALID_INVITE_MESSAGE);
 
-  return db.transaction((tx) => {
+  return await db.transaction((tx) => {
     const existing = tx.select().from(inviteTokens).where(eq(inviteTokens.id, trimmedToken)).get();
     const envToken = setupTokenFromEnv(env);
     const userCount = tx.select({ total: count() }).from(users).get()?.total ?? 0;
@@ -301,9 +301,9 @@ export function joinWithInviteToken(
   }, { behavior: "immediate" });
 }
 
-export function listInviteTokenDTOs(db: DB, now: Date = new Date()): InviteTokenDTO[] {
+export async function listInviteTokenDTOs(db: DB, now: Date = new Date()): Promise<InviteTokenDTO[]> {
   const reservedUsers = alias(users, "reserved_users");
-  const rows = db
+  const rows = await db
     .select({ token: inviteTokens, usedByName: users.name, reservedForName: reservedUsers.name })
     .from(inviteTokens)
     .leftJoin(users, eq(users.id, inviteTokens.usedBy))
@@ -324,7 +324,7 @@ export function listInviteTokenDTOs(db: DB, now: Date = new Date()): InviteToken
   }));
 }
 
-export function clearExpiredInviteTokens(db: DB, now: Date = new Date()): number {
-  const result = db.delete(inviteTokens).where(lte(inviteTokens.expiresAt, now)).run();
+export async function clearExpiredInviteTokens(db: DB, now: Date = new Date()): Promise<number> {
+  const result = await db.delete(inviteTokens).where(lte(inviteTokens.expiresAt, now)).run();
   return result.changes;
 }

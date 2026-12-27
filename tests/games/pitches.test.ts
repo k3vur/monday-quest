@@ -45,13 +45,13 @@ function pitchRows(db: DB, gameId: string) {
 }
 
 describe("addPitchFor", () => {
-  it("lets a non-creator add a pitch that shows up in getGameFor", () => {
+  it("lets a non-creator add a pitch that shows up in getGameFor", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, "g1", "u1");
 
-    const { id } = addPitchFor(db, "u2", "g1", "It slaps.");
-    const detail = getGameFor(db, "u2", "g1");
+    const { id } = await addPitchFor(db, "u2", "g1", "It slaps.");
+    const detail = await getGameFor(db, "u2", "g1");
     expect(detail.pitches).toEqual([
       {
         id,
@@ -61,126 +61,126 @@ describe("addPitchFor", () => {
         createdAt: expect.any(String),
       },
     ]);
-    expect(getGameFor(db, "u3", "g1").pitches[0]).toMatchObject({
+    expect((await getGameFor(db, "u3", "g1")).pitches[0]).toMatchObject({
       id,
       authorName: "Sam",
       mine: false,
     });
   });
 
-  it("rejects the game creator with a friendly error and no row", () => {
+  it("rejects the game creator with a friendly error and no row", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, "g1", "u1");
 
-    expect(() => addPitchFor(db, "u1", "g1", "I made this")).toThrow(
+    await expect(addPitchFor(db, "u1", "g1", "I made this")).rejects.toThrow(
       /your pitch is the suggester's pitch/i,
     );
     expect(pitchRows(db, "g1")).toHaveLength(0);
   });
 
-  it("rejects a second pitch by the same user", () => {
+  it("rejects a second pitch by the same user", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, "g1", "u1");
 
-    addPitchFor(db, "u2", "g1", "First pitch");
-    expect(() => addPitchFor(db, "u2", "g1", "Second pitch")).toThrow(
+    await addPitchFor(db, "u2", "g1", "First pitch");
+    await expect(addPitchFor(db, "u2", "g1", "Second pitch")).rejects.toThrow(
       /already added a pitch/i,
     );
     expect(pitchRows(db, "g1")).toHaveLength(1);
   });
 
-  it("rejects a missing game", () => {
+  it("rejects a missing game", async () => {
     const db = createTestDb();
     seedUsers(db);
-    expect(() => addPitchFor(db, "u2", "missing", "Hi")).toThrow(/game not found/i);
+    await expect(addPitchFor(db, "u2", "missing", "Hi")).rejects.toThrow(/game not found/i);
   });
 });
 
 describe("editPitchFor", () => {
-  it("lets the author edit text and sets editedAt", () => {
+  it("lets the author edit text and sets editedAt", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, "g1", "u1");
-    const { id } = addPitchFor(db, "u2", "g1", "Before");
+    const { id } = await addPitchFor(db, "u2", "g1", "Before");
 
-    editPitchFor(db, "u2", id, "After");
+    await editPitchFor(db, "u2", id, "After");
     const row = db.select().from(pitches).where(eq(pitches.id, id)).get();
     expect(row?.text).toBe("After");
     expect(row?.editedAt).toBeInstanceOf(Date);
   });
 
-  it("rejects editing someone else's pitch", () => {
+  it("rejects editing someone else's pitch", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, "g1", "u1");
-    const { id } = addPitchFor(db, "u2", "g1", "Sam's pitch");
+    const { id } = await addPitchFor(db, "u2", "g1", "Sam's pitch");
 
-    expect(() => editPitchFor(db, "u3", id, "Hijack")).toThrow(/own pitch/i);
+    await expect(editPitchFor(db, "u3", id, "Hijack")).rejects.toThrow(/own pitch/i);
     const row = db.select().from(pitches).where(eq(pitches.id, id)).get();
     expect(row?.text).toBe("Sam's pitch");
     expect(row?.editedAt).toBeNull();
   });
 
-  it("rejects a missing pitch", () => {
+  it("rejects a missing pitch", async () => {
     const db = createTestDb();
     seedUsers(db);
-    expect(() => editPitchFor(db, "u2", "missing", "X")).toThrow(/pitch not found/i);
+    await expect(editPitchFor(db, "u2", "missing", "X")).rejects.toThrow(/pitch not found/i);
   });
 });
 
 describe("deletePitchFor", () => {
-  it("lets the author delete their own pitch", () => {
+  it("lets the author delete their own pitch", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, "g1", "u1");
-    const { id } = addPitchFor(db, "u2", "g1", "Bye");
+    const { id } = await addPitchFor(db, "u2", "g1", "Bye");
 
-    deletePitchFor(db, { id: "u2", name: "Sam", isAdmin: false, sessionVersion: 0 }, id);
+    await deletePitchFor(db, { id: "u2", name: "Sam", isAdmin: false, sessionVersion: 0 }, id);
     expect(pitchRows(db, "g1")).toHaveLength(0);
   });
 
-  it("rejects deleting someone else's pitch as a non-admin", () => {
+  it("rejects deleting someone else's pitch as a non-admin", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, "g1", "u1");
-    const { id } = addPitchFor(db, "u2", "g1", "Keep me");
+    const { id } = await addPitchFor(db, "u2", "g1", "Keep me");
 
-    expect(() =>
+    await expect(
       deletePitchFor(db, { id: "u3", name: "Jo", isAdmin: false, sessionVersion: 0 }, id),
-    ).toThrow(/only the person who wrote a pitch or an admin/i);
+    ).rejects.toThrow(/only the person who wrote a pitch or an admin/i);
     expect(pitchRows(db, "g1")).toHaveLength(1);
   });
 
-  it("lets an admin delete anyone's pitch", () => {
+  it("lets an admin delete anyone's pitch", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, "g1", "u1");
-    const { id } = addPitchFor(db, "u2", "g1", "Admin removes me");
+    const { id } = await addPitchFor(db, "u2", "g1", "Admin removes me");
 
-    deletePitchFor(db, { id: "u1", name: "Alex", isAdmin: true, sessionVersion: 0 }, id);
+    await deletePitchFor(db, { id: "u1", name: "Alex", isAdmin: true, sessionVersion: 0 }, id);
     expect(pitchRows(db, "g1")).toHaveLength(0);
   });
 
-  it("rejects a missing pitch", () => {
+  it("rejects a missing pitch", async () => {
     const db = createTestDb();
     seedUsers(db);
-    expect(() =>
+    await expect(
       deletePitchFor(db, { id: "u1", name: "Alex", isAdmin: true, sessionVersion: 0 }, "missing"),
-    ).toThrow(/pitch not found/i);
+    ).rejects.toThrow(/pitch not found/i);
   });
 });
 
 describe("suggester's pitch separation", () => {
-  it("keeps games.pitch separate and untouched by member pitches", () => {
+  it("keeps games.pitch separate and untouched by member pitches", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, "g1", "u1", "Suggester's original pitch");
 
-    addPitchFor(db, "u2", "g1", "Member pitch");
+    await addPitchFor(db, "u2", "g1", "Member pitch");
 
-    const detail = getGameFor(db, "u1", "g1");
+    const detail = await getGameFor(db, "u1", "g1");
     expect(detail.pitch).toBe("Suggester's original pitch");
     expect(detail.createdBy).toBe("Alex");
     expect(detail.createdById).toBe("u1");

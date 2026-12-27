@@ -15,7 +15,7 @@ export interface JoinCookieOperations {
 export async function issueJoinSessionCookie(
   user: SessionTokenUser,
   operations: JoinCookieOperations = { set: setSessionCookie, clear: clearSessionCookie },
-  recover?: () => string,
+  recover?: () => string | Promise<string>,
 ): Promise<void> {
   try {
     await operations.set(user);
@@ -28,7 +28,7 @@ export async function issueJoinSessionCookie(
     let message = JOIN_COOKIE_FAILURE_MESSAGE;
     if (recover) {
       try {
-        message = recover();
+        message = await recover();
       } catch {
         message = JOIN_RECOVERY_FAILURE_MESSAGE;
         console.error("[mondayquest] Could not create join recovery invite.");

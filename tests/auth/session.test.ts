@@ -84,7 +84,7 @@ describe("session tokens", () => {
     process.env.LEGACY_SESSION_GRACE_UNTIL = new Date(Date.now() + 60_000).toISOString();
     expect(await resolveSession(db, token)).toMatchObject({ id: "user-1", sessionVersion: 0 });
 
-    incrementSessionVersion(db, "user-1");
+    await incrementSessionVersion(db, "user-1");
     expect(await resolveSession(db, token)).toBeNull();
   });
 
@@ -150,7 +150,7 @@ describe("session tokens", () => {
       sessionVersion: 0,
     });
 
-    incrementSessionVersion(db, "member-1");
+    await incrementSessionVersion(db, "member-1");
 
     expect(await resolveSession(db, oldToken)).toBeNull();
     expect(db.select().from(users).where(eq(users.id, "member-1")).get()?.sessionVersion).toBe(1);

@@ -13,12 +13,12 @@ export function normalizeName(name: string): string {
   return trimmed;
 }
 
-export function getUserById(db: DB, id: string): UserRow | null {
-  return db.select().from(users).where(eq(users.id, id)).get() ?? null;
+export async function getUserById(db: DB, id: string): Promise<UserRow | null> {
+  return (await db.select().from(users).where(eq(users.id, id)).get()) ?? null;
 }
 
-export function findUserByName(db: DB, name: string): UserRow | null {
-  return db.select().from(users).where(sql`lower(${users.name}) = lower(${name})`).get() ?? null;
+export async function findUserByName(db: DB, name: string): Promise<UserRow | null> {
+  return (await db.select().from(users).where(sql`lower(${users.name}) = lower(${name})`).get()) ?? null;
 }
 
 export interface MemberSummary {
@@ -27,27 +27,27 @@ export interface MemberSummary {
   isAdmin: boolean;
 }
 
-export function listUserSummaries(db: DB): MemberSummary[] {
-  return db
+export async function listUserSummaries(db: DB): Promise<MemberSummary[]> {
+  return await db
     .select({ id: users.id, name: users.name, isAdmin: users.isAdmin })
     .from(users)
     .orderBy(users.name)
     .all();
 }
 
-export function updateUserName(db: DB, id: string, name: string): UserRow {
+export async function updateUserName(db: DB, id: string, name: string): Promise<UserRow> {
   const trimmed = normalizeName(name);
-  const duplicate = findUserByName(db, trimmed);
+  const duplicate = await findUserByName(db, trimmed);
   if (duplicate && duplicate.id !== id) {
     throw new BadRequestError("That name is already in the group.");
   }
-  const updated = db.update(users).set({ name: trimmed }).where(eq(users.id, id)).returning().get();
+  const updated = await db.update(users).set({ name: trimmed }).where(eq(users.id, id)).returning().get();
   if (!updated) throw new Error("User not found.");
   return updated;
 }
 
-export function incrementSessionVersion(db: DB, userId: string): void {
-  const result = db
+export async function incrementSessionVersion(db: DB, userId: string): Promise<void> {
+  const result = await db
     .update(users)
     .set({ sessionVersion: sql`${users.sessionVersion} + 1` })
     .where(eq(users.id, userId))
@@ -55,6 +55,6 @@ export function incrementSessionVersion(db: DB, userId: string): void {
   if (result.changes !== 1) throw new Error("User not found.");
 }
 
-export function computeUnspentPoints(db: DB, userId: string): number {
-  return getUnspentPoints(db, userId);
+export async function computeUnspentPoints(db: DB, userId: string): Promise<number> {
+  return await getUnspentPoints(db, userId);
 }

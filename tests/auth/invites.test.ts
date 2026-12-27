@@ -21,27 +21,27 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const SETUP_TOKEN = "bootstrap-token-0123456789abcdef";
 const ENV_SETUP_TOKEN = "env-bootstrap-token-0123456789abcdef";
 
-function firstUser(db: ReturnType<typeof createTestDb>, now = new Date()) {
-  return joinWithInviteToken(db, SETUP_TOKEN, "Alex", {
+async function firstUser(db: ReturnType<typeof createTestDb>, now = new Date()) {
+  return await joinWithInviteToken(db, SETUP_TOKEN, "Alex", {
     env: { SETUP_INVITE_TOKEN: SETUP_TOKEN },
     now,
   });
 }
 
 describe("invite tokens", () => {
-  it("accepts a valid invite token and marks it used", () => {
+  it("accepts a valid invite token and marks it used", async () => {
     const db = createTestDb();
     const now = new Date("2026-01-10T12:00:00Z");
-    const admin = firstUser(db, now);
-    const invite = createInvite(db, admin.id, { now });
+    const admin = await firstUser(db, now);
+    const invite = await createInvite(db, admin.id, { now });
 
-    expect(validateInviteToken(db, invite.id, now, {})).toEqual({
+    expect(await validateInviteToken(db, invite.id, now, {})).toEqual({
       valid: true,
       message: null,
       reservedName: null,
     });
 
-    const joined = joinWithInviteToken(db, invite.id, "  Sam  ", { env: {}, now });
+    const joined = await joinWithInviteToken(db, invite.id, "  Sam  ", { env: {}, now });
 
     expect(joined.name).toBe("Sam");
     expect(joined.isAdmin).toBe(false);
@@ -49,84 +49,84 @@ describe("invite tokens", () => {
 
     const row = db.select().from(inviteTokens).where(eq(inviteTokens.id, invite.id)).get();
     expect(row?.usedBy).toBe(joined.id);
-    expect(validateInviteToken(db, invite.id, now, {})).toEqual({
+    expect(await validateInviteToken(db, invite.id, now, {})).toEqual({
       valid: false,
       message: INVALID_INVITE_MESSAGE,
       reservedName: null,
     });
   });
 
-  it("rejects a used invite token", () => {
+  it("rejects a used invite token", async () => {
     const db = createTestDb();
     const now = new Date("2026-01-10T12:00:00Z");
-    const admin = firstUser(db, now);
-    const invite = createInvite(db, admin.id, { now });
-    joinWithInviteToken(db, invite.id, "Sam", { env: {}, now });
+    const admin = await firstUser(db, now);
+    const invite = await createInvite(db, admin.id, { now });
+    await joinWithInviteToken(db, invite.id, "Sam", { env: {}, now });
 
-    expect(() => joinWithInviteToken(db, invite.id, "Jordan", { env: {}, now })).toThrow(
+    await expect(joinWithInviteToken(db, invite.id, "Jordan", { env: {}, now })).rejects.toThrow(
       /not valid or is no longer available/,
     );
   });
 
-  it("rejects an expired invite token", () => {
+  it("rejects an expired invite token", async () => {
     const db = createTestDb();
     const now = new Date("2026-01-10T12:00:00Z");
-    const admin = firstUser(db, now);
-    const invite = createInvite(db, admin.id, { now });
+    const admin = await firstUser(db, now);
+    const invite = await createInvite(db, admin.id, { now });
     const later = new Date(now.getTime() + 8 * DAY_MS);
 
-    expect(validateInviteToken(db, invite.id, later, {})).toEqual({
+    expect(await validateInviteToken(db, invite.id, later, {})).toEqual({
       valid: false,
       message: INVALID_INVITE_MESSAGE,
       reservedName: null,
     });
-    expect(() => joinWithInviteToken(db, invite.id, "Sam", { env: {}, now: later })).toThrow(
+    await expect(joinWithInviteToken(db, invite.id, "Sam", { env: {}, now: later })).rejects.toThrow(
       /not valid or is no longer available/,
     );
   });
 
-  it("rejects an unknown invite token", () => {
+  it("rejects an unknown invite token", async () => {
     const db = createTestDb();
-    firstUser(db);
-    expect(validateInviteToken(db, "not-a-real-token")).toEqual({
+    await firstUser(db);
+    expect(await validateInviteToken(db, "not-a-real-token")).toEqual({
       valid: false,
       message: INVALID_INVITE_MESSAGE,
       reservedName: null,
     });
-    expect(() => joinWithInviteToken(db, "not-a-real-token", "Sam")).toThrow(/not valid or is no longer available/);
-    expect(validateInviteToken(db, "   ")).toEqual({
+    await expect(joinWithInviteToken(db, "not-a-real-token", "Sam")).rejects.toThrow(/not valid or is no longer available/);
+    expect(await validateInviteToken(db, "   ")).toEqual({
       valid: false,
       message: INVALID_INVITE_MESSAGE,
       reservedName: null,
     });
   });
 
-  it("rejects an empty name", () => {
+  it("rejects an empty name", async () => {
     const db = createTestDb();
     const now = new Date("2026-01-10T12:00:00Z");
-    const admin = firstUser(db, now);
-    const invite = createInvite(db, admin.id, { now });
-    expect(() => joinWithInviteToken(db, invite.id, "   ", { env: {}, now })).toThrow(/pick a name/i);
+    const admin = await firstUser(db, now);
+    const invite = await createInvite(db, admin.id, { now });
+    await expect(joinWithInviteToken(db, invite.id, "   ", { env: {}, now })).rejects.toThrow(/pick a name/i);
   });
 
-  it("makes the first user ever an admin and later users members", () => {
+  it("makes the first user ever an admin and later users members", async () => {
     const db = createTestDb();
     const now = new Date("2026-01-10T12:00:00Z");
-    const admin = firstUser(db, now);
+    const admin = await firstUser(db, now);
     expect(admin.isAdmin).toBe(true);
 
-    const invite = createInvite(db, admin.id, { now });
-    const member = joinWithInviteToken(db, invite.id, "Sam", { env: {}, now });
+    const invite = await createInvite(db, admin.id, { now });
+    const member = await joinWithInviteToken(db, invite.id, "Sam", { env: {}, now });
     expect(member.isAdmin).toBe(false);
-    expect(countUsers(db)).toBe(2);
+    expect(await countUsers(db)).toBe(2);
 
     const rows = db.select().from(users).all();
     expect(rows.filter((user) => user.isAdmin)).toHaveLength(1);
   });
-  it("marks expected invite rejections as HTTP 400", () => {
+  it("marks expected invite rejections as HTTP 400", async () => {
     const db = createTestDb();
     try {
-      joinWithInviteToken(db, "missing-token", "Sam", { env: {}, now: new Date() });
+      await joinWithInviteToken(db, "missing-token", "Sam", { env: {}, now: new Date() });
       throw new Error("expected join to fail");
     } catch (error) {
       expect(error).toBeInstanceOf(BadRequestError);
@@ -136,49 +136,49 @@ describe("invite tokens", () => {
 });
 
 describe("setup token bootstrap", () => {
-  it("accepts SETUP_INVITE_TOKEN while no users exist and marks it used by creating the first user", () => {
+  it("accepts SETUP_INVITE_TOKEN while no users exist and marks it used by creating the first user", async () => {
     const db = createTestDb();
     const now = new Date("2026-01-10T12:00:00Z");
     const env = { SETUP_INVITE_TOKEN: ENV_SETUP_TOKEN };
 
-    const bootstrap = ensureSetupInviteToken(db, { env, now });
+    const bootstrap = await ensureSetupInviteToken(db, { env, now });
     expect(bootstrap).toEqual({ token: ENV_SETUP_TOKEN, source: "env", created: false });
     expect(db.select().from(inviteTokens).all()).toHaveLength(0);
-    expect(validateInviteToken(db, ENV_SETUP_TOKEN, now, env)).toEqual({
+    expect(await validateInviteToken(db, ENV_SETUP_TOKEN, now, env)).toEqual({
       valid: true,
       message: null,
       reservedName: null,
     });
 
-    const admin = joinWithInviteToken(db, ENV_SETUP_TOKEN, "Alex", { env, now });
+    const admin = await joinWithInviteToken(db, ENV_SETUP_TOKEN, "Alex", { env, now });
     expect(admin.isAdmin).toBe(true);
     expect(admin.inviteTokenId).toBe(ENV_SETUP_TOKEN);
 
     const audit = db.select().from(inviteTokens).where(eq(inviteTokens.id, ENV_SETUP_TOKEN)).get();
     expect(audit?.usedBy).toBe(admin.id);
 
-    expect(validateInviteToken(db, ENV_SETUP_TOKEN, now, env)).toEqual({
+    expect(await validateInviteToken(db, ENV_SETUP_TOKEN, now, env)).toEqual({
       valid: false,
       message: INVALID_INVITE_MESSAGE,
       reservedName: null,
     });
-    expect(() => joinWithInviteToken(db, ENV_SETUP_TOKEN, "Sam", { env, now })).toThrow(
+    await expect(joinWithInviteToken(db, ENV_SETUP_TOKEN, "Sam", { env, now })).rejects.toThrow(
       /not valid or is no longer available/,
     );
-    expect(ensureSetupInviteToken(db, { env, now })).toBeNull();
+    expect(await ensureSetupInviteToken(db, { env, now })).toBeNull();
   });
 
-  it("rejects a short operator-provided setup token", () => {
+  it("rejects a short operator-provided setup token", async () => {
     const db = createTestDb();
-    expect(() =>
+    await expect(
       ensureSetupInviteToken(db, {
         env: { SETUP_INVITE_TOKEN: "too-short" },
         now: new Date("2026-01-10T12:00:00Z"),
       }),
-    ).toThrow(/at least 32/);
+    ).rejects.toThrow(/at least 32/);
   });
 
-  it("uses the same DB-first precedence for env-token validation and join", () => {
+  it("uses the same DB-first precedence for env-token validation and join", async () => {
     const db = createTestDb();
     const now = new Date("2026-01-10T12:00:00Z");
     const env = { SETUP_INVITE_TOKEN: ENV_SETUP_TOKEN };
@@ -193,42 +193,42 @@ describe("setup token bootstrap", () => {
       })
       .run();
 
-    expect(countUsers(db)).toBe(0);
-    expect(validateInviteToken(db, ENV_SETUP_TOKEN, now, env)).toEqual({
+    expect(await countUsers(db)).toBe(0);
+    expect(await validateInviteToken(db, ENV_SETUP_TOKEN, now, env)).toEqual({
       valid: false,
       message: INVALID_INVITE_MESSAGE,
       reservedName: null,
     });
-    expect(() => joinWithInviteToken(db, ENV_SETUP_TOKEN, "Alex", { env, now })).toThrow(
+    await expect(joinWithInviteToken(db, ENV_SETUP_TOKEN, "Alex", { env, now })).rejects.toThrow(
       BadRequestError,
     );
   });
 
-  it("invalidates an unused generated token when an env token is configured", () => {
+  it("invalidates an unused generated token when an env token is configured", async () => {
     const db = createTestDb();
     const now = new Date("2026-01-10T12:00:00Z");
-    const generated = ensureSetupInviteToken(db, { env: {}, now });
+    const generated = await ensureSetupInviteToken(db, { env: {}, now });
     expect(generated).not.toBeNull();
 
-    const configured = ensureSetupInviteToken(db, {
+    const configured = await ensureSetupInviteToken(db, {
       env: { SETUP_INVITE_TOKEN: ENV_SETUP_TOKEN },
       now,
     });
 
     expect(configured?.token).toBe(ENV_SETUP_TOKEN);
     expect(db.select().from(inviteTokens).all()).toHaveLength(0);
-    expect(validateInviteToken(db, generated!.token, now, {})).toEqual({
+    expect(await validateInviteToken(db, generated!.token, now, {})).toEqual({
       valid: false,
       message: INVALID_INVITE_MESSAGE,
       reservedName: null,
     });
   });
 
-  it("generates a 24h setup token when the env token is unset and no users exist", () => {
+  it("generates a 24h setup token when the env token is unset and no users exist", async () => {
     const db = createTestDb();
     const now = new Date("2026-01-10T12:00:00Z");
 
-    const first = ensureSetupInviteToken(db, { env: {}, now });
+    const first = await ensureSetupInviteToken(db, { env: {}, now });
     expect(first).not.toBeNull();
     expect(first?.source).toBe("generated");
     expect(first?.created).toBe(true);
@@ -240,21 +240,21 @@ describe("setup token bootstrap", () => {
     expect(row?.usedBy).toBeNull();
     expect(row?.expiresAt.getTime()).toBe(now.getTime() + DAY_MS);
 
-    const second = ensureSetupInviteToken(db, { env: {}, now: new Date(now.getTime() + 1000) });
+    const second = await ensureSetupInviteToken(db, { env: {}, now: new Date(now.getTime() + 1000) });
     expect(second).toEqual({ token: first!.token, source: "generated", created: false });
 
-    expect(validateInviteToken(db, first!.token, new Date(now.getTime() + 25 * 60 * 60 * 1000), {})).toEqual({
+    expect(await validateInviteToken(db, first!.token, new Date(now.getTime() + 25 * 60 * 60 * 1000), {})).toEqual({
       valid: false,
       message: INVALID_INVITE_MESSAGE,
       reservedName: null,
     });
 
-    const admin = joinWithInviteToken(db, first!.token, "Alex", { env: {}, now });
+    const admin = await joinWithInviteToken(db, first!.token, "Alex", { env: {}, now });
     expect(admin.isAdmin).toBe(true);
-    expect(ensureSetupInviteToken(db, { env: {}, now })).toBeNull();
+    expect(await ensureSetupInviteToken(db, { env: {}, now })).toBeNull();
   });
 
-  it("replaces short or expired generated tokens and prunes extra active tokens", () => {
+  it("replaces short or expired generated tokens and prunes extra active tokens", async () => {
     const db = createTestDb();
     const now = new Date("2026-01-10T12:00:00Z");
     db.insert(inviteTokens)
@@ -278,7 +278,7 @@ describe("setup token bootstrap", () => {
       ])
       .run();
 
-    const replacement = ensureSetupInviteToken(db, { env: {}, now });
+    const replacement = await ensureSetupInviteToken(db, { env: {}, now });
     expect(replacement?.created).toBe(true);
     expect(replacement?.token).toHaveLength(SETUP_TOKEN_LENGTH);
     expect(db.select().from(inviteTokens).all().map((row) => row.id)).toEqual([replacement!.token]);
@@ -294,16 +294,16 @@ describe("setup token bootstrap", () => {
         createdAt: now,
       })
       .run();
-    const pruned = ensureSetupInviteToken(db, { env: {}, now });
+    const pruned = await ensureSetupInviteToken(db, { env: {}, now });
     expect(pruned?.created).toBe(false);
     expect(db.select().from(inviteTokens).all()).toHaveLength(1);
     expect(db.select().from(inviteTokens).all()[0]?.id).toBe(pruned!.token);
   });
 
-  it("rejects and removes an unused setup row once users exist", () => {
+  it("rejects and removes an unused setup row once users exist", async () => {
     const db = createTestDb();
     const now = new Date("2026-01-10T12:00:00Z");
-    firstUser(db, now);
+    await firstUser(db, now);
     const staleToken = "s".repeat(SETUP_TOKEN_LENGTH);
     db.insert(inviteTokens)
       .values({
@@ -316,22 +316,22 @@ describe("setup token bootstrap", () => {
       })
       .run();
 
-    expect(validateInviteToken(db, staleToken, now, {})).toEqual({
+    expect(await validateInviteToken(db, staleToken, now, {})).toEqual({
       valid: false,
       message: INVALID_INVITE_MESSAGE,
       reservedName: null,
     });
-    expect(() => joinWithInviteToken(db, staleToken, "Mallory", { env: {}, now })).toThrow(
+    await expect(joinWithInviteToken(db, staleToken, "Mallory", { env: {}, now })).rejects.toThrow(
       BadRequestError,
     );
-    expect(ensureSetupInviteToken(db, { env: {}, now })).toBeNull();
+    expect(await ensureSetupInviteToken(db, { env: {}, now })).toBeNull();
     expect(db.select().from(inviteTokens).where(eq(inviteTokens.id, staleToken)).get()).toBeUndefined();
   });
 
-  it("removes other unused setup rows when the first user joins", () => {
+  it("removes other unused setup rows when the first user joins", async () => {
     const db = createTestDb();
     const now = new Date("2026-01-10T12:00:00Z");
-    const generated = ensureSetupInviteToken(db, { env: {}, now });
+    const generated = await ensureSetupInviteToken(db, { env: {}, now });
     const extraToken = "e".repeat(SETUP_TOKEN_LENGTH);
     db.insert(inviteTokens)
       .values({
@@ -344,7 +344,7 @@ describe("setup token bootstrap", () => {
       })
       .run();
 
-    const admin = joinWithInviteToken(db, generated!.token, "Alex", { env: {}, now });
+    const admin = await joinWithInviteToken(db, generated!.token, "Alex", { env: {}, now });
 
     expect(admin.isAdmin).toBe(true);
     expect(db.select().from(inviteTokens).where(eq(inviteTokens.id, extraToken)).get()).toBeUndefined();
@@ -353,27 +353,27 @@ describe("setup token bootstrap", () => {
     ).toBe(admin.id);
   });
 
-  it("returns null from ensureSetupInviteToken once users exist", () => {
+  it("returns null from ensureSetupInviteToken once users exist", async () => {
     const db = createTestDb();
-    firstUser(db);
-    expect(ensureSetupInviteToken(db, { env: {}, now: new Date() })).toBeNull();
+    await firstUser(db);
+    expect(await ensureSetupInviteToken(db, { env: {}, now: new Date() })).toBeNull();
   });
 });
 
 describe("invite administration", () => {
-  it("creates, lists and clears expired invite tokens", () => {
+  it("creates, lists and clears expired invite tokens", async () => {
     const db = createTestDb();
     const now = new Date("2026-01-10T12:00:00Z");
-    const admin = firstUser(db, now);
+    const admin = await firstUser(db, now);
 
-    const active = createInvite(db, admin.id, { now });
-    const expired = createInvite(db, admin.id, { now, ttlDays: -1 });
-    const used = createInvite(db, admin.id, { now });
-    joinWithInviteToken(db, used.id, "Sam", { env: {}, now });
+    const active = await createInvite(db, admin.id, { now });
+    const expired = await createInvite(db, admin.id, { now, ttlDays: -1 });
+    const used = await createInvite(db, admin.id, { now });
+    await joinWithInviteToken(db, used.id, "Sam", { env: {}, now });
     const member = db.select().from(users).where(eq(users.name, "Sam")).get();
     expect(member).toBeDefined();
 
-    const list = listInviteTokenDTOs(db, now);
+    const list = await listInviteTokenDTOs(db, now);
     const byToken = new Map(list.map((item) => [item.token, item]));
     expect(byToken.get(active.id)?.status).toBe("active");
     expect(byToken.get(expired.id)?.status).toBe("expired");
@@ -382,9 +382,9 @@ describe("invite administration", () => {
     expect(byToken.get(used.id)?.usedByName).toBe("Sam");
     expect(byToken.get(active.id)?.expiresAt).toBe(new Date(now.getTime() + 7 * DAY_MS).toISOString());
 
-    const removed = clearExpiredInviteTokens(db, now);
+    const removed = await clearExpiredInviteTokens(db, now);
     expect(removed).toBe(1);
-    const remaining = listInviteTokenDTOs(db, now).map((item) => item.token);
+    const remaining = (await listInviteTokenDTOs(db, now)).map((item) => item.token);
     expect(remaining).toContain(active.id);
     expect(remaining).toContain(used.id);
     expect(remaining).not.toContain(expired.id);
@@ -398,26 +398,26 @@ describe("re-invite links", () => {
     try {
       const db = createTestDb();
       const now = new Date("2026-01-10T12:00:00Z");
-      const admin = firstUser(db, now);
-      const invite = createInvite(db, admin.id, { now });
-      const sam = joinWithInviteToken(db, invite.id, "Sam", { env: {}, now });
+      const admin = await firstUser(db, now);
+      const invite = await createInvite(db, admin.id, { now });
+      const sam = await joinWithInviteToken(db, invite.id, "Sam", { env: {}, now });
       const oldToken = await createSessionToken(sam);
-      const before = countUsers(db);
+      const before = await countUsers(db);
 
-      const reInvite = createReInvite(db, admin.id, sam.id, { now });
+      const reInvite = await createReInvite(db, admin.id, sam.id, { now });
       expect(reInvite.reservedFor).toBe(sam.id);
-      expect(validateInviteToken(db, reInvite.id, now, {})).toEqual({
+      expect(await validateInviteToken(db, reInvite.id, now, {})).toEqual({
         valid: true,
         message: null,
         reservedName: "Sam",
       });
 
-      const again = joinWithInviteToken(db, reInvite.id, "anything", { env: {}, now });
+      const again = await joinWithInviteToken(db, reInvite.id, "anything", { env: {}, now });
       expect(again.id).toBe(sam.id);
       expect(again.name).toBe("Sam");
       expect(again.isAdmin).toBe(false);
       expect(again.sessionVersion).toBe(sam.sessionVersion + 1);
-      expect(countUsers(db)).toBe(before);
+      expect(await countUsers(db)).toBe(before);
       expect(await resolveSession(db, oldToken)).toBeNull();
       expect(await resolveSession(db, await createSessionToken(again))).toMatchObject({
         id: sam.id,
@@ -426,7 +426,7 @@ describe("re-invite links", () => {
 
       const row = db.select().from(inviteTokens).where(eq(inviteTokens.id, reInvite.id)).get();
       expect(row?.usedBy).toBe(sam.id);
-      expect(() => joinWithInviteToken(db, reInvite.id, "Sam", { env: {}, now })).toThrow(
+      await expect(joinWithInviteToken(db, reInvite.id, "Sam", { env: {}, now })).rejects.toThrow(
         /not valid or is no longer available/,
       );
     } finally {
@@ -435,56 +435,56 @@ describe("re-invite links", () => {
     }
   });
 
-  it("rejects a re-invite for an unknown member", () => {
+  it("rejects a re-invite for an unknown member", async () => {
     const db = createTestDb();
     const now = new Date("2026-01-10T12:00:00Z");
-    const admin = firstUser(db, now);
-    expect(() => createReInvite(db, admin.id, "no-such-user", { now })).toThrow(
+    const admin = await firstUser(db, now);
+    await expect(createReInvite(db, admin.id, "no-such-user", { now })).rejects.toThrow(
       /does not exist/,
     );
   });
 
-  it("expires like a plain invite and lists the reserved member", () => {
+  it("expires like a plain invite and lists the reserved member", async () => {
     const db = createTestDb();
     const now = new Date("2026-01-10T12:00:00Z");
-    const admin = firstUser(db, now);
-    const invite = createInvite(db, admin.id, { now });
-    const sam = joinWithInviteToken(db, invite.id, "Sam", { env: {}, now });
+    const admin = await firstUser(db, now);
+    const invite = await createInvite(db, admin.id, { now });
+    const sam = await joinWithInviteToken(db, invite.id, "Sam", { env: {}, now });
 
-    const reInvite = createReInvite(db, admin.id, sam.id, { now });
+    const reInvite = await createReInvite(db, admin.id, sam.id, { now });
     const later = new Date(now.getTime() + 8 * DAY_MS);
-    expect(validateInviteToken(db, reInvite.id, later, {})).toEqual({
+    expect(await validateInviteToken(db, reInvite.id, later, {})).toEqual({
       valid: false,
       message: INVALID_INVITE_MESSAGE,
       reservedName: null,
     });
-    expect(() => joinWithInviteToken(db, reInvite.id, "Sam", { env: {}, now: later })).toThrow(
+    await expect(joinWithInviteToken(db, reInvite.id, "Sam", { env: {}, now: later })).rejects.toThrow(
       /not valid or is no longer available/,
     );
 
-    const listed = listInviteTokenDTOs(db, later).find((item) => item.token === reInvite.id);
+    const listed = (await listInviteTokenDTOs(db, later)).find((item) => item.token === reInvite.id);
     expect(listed?.reservedFor).toBe(sam.id);
     expect(listed?.reservedForName).toBe("Sam");
   });
 });
 
 describe("duplicate names on plain invites", () => {
-  it("rejects joining with an existing member's name, case-insensitively", () => {
+  it("rejects joining with an existing member's name, case-insensitively", async () => {
     const db = createTestDb();
     const now = new Date("2026-01-10T12:00:00Z");
-    const admin = firstUser(db, now);
-    const invite = createInvite(db, admin.id, { now });
-    const sam = joinWithInviteToken(db, invite.id, "Sam", { env: {}, now });
-    expect(countUsers(db)).toBe(2);
+    const admin = await firstUser(db, now);
+    const invite = await createInvite(db, admin.id, { now });
+    const sam = await joinWithInviteToken(db, invite.id, "Sam", { env: {}, now });
+    expect(await countUsers(db)).toBe(2);
 
-    const invite2 = createInvite(db, admin.id, { now });
-    expect(() => joinWithInviteToken(db, invite2.id, "sam", { env: {}, now })).toThrow(
+    const invite2 = await createInvite(db, admin.id, { now });
+    await expect(joinWithInviteToken(db, invite2.id, "sam", { env: {}, now })).rejects.toThrow(
       /already in the group/,
     );
-    expect(() => joinWithInviteToken(db, invite2.id, sam.name, { env: {}, now })).toThrow(
+    await expect(joinWithInviteToken(db, invite2.id, sam.name, { env: {}, now })).rejects.toThrow(
       /re-invite/,
     );
-    expect(countUsers(db)).toBe(2);
+    expect(await countUsers(db)).toBe(2);
 
     const stillActive = db.select().from(inviteTokens).where(eq(inviteTokens.id, invite2.id)).get();
     expect(stillActive?.usedBy).toBeNull();

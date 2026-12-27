@@ -54,8 +54,8 @@ export function parseStandings(
   }
 }
 
-export function currentRound(db: DB): RoundRow | null {
-  const picking = db
+export async function currentRound(db: DB): Promise<RoundRow | null> {
+  const picking = await db
     .select()
     .from(rounds)
     .where(eq(rounds.status, "picking"))
@@ -63,17 +63,17 @@ export function currentRound(db: DB): RoundRow | null {
     .get();
   if (picking) return picking;
   return (
-    db
+    (await db
       .select()
       .from(rounds)
       .where(eq(rounds.status, "open"))
       .orderBy(desc(rounds.openedAt))
-      .get() ?? null
+      .get()) ?? null
   );
 }
 
-export function ensureOpenRound(db: DB): RoundRow {
-  return db.transaction((tx) => {
+export async function ensureOpenRound(db: DB): Promise<RoundRow> {
+  return await db.transaction((tx) => {
     const existing = tx
       .select()
       .from(rounds)
@@ -144,19 +144,22 @@ export function closeRoundInTransaction(
   return { roundId: openRound.id, standings };
 }
 
-export function closeRound(
+export async function closeRound(
   db: DB,
   reason: "finish" | "forced",
   triggeredBy?: string,
-): CloseRoundResult | null {
-  return db.transaction(
+): Promise<CloseRoundResult | null> {
+  return await db.transaction(
     (tx) => closeRoundInTransaction(tx, reason, triggeredBy),
     { behavior: "immediate" },
   );
 }
 
-export function confirmPick(db: DB, gameId: string): ConfirmPickResult {
-  return db.transaction((tx) => {
+export async function confirmPick(
+  db: DB,
+  gameId: string,
+): Promise<ConfirmPickResult> {
+  return await db.transaction((tx) => {
     const pickingRound = tx
       .select()
       .from(rounds)
@@ -222,29 +225,30 @@ export function confirmPick(db: DB, gameId: string): ConfirmPickResult {
   });
 }
 
-export function preSelectedGameId(
+export async function preSelectedGameId(
   db: DB,
   round: Pick<RoundRow, "standingsJson">,
-): string | null {
+): Promise<string | null> {
   const standings = parseStandings(round.standingsJson);
   if (standings.length === 0) return null;
   const backlogIds = new Set(
-    db
-      .select({ id: games.id })
-      .from(games)
-      .where(eq(games.status, "backlog"))
-      .all()
-      .map((row) => row.id),
+    (
+      await db
+        .select({ id: games.id })
+        .from(games)
+        .where(eq(games.status, "backlog"))
+        .all()
+    ).map((row) => row.id),
   );
   return preSelectFromStandings(
     standings.filter((entry) => backlogIds.has(entry.gameId)),
   );
 }
 
-export function getUnspentPoints(db: DB, userId: string): number {
-  const round = currentRound(db);
+export async function getUnspentPoints(db: DB, userId: string): Promise<number> {
+  const round = await currentRound(db);
   if (!round) return BUDGET_PER_ROUND;
-  const activeCasts = db
+  const activeCasts = await db
     .select()
     .from(casts)
     .where(and(eq(casts.roundId, round.id), eq(casts.status, "active")))

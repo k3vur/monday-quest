@@ -86,7 +86,7 @@ export async function resolveSession(db: DB, token: string | null | undefined): 
   if (!token) return null;
   const payload = await verifySessionToken(token);
   if (!payload) return null;
-  const row = getUserById(db, payload.sub);
+  const row = await getUserById(db, payload.sub);
   if (!row) return null;
   if (payload.sessionVersion === null) {
     const graceUntil = legacySessionGraceUntil();

@@ -18,5 +18,5 @@ export const listScreenshots = createServerFn({ method: "GET" })
   .middleware([withSession])
   .validator(schemaValidator(listScreenshotsInputSchema))
   .handler(async ({ data }): Promise<ScreenshotDTO[]> => {
-    return listGameScreenshots(getDb(), data.gameId);
+    return await listGameScreenshots(getDb(), data.gameId);
   });

@@ -54,9 +54,9 @@ function dbWithAdmin() {
 }
 
 describe("admin join recovery", () => {
-  it("writes a protected, single-use reserved link for the same admin", () => {
+  it("writes a protected, single-use reserved link for the same admin", async () => {
     const { db, admin } = dbWithAdmin();
-    const message = createAdminJoinRecovery(db, admin);
+    const message = await createAdminJoinRecovery(db, admin);
     const path = adminRecoveryInviteFilePath();
     const url = readFileSync(path, "utf8").trim();
     const token = url.split("/").pop() ?? "";
@@ -64,13 +64,13 @@ describe("admin join recovery", () => {
     expect(message.endsWith(url)).toBe(true);
     expect(url).toMatch(/^https:\/\/games\.example\.test\/join\//);
     expect(statSync(path).mode & 0o777).toBe(0o600);
-    expect(validateInviteToken(db, token)).toMatchObject({ valid: true, reservedName: "Admin" });
+    expect(await validateInviteToken(db, token)).toMatchObject({ valid: true, reservedName: "Admin" });
 
-    const joined = joinWithInviteToken(db, token, "Ignored for reserved join");
+    const joined = await joinWithInviteToken(db, token, "Ignored for reserved join");
     expect(joined.id).toBe(admin.id);
     expect(joined.sessionVersion).toBe(admin.sessionVersion + 1);
-    expect(countUsers(db)).toBe(1);
-    expect(validateInviteToken(db, token).valid).toBe(false);
+    expect(await countUsers(db)).toBe(1);
+    expect((await validateInviteToken(db, token)).valid).toBe(false);
 
     clearAdminRecoveryInviteFile();
     expect(existsSync(path)).toBe(false);
@@ -86,18 +86,18 @@ describe("admin join recovery", () => {
     expect(existsSync(adminRecoveryInviteFilePath())).toBe(false);
   });
 
-  it("returns the new link without logging it if the recovery file cannot be written", () => {
+  it("returns the new link without logging it if the recovery file cannot be written", async () => {
     const { db, admin } = dbWithAdmin();
     const blocked = join(tempDir, "not-a-directory");
     writeFileSync(blocked, "file");
     process.env.DATA_DIR = blocked;
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
-      const message = createAdminJoinRecovery(db, admin);
+      const message = await createAdminJoinRecovery(db, admin);
       const url = message.slice(message.lastIndexOf(" ") + 1);
       const token = url.split("/").pop() ?? "";
       expect(url).toMatch(/^https:\/\/games\.example\.test\/join\//);
-      expect(validateInviteToken(db, token)).toMatchObject({ valid: true, reservedName: "Admin" });
+      expect(await validateInviteToken(db, token)).toMatchObject({ valid: true, reservedName: "Admin" });
       expect(log).toHaveBeenCalledWith("[mondayquest] Could not write admin recovery invite file.");
       expect(log.mock.calls.flat().join(" ")).not.toContain(token);
     } finally {

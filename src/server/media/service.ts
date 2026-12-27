@@ -60,8 +60,8 @@ export async function mediaUsageBytes(): Promise<number> {
   return directoryBytes(mediaRoot());
 }
 
-export function listGameScreenshots(db: DB, gameId: string): ScreenshotDTO[] {
-  const rows = db
+export async function listGameScreenshots(db: DB, gameId: string): Promise<ScreenshotDTO[]> {
+  const rows = await db
     .select()
     .from(screenshots)
     .where(eq(screenshots.gameId, gameId))
@@ -86,7 +86,7 @@ async function importRawgScreenshotsLocked(
   rawgId: number,
   options: ImportRawgScreenshotsOptions,
 ): Promise<{ added: number }> {
-  const game = db.select({ id: games.id }).from(games).where(eq(games.id, gameId)).get();
+  const game = await db.select({ id: games.id }).from(games).where(eq(games.id, gameId)).get();
   if (!game) throw new Error("Game not found.");
 
   const getImageUrls = options.getImageUrls ?? getRawgGameImageUrls;
@@ -95,11 +95,11 @@ async function importRawgScreenshotsLocked(
   if (urls.length === 0) return { added: 0 };
 
   const existing =
-    db
+    (await db
       .select({ total: count() })
       .from(screenshots)
       .where(eq(screenshots.gameId, gameId))
-      .get()?.total ?? 0;
+      .get())?.total ?? 0;
   let remaining = MAX_SCREENSHOTS_PER_GAME - existing;
   if (remaining <= 0) return { added: 0 };
 
@@ -132,7 +132,7 @@ async function importRawgScreenshotsLocked(
   if (processed.length === 0) return { added: 0 };
   let inserted: ProcessedScreenshot[] = [];
   try {
-    db.transaction(
+    await db.transaction(
       (tx) => {
         const game = tx.select({ id: games.id }).from(games).where(eq(games.id, gameId)).get();
         if (!game) throw new Error("Game not found.");
@@ -175,14 +175,14 @@ async function importRawgScreenshotsLocked(
   return { added: inserted.length };
 }
 
-export function importRawgScreenshots(
+export async function importRawgScreenshots(
   db: DB,
   gameId: string,
   uploadedBy: string,
   rawgId: number,
   options: ImportRawgScreenshotsOptions = {},
 ): Promise<{ added: number }> {
-  return runMediaExclusive(() =>
+  return await runMediaExclusive(() =>
     importRawgScreenshotsLocked(db, gameId, uploadedBy, rawgId, options),
   );
 }
@@ -191,14 +191,14 @@ export interface RemoveScreenshotOptions {
   removeFiles?: (gameId: string, filename: string) => Promise<void>;
 }
 
-export function removeScreenshot(
+export async function removeScreenshot(
   db: DB,
   id: string,
   user: SessionUser,
   options: RemoveScreenshotOptions = {},
 ): Promise<void> {
-  return runMediaExclusive(async () => {
-    const row = db.select().from(screenshots).where(eq(screenshots.id, id)).get();
+  return await runMediaExclusive(async () => {
+    const row = await db.select().from(screenshots).where(eq(screenshots.id, id)).get();
     if (!row) throw new Error("Screenshot not found.");
     if (row.uploadedBy !== user.id && !user.isAdmin) {
       throw new ForbiddenError(
@@ -207,21 +207,21 @@ export function removeScreenshot(
     }
     const removeFiles = options.removeFiles ?? removeScreenshotFiles;
     await removeFiles(row.gameId, row.filename);
-    db.delete(screenshots).where(eq(screenshots.id, id)).run();
+    await db.delete(screenshots).where(eq(screenshots.id, id)).run();
   });
 }
 
-export function hasScreenshotFileRow(db: DB, gameId: string, filename: string): boolean {
+export async function hasScreenshotFileRow(db: DB, gameId: string, filename: string): Promise<boolean> {
   const fullFilename = filename.endsWith("_t.webp")
     ? `${filename.slice(0, -"_t.webp".length)}.webp`
     : filename;
   return (
-    db
+    (await db
       .select({ id: screenshots.id })
       .from(screenshots)
       .where(
         and(eq(screenshots.gameId, gameId), eq(screenshots.filename, fullFilename)),
       )
-      .get() !== undefined
+      .get()) !== undefined
   );
 }

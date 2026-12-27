@@ -61,11 +61,11 @@ function seedDeck(db: ReturnType<typeof createTestDb>) {
 }
 
 describe("getSwipeDeckFor", () => {
-  it("returns unswiped backlog games newest first with screenshots and summaries", () => {
+  it("returns unswiped backlog games newest first with screenshots and summaries", async () => {
     const db = createTestDb();
     seedDeck(db);
 
-    const deck = getSwipeDeckFor(db, "u1");
+    const deck = await getSwipeDeckFor(db, "u1");
     expect(deck.map((card) => card.id)).toEqual(["gNew", "gMid", "gOld"]);
     expect(deck[0]).toEqual({
       id: "gNew",
@@ -108,61 +108,61 @@ describe("getSwipeDeckFor", () => {
     ]);
   });
 
-  it("excludes games swiped by the viewer but not by others", () => {
+  it("excludes games swiped by the viewer but not by others", async () => {
     const db = createTestDb();
     seedDeck(db);
 
-    recordSwipeFor(db, "u1", "gNew", true);
-    expect(getSwipeDeckFor(db, "u1").map((card) => card.id)).toEqual(["gMid", "gOld"]);
-    expect(getSwipeDeckFor(db, "u2").map((card) => card.id)).toEqual(["gNew", "gMid", "gOld"]);
+    await recordSwipeFor(db, "u1", "gNew", true);
+    expect((await getSwipeDeckFor(db, "u1")).map((card) => card.id)).toEqual(["gMid", "gOld"]);
+    expect((await getSwipeDeckFor(db, "u2")).map((card) => card.id)).toEqual(["gNew", "gMid", "gOld"]);
   });
 });
 
 describe("recordSwipeFor", () => {
-  it("is idempotent per user and game", () => {
+  it("is idempotent per user and game", async () => {
     const db = createTestDb();
     seedDeck(db);
 
-    recordSwipeFor(db, "u1", "gNew", true);
-    recordSwipeFor(db, "u1", "gNew", true);
+    await recordSwipeFor(db, "u1", "gNew", true);
+    await recordSwipeFor(db, "u1", "gNew", true);
     let rows = db.select().from(swipes).all();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ userId: "u1", gameId: "gNew", liked: true });
 
-    recordSwipeFor(db, "u1", "gNew", false);
+    await recordSwipeFor(db, "u1", "gNew", false);
     rows = db.select().from(swipes).all();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ userId: "u1", gameId: "gNew", liked: false });
-    expect(getSwipeDeckFor(db, "u1").map((card) => card.id)).toEqual(["gMid", "gOld"]);
+    expect((await getSwipeDeckFor(db, "u1")).map((card) => card.id)).toEqual(["gMid", "gOld"]);
   });
 
-  it("rejects non-backlog and unknown games", () => {
+  it("rejects non-backlog and unknown games", async () => {
     const db = createTestDb();
     seedDeck(db);
 
-    expect(() => recordSwipeFor(db, "u1", "gChosen", true)).toThrow(/Only backlog games/);
-    expect(() => recordSwipeFor(db, "u1", "gPlaying", true)).toThrow(/Only backlog games/);
-    expect(() => recordSwipeFor(db, "u1", "gFinished", true)).toThrow(/Only backlog games/);
-    expect(() => recordSwipeFor(db, "u1", "missing", true)).toThrow(/Game not found/);
+    await expect(recordSwipeFor(db, "u1", "gChosen", true)).rejects.toThrow(/Only backlog games/);
+    await expect(recordSwipeFor(db, "u1", "gPlaying", true)).rejects.toThrow(/Only backlog games/);
+    await expect(recordSwipeFor(db, "u1", "gFinished", true)).rejects.toThrow(/Only backlog games/);
+    await expect(recordSwipeFor(db, "u1", "missing", true)).rejects.toThrow(/Game not found/);
     expect(db.select().from(swipes).all()).toHaveLength(0);
   });
 
-  it("never votes by itself and review casting uses normal budget and cap rules", () => {
+  it("never votes by itself and review casting uses normal budget and cap rules", async () => {
     const db = createTestDb();
     seedDeck(db);
 
-    recordSwipeFor(db, "u1", "gOld", true);
-    expect(getUnspentPoints(db, "u1")).toBe(8);
-    const beforeState = getRoundStateFor(db, "u1");
+    await recordSwipeFor(db, "u1", "gOld", true);
+    expect(await getUnspentPoints(db, "u1")).toBe(8);
+    const beforeState = await getRoundStateFor(db, "u1");
     expect(beforeState.ranked.find((game) => game.id === "gOld")?.score).toBe(0);
 
-    expect(castPointsFor(db, "u1", "gOld", 4).unspentPoints).toBe(4);
-    expect(() => castPointsFor(db, "u1", "gOld", 2)).toThrow(/at most 5 points/);
-    expect(castPointsFor(db, "u1", "gMid", 4).unspentPoints).toBe(0);
-    expect(() => castPointsFor(db, "u1", "gNew", 3)).toThrow(/only have 0 points/);
-    expect(() => castPointsFor(db, "u1", "gMid", 1)).toThrow(/only have 0 points/);
+    expect((await castPointsFor(db, "u1", "gOld", 4)).unspentPoints).toBe(4);
+    await expect(castPointsFor(db, "u1", "gOld", 2)).rejects.toThrow(/at most 5 points/);
+    expect((await castPointsFor(db, "u1", "gMid", 4)).unspentPoints).toBe(0);
+    await expect(castPointsFor(db, "u1", "gNew", 3)).rejects.toThrow(/only have 0 points/);
+    await expect(castPointsFor(db, "u1", "gMid", 1)).rejects.toThrow(/only have 0 points/);
 
-    const state = getRoundStateFor(db, "u1");
+    const state = await getRoundStateFor(db, "u1");
     expect(state.ranked.find((game) => game.id === "gOld")).toMatchObject({
       score: 4,
       myPoints: 4,
@@ -175,18 +175,18 @@ describe("recordSwipeFor", () => {
 });
 
 describe("resetMySwipesFor", () => {
-  it("clears only the caller's swipes", () => {
+  it("clears only the caller's swipes", async () => {
     const db = createTestDb();
     seedDeck(db);
 
-    recordSwipeFor(db, "u1", "gNew", true);
-    recordSwipeFor(db, "u2", "gMid", false);
-    resetMySwipesFor(db, "u1");
+    await recordSwipeFor(db, "u1", "gNew", true);
+    await recordSwipeFor(db, "u2", "gMid", false);
+    await resetMySwipesFor(db, "u1");
 
     expect(db.select().from(swipes).all().map((row) => [row.userId, row.gameId])).toEqual([
       ["u2", "gMid"],
     ]);
-    expect(getSwipeDeckFor(db, "u1").map((card) => card.id)).toEqual(["gNew", "gMid", "gOld"]);
-    expect(getSwipeDeckFor(db, "u2").map((card) => card.id)).toEqual(["gNew", "gOld"]);
+    expect((await getSwipeDeckFor(db, "u1")).map((card) => card.id)).toEqual(["gNew", "gMid", "gOld"]);
+    expect((await getSwipeDeckFor(db, "u2")).map((card) => card.id)).toEqual(["gNew", "gOld"]);
   });
 });

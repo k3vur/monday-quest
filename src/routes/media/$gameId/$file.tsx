@@ -42,7 +42,7 @@ export const Route = createFileRoute("/media/$gameId/$file")({
           return new Response("Invalid media path.", { status: 400 });
         }
 
-        if (!hasScreenshotFileRow(getDb(), params.gameId, params.file)) {
+        if (!(await hasScreenshotFileRow(getDb(), params.gameId, params.file))) {
           return new Response("Media file not found.", { status: 404 });
         }
 

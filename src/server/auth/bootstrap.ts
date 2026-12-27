@@ -16,7 +16,7 @@ export function validateAuthBootstrapConfig(): void {
   cookieSecure();
 }
 
-export default definePlugin(() => {
+export default definePlugin(async () => {
   try {
     validateAuthBootstrapConfig();
   } catch (error) {
@@ -24,5 +24,5 @@ export default definePlugin(() => {
     console.error(`[mondayquest] Refusing to start: ${message}`);
     process.exit(1);
   }
-  runSetupBootstrap();
+  await runSetupBootstrap();
 });

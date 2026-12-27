@@ -23,17 +23,17 @@ export interface SeedHooks {
   onInviteToken?: (token: string) => void;
 }
 
-export function seed(
+export async function seed(
   db: DB,
   now: Date = new Date(),
   hooks: SeedHooks = {},
-): SeedResult {
-  const existing = db.select({ total: count() }).from(users).get()?.total ?? 0;
+): Promise<SeedResult> {
+  const existing = (await db.select({ total: count() }).from(users).get())?.total ?? 0;
   if (existing > 0) {
     throw new Error("Database already has users; refusing to seed.");
   }
 
-  return db.transaction((tx) => {
+  return await db.transaction((tx) => {
     const adminId = newId();
     const memberId = newId();
 
@@ -274,7 +274,7 @@ const entryUrl = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href 
 if (entryUrl === import.meta.url) {
   let inviteFileWritten = false;
   try {
-    seed(getDb(), new Date(), {
+    await seed(getDb(), new Date(), {
       onInviteToken: (token) => {
         writeInviteFile(DEMO_INVITE_FILENAME, token);
         inviteFileWritten = true;
