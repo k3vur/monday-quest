@@ -17,15 +17,19 @@ secrets hygiene) remain high priority alongside the auth gate; controls whose
 only adversary is an authenticated member are defense-in-depth and explicitly
 lower priority.
 
-- The join page may be Internet-reachable through Tailscale Funnel. Anonymous
-  clients can probe it and submit malformed requests.
+- The join page may be Internet-reachable through Tailscale Funnel, or deployed
+  on Cloudflare Workers where it is public by design. Anonymous clients can
+  probe it and submit malformed requests.
 - Group members are authenticated and assumed benevolent. The member-input
   controls below (membership must not grant arbitrary file access, outbound
   requests, admin actions, or unlimited resource consumption) are
   defense-in-depth, not the primary security boundary.
-- The intended production deployment is **one non-root Node process**, one
-  SQLite database, and local media on one Docker volume. In-memory coordination
-  is not distributed.
+- Two intended deployment paths share the security posture: **one non-root
+  Node process** with one SQLite database and local media on one Docker
+  volume, or **Cloudflare Workers** with D1 and R2 bindings. The Workers path
+  runs many isolates: per-isolate in-memory coordination is not distributed
+  across them, which is why the public rate limits gain a durable backing
+  there (§2, §3).
 - RAWG and YouTube are the only external content integrations. The RAWG key and
   all import fetching stay on the server.
 
@@ -56,19 +60,29 @@ Tier legend, per the priority order in §1:
   that version and revoke older cookies.
 - Plain invites are single-use and expire after 7 days. Duplicate names are
   rejected case-insensitively. Reserved re-invites recover the existing account;
-  they must not create a duplicate user.
+  they must not create a duplicate user. Consumption is a guarded single
+  `UPDATE ... WHERE used_by IS NULL AND expires_at > now` (+ a setup-row
+  guard), so concurrent joiners serialize on the row; a losing insert restores
+  the consumed link so a rejected join never burns it. A crash between the
+  claim and the user INSERT leaves the link used with no user — the safe
+  direction (no account is created).
 - Legacy JWTs without `sv` are rejected unless all three conditions hold: the
   explicit `LEGACY_SESSION_GRACE_UNTIL` ISO date-time with timezone is in the
   future, the user is still at version 0, and the token is otherwise valid. This
   is a short rollout mechanism, never a permanent compatibility path.
 - Generated setup tokens are 48 characters, single-use, and valid for 24 hours.
   Env setup tokens require at least 32 random characters. Setup bootstrap runs
-  at boot, not from public invite GETs, and initialization errors fail the boot.
+  at boot on the sqlite driver; on the d1 driver it runs lazily, once per
+  isolate, from the public join/invite-lookup paths — there it may validate
+  the env token and clean up stale rows only, never generating a token or
+  writing files (`SETUP_INVITE_TOKEN` is the only d1 bootstrap path). A failed
+  attempt clears the per-process guard so a later request can retry, and
+  initialization errors fail the boot (sqlite) or the request (d1).
   `COOKIE_SECURE` is validated with the other auth configuration **before**
   setup initialization, so an invalid value cannot consume the first-admin
   invite. Once any user exists, setup-created rows cannot join; boot deletes
-  stale unused setup rows, and the first successful join deletes the others in
-  the same immediate transaction.
+  stale unused setup rows, and the first successful join deletes the others
+  atomically.
 - If setting the session cookie fails after a successful join, the account is
   not rolled back. The server clears the cookie best-effort, logs no token, and
   **does not retry the consumed link**. Other members request a new admin
@@ -84,7 +98,9 @@ Code: `src/server/auth/`, `src/server/db/schema.ts`, `src/lib/config.ts`.
 - Setup, admin-recovery, and demo links are written under `DATA_DIR`, never
   printed to server logs. Files are mode `0600`; write temporaries use
   `O_EXCL | O_NOFOLLOW`, are fsynced, and are atomically renamed in the same
-  directory. Destination symlinks are replaced, not followed.
+  directory. Destination symlinks are replaced, not followed. All of this is
+  sqlite-driver-only: the d1 path has no writable persistent disk and writes
+  no invite files at all.
 - Successful first join removes `setup-invite.txt`. Configuring an env setup
   token removes a stale generated file. Admin cookie-failure recovery uses the
   separate `admin-recovery-invite.txt`, which boot does not treat as stale setup
@@ -104,18 +120,24 @@ Code: `src/server/auth/inviteFile.ts`, `setup.ts`, `src/server/db/seed.ts`.
 These rules exist for correctness under concurrency, not break-in prevention;
 they are specified in `ARCHITECTURE.md` §3/§6.2.
 
-- Starting a game enforces exactly one `playing` row in an immediate SQLite
-  transaction; a concurrent second start is rejected rather than relying on UI
-  state. Finishing a game writes its rating and closes the voting round in the
-  same immediate transaction, so a failure rolls back all three changes.
-- Game deletion includes dependent pitches. Game and screenshot deletion are
-  serialized with media imports through `runMediaExclusive`; import rechecks
-  the game inside its insert transaction so deletion cannot leave an import
-  behind.
-- Files are removed before database rows. A filesystem failure therefore leaves
-  the rows intact and the operation retryable instead of creating untracked
-  files. Media serving also requires a matching screenshot row, so an orphaned
-  file is not publicly reachable through the authenticated media route.
+- Starting a game is a guarded single statement — `UPDATE games SET
+  status='playing' ... WHERE status='chosen' AND NOT EXISTS (a playing game)`
+  — backed by the `games_single_playing_idx` partial unique index
+  (migration 0006); a concurrent second start is rejected rather than relying
+  on UI state. Finishing commits the guarded game finish and the rating batch
+  **then** calls the idempotent round close: a crash between them leaves a
+  finished game with the round still open (recoverable by the next finish or
+  forced close). This is a deliberate trade-off for the dual-driver port —
+  there is no all-or-nothing transaction spanning finish + rating + close
+  anymore (`ARCHITECTURE.md` §3.5 states it plainly).
+- Game deletion includes dependent pitches. Storage objects are removed
+  before the database rows, and the rows plus the media-byte counter
+  decrement go in one atomic `runBatch`; a storage failure leaves the rows
+  intact and the operation retryable. Per-game import caps are re-checked
+  inside a guarded INSERT, so a concurrent import/delete cannot orphan a row
+  (the old `runMediaExclusive` same-process queue is gone).
+- Media serving also requires a matching screenshot row, so an orphaned
+  object is not publicly reachable through the authenticated media route.
 
 Code: `src/server/games/service.ts`, `src/server/media/service.ts`,
 `src/server/voting/rounds.ts`, `src/routes/media/`.
@@ -124,8 +146,8 @@ Code: `src/server/games/service.ts`, `src/server/media/service.ts`,
 
 The import pipeline's shape — no manual uploads, no multipart screenshot RPCs,
 no browser-supplied `screenshotUrls`, `rawgId`-only browser input, fixed RAWG
-endpoints, the `media.rawg.io` image allowlist, redirect/DNS/timeout/byte
-limits, Sharp re-encoding, image caps, best-effort failure — is a **feature
+endpoints, the `media.rawg.io` image allowlist, redirect/timeout/byte limits,
+original-bytes storage, image caps, best-effort failure — is a **feature
 decision set specified in `ARCHITECTURE.md` §6.2 and §14, not a security
 invariant**. Do not reintroduce client-selected URL fetching or manual
 uploads; that rule lives in `ARCHITECTURE.md`. From a security perspective
@@ -145,24 +167,40 @@ Code: `src/server/rawg/`, `src/server/media/`, `src/server/games/`,
 
 Tier 1 (external attackers and the public surface):
 
-- Nitro applies a 1 MiB request-body cap. Route rules add CSP, HSTS, nosniff,
-  frame denial, referrer policy, and permissions policy.
+- Nitro applies a 1 MiB request-body cap on the node/sqlite deployment. On
+  the Workers deployment the preset does not enforce Nitro's
+  `maxRequestBodySize` (measured: a >1 MiB same-origin RPC body reaches the
+  parser and fails on payload limits instead of 413). Cross-origin bodies are
+  still rejected at 403 by the CSRF check before parsing, and every
+  member-supplied field is length-capped by its Zod schema, so the residual
+  exposure is an authenticated member sending a large body — Tier 2 by the
+  §1 priority order. Route rules add CSP, HSTS, nosniff, frame denial, referrer
+  policy, and permissions policy on both deployments.
 - Framework CSRF checks reject cross-origin RPC requests. This defends against
   external attackers (a malicious site riding a member's cookie), not members,
   so it stays Tier 1.
-- Public join/invite-lookup endpoints use bounded token buckets from
-  `src/lib/config.ts`. At bucket-map capacity, new keys are rejected rather
-  than evicting an existing key and resetting its budget.
+- Public join/invite-lookup endpoints use bounded limits from
+  `src/lib/config.ts`. On the sqlite driver these are per-process token
+  buckets: at bucket-map capacity, new keys are rejected rather than evicting
+  an existing key and resetting its budget. On the d1 driver they are durable
+  fixed windows in the `rate_windows` table (migration 0004): one atomic
+  upsert-count statement, keyed by `CF-Connecting-IP`, window = one full
+  bucket refill, with stale rows pruned opportunistically.
+- The d1 driver's client address comes from `CF-Connecting-IP` (Cloudflare
+  always sets it on proxied requests); the sqlite driver keeps the
+  loopback-only `TRUST_PROXY` handling.
 - `TRUST_PROXY=false` ignores forwarded-IP headers. `TRUST_PROXY=true` trusts
-  them only from loopback. Any other nonempty value refuses the boot. Never
-  enable proxy trust for direct untrusted clients or an unsanitizing proxy.
+  them only from loopback (sqlite driver). Any other nonempty value refuses
+  the boot. Never enable proxy trust for direct untrusted clients or an
+  unsanitizing proxy.
 
 Tier 2 (member-facing, defense-in-depth — lower priority under benevolent
 members):
 
 - Invite creation, RAWG search, and game creation also use bounded token
   buckets; these limits exist against authenticated members and may be relaxed
-  deliberately.
+  deliberately. They remain in-memory and per-isolate on Workers — a known,
+  accepted Tier-2 limitation, not a claim of durable enforcement.
 - The CSP allowlists only required app/RAWG/YouTube content. It still allows
   `'unsafe-inline'` for scripts and styles; **do not call it a strict
   nonce-based CSP**. Adding a host or relaxing the CSP is a deliberate but
@@ -183,14 +221,19 @@ Code: `src/server/entry.ts`, `src/server/rateLimit.ts`, `src/lib/rateLimit.ts`,
 
 | Limit | Required operational interpretation |
 |---|---|
-| Rate limiters and the import queue are in-memory and per-process | Run one Node process. Restarts reset buckets; replicas multiply limits and bypass the import queue. |
-| The 1 GiB media check is filesystem-based and same-process | It is not a physical disk quota or cross-process lock. Set an OS volume/filesystem quota or alerting as the backstop. |
-| Game/media row caps use immediate SQLite transactions | This protects row-cap check/insert behavior, but does not make filesystem usage a distributed lock. |
-| Generated setup tokens expire after 24 hours and bootstrap runs at boot | If setup sits idle past expiry, restart before any user joins to replace the token/file. |
+| Rate limiters are in-memory and per-process (per-isolate on Workers) | Restarts reset buckets. Member-facing (Tier 2) limits multiply across warm Workers isolates and are deliberately not durable — they are defense-in-depth, not a boundary. The public join/invite-lookup limits are durable only on the d1 driver. |
+| Public d1 rate limits are fixed windows, not token buckets | A burst at a window boundary can pass up to 2× the nominal capacity (capacity in the closing window + capacity in the fresh window). The window is one full bucket refill; `Retry-After` is the window remainder. |
+| The media quota is a transactional counter (`app_counters.media_bytes`) | A guarded reservation runs before the object save, so a crash drifts the counter HIGH — it only makes the quota stricter, never lets stored media exceed it. Legacy rows with `bytes NULL` are not backfilled, so the counter may read lower than true legacy disk usage. |
+| Media objects live in R2 (d1) or `DATA_DIR/media` (sqlite), keyed `<gameId>/<filename>` | Serving requires a matching screenshot row, but storage is not scanned for orphans; deleted-row objects (or dump-migrated files) are inert unless a matching row exists. |
+| Setup bootstrap is lazy on the d1 driver | Public join/invite-lookup requests may trigger env-token validation and stale-row cleanup per isolate — never token generation, never file writes. `SETUP_INVITE_TOKEN` is the only d1 bootstrap path; there is no generated-token/file fallback like sqlite's `setup-invite.txt`. |
+| Nitro's 1 MiB request-body cap is not enforced on the Workers preset | Only same-origin (CSRF-passing) bodies reach parsing, so the exposed actor is an authenticated member (Tier 2). Zod length caps bound every field. Cross-origin large bodies still fail at the 403 CSRF check. |
+| Join links are consumed before the user INSERT (guarded statements, no interactive transaction) | A crash between the claim and the insert leaves the link marked used with no account; the joiner needs a new link. This is the safe direction — no partial user can be signed into. |
+| Game finish and round close are separate commits | A crash after the finish commits leaves a finished game with the round still open; the next finish or an admin forced close recovers it (`ARCHITECTURE.md` §3.5). |
+| Generated setup tokens expire after 24 hours and bootstrap runs at boot (sqlite) | If setup sits idle past expiry, restart before any user joins to replace the token/file. On d1 there is no expiry concern for the env token, but losing it means re-creating the secret and redeploying. |
 | CSP permits inline scripts/styles | XSS injection requires member-supplied content, so with benevolent members this is Tier 2 (lower priority than the auth gate). Preserve output encoding as cheap hygiene; CSP relaxation is a deliberate, lower-priority decision. Nonce-based CSP is future work, not current protection. |
 | RAWG imports are best-effort | A game can exist without images. Check the sanitized operational log and RAWG connectivity/key rather than assuming import success. |
-| RAWG DNS validation and fetch have a lookup/use TOCTOU window | The validated address is not pinned to the connection. Fixed RAWG endpoints and the `media.rawg.io` image allowlist bound exposure; the no-arbitrary-URL-fetching rule itself is a feature decision in `ARCHITECTURE.md` §6.2, not a security invariant. |
-| Cookie issuance can fail after join is committed | The consumed link is not reusable and the join is not rolled back. Admin joins receive a new reserved recovery link plus a best-effort protected-file copy; other members need an admin re-invite. If both the admin response and file copy are unavailable, operator intervention is required. |
+| RAWG DNS validation does not exist in the Workers port | The node-side DNS/private-address check was removed (Workers `fetch` cannot reach private ranges; no DNS API). Remaining guardrails: HTTPS-only, `media.rawg.io` host allowlist, credential/port checks, redirect rejection, timeouts, streaming byte caps. `ARCHITECTURE.md` §6.2 owns the no-arbitrary-URL-fetching rule. |
+| Cookie issuance can fail after join is committed | The consumed link is not reusable and the join is not rolled back. Admin joins receive a new reserved recovery link plus a best-effort protected-file copy (sqlite only); other members need an admin re-invite. If both the admin response and file copy are unavailable, operator intervention is required. |
 | Legacy-cookie grace is explicit and temporary | Remove it after all users verify new cookies. Never leave it as an indefinite compatibility setting. |
 | Old-image rollback removes session-version enforcement | Rolling back can make old unexpired cookies valid again. After a security incident, rotate `SESSION_SECRET` and re-invite everyone. |
 | Web recovery requires an admin session or reserved link | Keep an offline reserved admin re-invite. If none remains, the web UI has no account-recovery path. |

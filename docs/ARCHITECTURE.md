@@ -70,13 +70,13 @@ toggle frameworks (ship dark-only, see §7).
 | Voting model | One always-open round per playthrough; fresh points budget per round; non-winning votes halve into the next round; close on finish, admin confirms the pick with the top game pre-selected |
 | Nope flags   | Max 2 active per member; ≥2 flags block a game from winning; visible with names |
 | Stack        | TanStack Start (TypeScript, file-based routes, server functions, Nitro) |
-| Database     | SQLite via better-sqlite3 + Drizzle ORM, single file `data/app.db` |
+| Database     | Dual driver via env `DB_DRIVER`: better-sqlite3 + Drizzle for local dev, tests, and Docker (single file `data/app.db`), Cloudflare D1 (binding `DB`) for Workers; both expose the same async Drizzle surface, `runBatch` for atomic multi-statement writes |
 | Styling      | Tailwind CSS v4, dark theme, no component library |
 | Validation   | Zod, shared schemas |
-| Images       | Server-side RAWG import → Sharp → resized WebP under `data/media/`; no manual uploads or client image URLs |
+| Images       | Server-side RAWG import → original bytes stored as-is (no Sharp, no re-encode, no thumbnails): `DATA_DIR/media/<gameId>/` on sqlite, R2 binding `MEDIA` on Workers; no manual uploads or client image URLs |
 | Auth         | Invite-token join → 30-day signed session cookie (JWT, jose) with per-user session-version revocation |
-| Hosting      | Single Node process; production Docker publishes loopback only and uses Tailscale Serve/Funnel |
-| HTTP hardening | 1 MiB body cap, security headers, bounded in-memory rate limits, app-level game/media quotas |
+| Hosting      | Two supported paths: a single Node process (production Docker publishes loopback only, Tailscale Serve/Funnel) or Cloudflare Workers with D1 + R2 (`DB_DRIVER=d1`, root `wrangler.jsonc`) |
+| HTTP hardening | 1 MiB body cap, security headers, bounded rate limits (in-memory per-process; durable fixed windows for public endpoints on the d1 driver), app-level game/media quotas |
 | Package mgr  | pnpm |
 | Tests        | Vitest unit tests per module; Playwright smoke suite at the end |
 
@@ -90,8 +90,11 @@ toggle frameworks (ship dark-only, see §7).
 backlog ──(confirm pick)──▶ chosen ──(start playing)──▶ playing ──(finish)──▶ finished
 ```
 
-- Exactly **one** game is `playing` at a time, enforced by `startPlaying` in an
-  immediate SQLite transaction (not merely by the UI).
+- Exactly **one** game is `playing` at a time, enforced by `startPlaying`'s
+  guarded single UPDATE — `UPDATE games SET status='playing' ... WHERE
+  status='chosen' AND NOT EXISTS (a playing game)` — backed by the
+  `games_single_playing_idx` partial unique index (migration 0006), and not
+  merely by the UI.
 - At most **one** game is `chosen` at a time. A `chosen` and a `playing` game
   may coexist **only** as the result of an admin "pick now" (§3.2).
 - `finished` games never re-enter the backlog (v1; replay is a non-goal).
@@ -111,7 +114,11 @@ round's **close** and the **pick** are two separate steps:
   **freezes** the round: scores are snapshotted to `standingsJson` (per game:
   score and flag count, sorted by score desc, ties by earlier `createdAt`),
   and the round enters status `picking`. No points change yet, casting is
-  disabled.
+  disabled. The close is `closeOpenRound(db, { reason, triggeredBy? })` — an
+  idempotent freeze-then-snapshot close: the guarded status flip (one
+  UPDATE ... WHERE status='open') blocks concurrent casting, so the snapshot
+  reads that follow are stable. Finish closes skip when a `chosen` game
+  already exists; forced closes do not.
 - **Close, forced:** an admin may press **"Pick now"** at any time — same
   freeze (`closedReason = "forced"`). Used when the current game drags or the
   group wants to switch mid-playthrough; this is the only way a `chosen` game
@@ -130,7 +137,11 @@ round's **close** and the **pick** are two separate steps:
   every other active cast is halved
   (`points = floor(points / CARRYOVER_DIVISOR)`), rows dropping to 0 are
   deleted, halved rows are marked `carried`; the round is `done`; a fresh
-  round opens immediately and budgets reset.
+  round opens immediately and budgets reset. Implementation: a guarded claim
+  first moves the round `picking → done` (UPDATE ... WHERE status='picking'
+  AND the game is still `backlog`), then the chosen-game update plus the
+  consume/halve/delete statements run as one `runBatch` scoped to the frozen
+  round id.
 - **Bootstrap:** the very first round is opened lazily — any attempt to read
   the round state or cast points opens a round if none is open. There is no
   scheduled round opening anywhere in the system.
@@ -170,13 +181,20 @@ round's **close** and the **pick** are two separate steps:
 ### 3.5 Status transitions & roles
 
 - `finishGame(gameId, stars?)` — playing → finished, records my optional
-  1–5 rating (upsert). The game update, rating, and automatic round close are
-  one immediate transaction. **Then and only then** the round closes and enters
-  `picking` (§3.2) — but only if **no game is currently `chosen`** (a pending
-  chosen game from a forced pick stays; the current round then keeps running
-  for the pick *after* it).
-- `startPlaying(gameId)` — chosen → playing, sets `startedAt`. Any member. An
-  immediate transaction rejects the transition if another game is playing.
+  1–5 rating (upsert). The guarded game finish and the rating batch commit
+  **before** the round close, which then runs idempotently via
+  `closeOpenRound({ reason: "finish" })` and enters `picking` (§3.2) — but
+  only if **no game is currently `chosen`** (a pending chosen game from a
+  forced pick stays; the current round then keeps running for the pick
+  *after* it). **Atomicity trade-off:** there is no all-or-nothing
+  transaction spanning finish + rating + close anymore. A crash after the
+  finish commits leaves a finished game with the round still open —
+  recoverable, because the next finish or an admin forced close closes it
+  (and the old ordering could instead strand a `picking` round behind a
+  still-playing game after a rollback).
+- `startPlaying(gameId)` — chosen → playing, sets `startedAt`. Any member. A
+  guarded single UPDATE rejects the transition if another game is playing
+  (backed by the one-playing partial unique index).
 - `rateGame(gameId, stars)` — rate finished games anytime (upsert).
 - **Member** (everyone): add/edit games (open to all), import RAWG images when
   adding a game, delete their own imported media, add/edit/delete their own
@@ -242,14 +260,24 @@ export const games = sqliteTable("games", {
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
-});
+}, (t) => [
+  // At most one game can be playing at a time (guarded writes also enforce it).
+  uniqueIndex("games_single_playing_idx")
+    .on(t.status)
+    .where(sql`${t.status} = 'playing'`),
+]);
 
 export const screenshots = sqliteTable(
   "screenshots",
   {
     id: text("id").primaryKey(), // nanoid
     gameId: text("game_id").notNull(),
-    filename: text("filename").notNull(), // "<ulid>.webp" under data/media/<gameId>/
+    filename: text("filename").notNull(), // "<ulid>.<ext>" under media/<gameId>/ (object key)
+    // Content type + stored size of the media object (R2 on the workers
+    // platform, DATA_DIR/media on the sqlite platform). Legacy rows imported
+    // from a pre-workers database keep image/webp defaults.
+    contentType: text("content_type").notNull().default("image/webp"),
+    bytes: integer("bytes"),
     caption: text("caption").notNull().default(""),
     uploadedBy: text("uploaded_by").notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
@@ -292,7 +320,12 @@ export const rounds = sqliteTable("rounds", {
     .notNull()
     .$defaultFn(() => new Date()),
   closedAt: integer("closed_at", { mode: "timestamp_ms" }),
-});
+}, (t) => [
+  // At most one open round and one picking round at a time.
+  uniqueIndex("rounds_singleton_idx")
+    .on(t.status)
+    .where(sql`${t.status} IN ('open', 'picking')`),
+]);
 
 export const casts = sqliteTable(
   "casts",
@@ -354,13 +387,48 @@ export const gameRatings = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.gameId, t.userId] })],
 );
+
+// Cross-instance app counters maintained transactionally with their related
+// writes (e.g. total media bytes) — replaces same-process filesystem checks.
+export const appCounters = sqliteTable("app_counters", {
+  name: text("name").primaryKey(),
+  value: integer("value").notNull().default(0),
+});
+
+// Fixed-window counters backing the public (unauthenticated) rate limits on
+// the workers platform, where per-isolate in-memory buckets would multiply by
+// the number of warm isolates. One row per (limiter, key, window).
+export const rateWindows = sqliteTable(
+  "rate_windows",
+  {
+    bucket: text("bucket").notNull(), // limiter name, e.g. "join"
+    key: text("key").notNull(), // client ip
+    windowStart: integer("window_start").notNull(), // epoch ms, window start
+    count: integer("count").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.bucket, t.key, t.windowStart] })],
+);
 ```
 
 Notes:
 
 - All timestamps are `timestamp_ms` integers; database ids are nanoids generated
   in app code (`nanoid` package), while media filenames use ULIDs. Carried casts
-  keep their original `castAt`.
+  keep their original `castAt`. `screenshots.bytes` is `NULL` for legacy rows
+  imported before migration 0004; they are not backfilled and contribute 0 to
+  the media-bytes counter.
+- Two singleton partial unique indexes back the guarded lifecycle writes:
+  migration 0005 `rounds_singleton_idx` (at most one open **or** picking
+  round) and migration 0006 `games_single_playing_idx` (at most one playing
+  game). They are the database-side backstop behind the guarded UPDATEs in
+  §3; migration 0004 added `app_counters`, `rate_windows`, and
+  `screenshots.content_type` / `screenshots.bytes`.
+- Multi-instance writes never use interactive transactions. Every multi-step
+  invariant is a guarded single statement (`INSERT/UPDATE ... WHERE
+  <precondition> [RETURNING]`) or an atomic `runBatch(db, statements)` —
+  a native D1 `batch()` on Workers, one immediate better-sqlite3 transaction
+  on sqlite. Raw `sql` fragments execute as single atomic statements but are
+  **not valid `runBatch` items** (see `src/server/db/batch.ts`).
 - `users.sessionVersion` starts at 0. Logout and successful reserved re-invites
   increment it; JWTs carry the same value as `sv`, and resolution requires an
   exact match.
@@ -403,21 +471,43 @@ resolving immediately. Re-invites are single-use and expire like plain invites.
 Env `SETUP_INVITE_TOKEN` (optional, at least 32 random characters): if set and
 no users exist, its value acts as the bootstrap invite for the first admin and
 any stale generated setup file is removed. If unset and no users exist, boot
-generates a 48-character, 24-hour token and writes its link to
-`DATA_DIR/setup-invite.txt` using an atomic no-follow replacement with mode
-`0600`. The token is never logged. Successful join removes the file; restarting
-before setup rewrites a lost file or replaces an expired generated token.
-Public invite GET endpoints never run setup bootstrap. Setup initialization
-errors fail the boot. Once any user exists, setup-created rows are rejected;
-boot deletes stale unused setup rows and the first successful join deletes the
-others in the same immediate transaction. Boot validates `COOKIE_SECURE` before
+(`DB_DRIVER=sqlite` only) generates a 48-character, 24-hour token and writes
+its link to `DATA_DIR/setup-invite.txt` using an atomic no-follow replacement
+with mode `0600`. The token is never logged. Successful join removes the file;
+restarting before setup rewrites a lost file or replaces an expired generated
+token.
+
+**Setup bootstrap is driver-dependent.** On sqlite it still runs at boot (the
+Nitro plugin in `src/server/auth/bootstrap.ts`) with its mode-`0600` file
+writes. On d1 there is no writable persistent disk and no clean boot moment,
+so bootstrap runs **lazily, once per isolate**, from the first public join or
+invite-lookup request (`ensureSetupReady`); `SETUP_INVITE_TOKEN` is the only
+d1 bootstrap path — the generated-token and file-write branches are
+sqlite-only. **Amended rule:** public invite GET endpoints never run the
+disk-based setup bootstrap; on d1 they may trigger env-token validation and
+stale-row cleanup only — never token generation, never file writes. A failed
+attempt clears the per-process guard so a later request can retry.
+Setup initialization errors fail the boot (sqlite) or the request (d1). Once
+any user exists, setup-created rows are rejected; boot deletes stale unused
+setup rows and the first successful join deletes the others atomically. Boot
+validates `COOKIE_SECURE` before
 setup initialization. Setup-file cleanup precedes cookie issuance. If cookie
 issuance fails after the join commits, the consumed link is not retried and the
 account is not rolled back. Other members request a new reserved admin
 re-invite; an admin join automatically creates a fresh single-use reserved link
 for the same admin, returns it to that join client, and writes a best-effort
-mode-`0600` copy to `DATA_DIR/admin-recovery-invite.txt`. Successful admin
+mode-`0600` copy to `DATA_DIR/admin-recovery-invite.txt` (sqlite only). Successful admin
 sign-in removes that recovery file.
+
+Join mutations themselves are guarded single statements on both drivers:
+invite/re-invite consumption is a guarded `UPDATE ... WHERE used_by IS NULL
+AND expires_at > now`, the user INSERT computes first-user `is_admin` and
+enforces case-insensitive name uniqueness inside the same guarded INSERT, and
+a losing insert restores the consumed link (compensating
+`used_by = NULL` update) so a rejected join never bricks the link.
+Session-version bumps use `RETURNING` (`RunResult.changes` does not exist on
+D1). Claim-before-insert ordering is documented in
+`src/server/auth/invites.ts`.
 
 ### 5.2 Sessions
 
@@ -470,34 +560,48 @@ reserved link remains, the web UI has no recovery path.
 - When `rawgId` is present, the server fetches the fixed RAWG detail endpoint
   itself. It considers `background_image` plus `short_screenshots`, deduplicated
   and capped at 6, cover first. Only HTTPS `media.rawg.io` URLs without
-  credentials/custom ports are accepted; redirects are rejected, DNS results
-  are checked against private/special-use addresses, JSON responses have an
+  credentials/custom ports are accepted; redirects are rejected
+  (`redirect: "manual"` plus a 3xx check), JSON responses have an
   8-second timeout/1 MiB cap, and image responses have a 10-second
-  timeout/15 MiB streaming cap. The RAWG key never reaches the browser.
-- Each valid image goes through Sharp: `rotate()` (EXIF), resize `fit: "inside"`,
-  max 1600×1600, WebP quality 80 → `data/media/<gameId>/<ulid>.webp`; thumbnail:
-  max 480×480, WebP quality 70 → same dir, suffix `<ulid>_t.webp`. A
-  `screenshots` row stores the filename. `games.coverUrl` stays null; the first
-  imported image supplies the cover thumbnail.
-- Imports are serialized in the current process. The absolute per-game row cap
-  is 30 and is rechecked in an immediate SQLite insert transaction. A 1 GiB
-  total-media check counts full images and thumbnails on disk. This quota is
-  app-level and same-process, not a cross-process lock or physical disk quota;
-  production runs one Node process and should also set an OS volume quota or
-  alerting. The total game cap is 1000, checked in an immediate transaction.
+  timeout/15 MiB streaming cap. The node-side DNS/private-address validation
+  was removed for the Workers port (Workers `fetch` cannot reach private
+  ranges and there is no DNS API); the https + host allowlist, credential/port
+  checks, redirect rejection, timeouts, and streaming byte caps remain, via
+  portable web APIs. The RAWG key never reaches the browser.
+- Each valid image is stored **as original bytes** — no Sharp, no re-encode,
+  no resize, **no thumbnails**; the full image serves both cover and gallery
+  roles. On sqlite the object lands under `DATA_DIR/media/<gameId>/`; on
+  Workers it goes to the R2 bucket bound as `MEDIA` with key
+  `<gameId>/<filename>` (`src/server/media/store.ts`). Content types are
+  restricted to jpeg/png/webp with a magic-signature check. Legacy
+  `_t.webp` thumbnail URLs still resolve: the media route maps the alias back
+  to the full-image row and serves the original bytes. A `screenshots` row
+  stores the filename plus the object's `content_type`/`bytes`. The first
+  imported image supplies the cover.
+- Quota: the total-media limit (still 1 GiB app-level, `MAX_MEDIA_BYTES_TOTAL`)
+  is now a transactional counter in `app_counters` (`media_bytes`), not a
+  filesystem scan. A guarded UPDATE reserves bytes before the object save and
+  decrements on delete; a crash between reservation and save drifts the
+  counter HIGH, which only makes the quota stricter — the safe direction.
+  Legacy rows with `bytes NULL` are not backfilled. The old 1 GiB
+  filesystem check and the same-process import queue (`runMediaExclusive`)
+  are removed; the per-game import cap is re-checked inside a guarded
+  INSERT ... WHERE. The total game cap is 1000, enforced by a guarded
+  insert.
 - Import is best-effort: failed fetches/decodes are skipped and import failure
   does not roll back a newly created game. The server logs only game/RAWG ids,
   never URLs, keys, sensitive paths, or the original error. Trailers stay manual
   YouTube links.
 - Serving: authenticated route `GET /media/$gameId/$file` requires a matching
-  screenshot row and streams from `data/media/` with **path traversal guard**
-  (resolve + prefix check), `Content-Type: image/webp`,
-  `Cache-Control: private, max-age=86400`. Files are not in a public static
-  dir — funnel URLs must not leak media, including orphaned files.
-- Deletion: importer or admin; game deletion also removes pitches. Imports and
-  game/screenshot deletion share `runMediaExclusive`, and imports recheck game
-  existence inside their insert transaction. Files are removed before DB rows
-  so failures leave a retryable operation rather than untracked files.
+  screenshot row, maps legacy `_t.webp` aliases to the full-image row, and
+  streams the object with the row's `Content-Type`,
+  `Cache-Control: private, max-age=86400`, and a **path traversal guard**
+  (resolve + prefix / safe-segment checks). Files are not in a public static
+  dir — funnel URLs must not leak media, including orphaned objects.
+- Deletion: importer or admin; game deletion also removes pitches. Storage
+  objects are removed **before** the DB rows, and rows plus the media-byte
+  decrement go in one `runBatch`, so a storage failure leaves the rows intact
+  and the operation retryable rather than creating untracked objects.
 
 ---
 
@@ -552,8 +656,11 @@ Data functions Zod-validate input, require a session/admin through
 join/invite-lookup functions are public; they have bounded per-IP rate limits
 and generic invite errors. Naming: `src/server/<domain>/fns.ts`, exported as
 `createServerFn` results. Invite creation, RAWG search, and game creation also
-have bounded per-user token buckets. Limiters are per-process and return 429
-with `Retry-After`.
+have bounded per-user token buckets. All limiters return 429 with
+`Retry-After`. Member-facing (Tier 2) limiters are in-memory per-process —
+per-isolate on Workers. The public (Tier 1) join/invite-lookup limiters are
+per-process token buckets on sqlite and durable fixed windows in the
+`rate_windows` table on d1, keyed by `CF-Connecting-IP`; see §14.
 
 | Function | Domain | Input → Output |
 |----------|--------|----------------|
@@ -602,7 +709,10 @@ unit-tested — see §11); round-close and status-transition logic lives in
 ```
 games-backlog/
 ├── docs/ARCHITECTURE.md        # this file
-├── package.json                # pnpm; scripts: dev, build, start, test, db:*
+├── package.json                # pnpm; scripts: dev, build, build:workers,
+│                               # dev:workers, deploy:workers, d1:migrate:*, test, db:*
+├── wrangler.jsonc              # workers config: D1 binding DB, R2 binding MEDIA
+├── .dev.vars.example           # template for gitignored .dev.vars (wrangler dev)
 ├── drizzle.config.ts
 ├── .env.example                # secret/setup/data/port/cookie/RAWG/proxy/legacy-grace env
 ├── src/
@@ -613,18 +723,22 @@ games-backlog/
 │   ├── lib/                   # shared, dependency-light
 │   │   ├── config.ts          # authoritative tunables, quotas, rate limits + env parsing
 │   │   ├── ids.ts             # newId() = nanoid; newSetupToken() = 48 chars
-│   │   ├── rateLimit.ts       # pure bounded token bucket
+│   │   ├── rateLimit.ts       # pure bounded token bucket + fixed-window helpers
 │   │   └── types.ts           # DTO types used by routes
 │   └── server/
-│       ├── db/                # schema.ts (§4), client.ts, migrate.ts, seed.ts
+│       ├── db/                # schema.ts (§4), client.ts (driver switch via
+│       │                      #  DB_DRIVER), client.sqlite.ts, client.d1.ts,
+│       │                      #  platform.ts (driver + Workers bindings),
+│       │                      #  batch.ts (runBatch), migrate.ts, seed.ts
 │       ├── auth/              # session.ts, invites.ts, setup/invite files, fns.ts
 │       ├── voting/            # engine.ts (pure), rounds.ts, service.ts, fns.ts
 │       ├── games/             # service.ts, schemas.ts, fns.ts
-│       ├── media/             # images.ts (Sharp + YouTube), RAWG import service, fns.ts
+│       ├── media/             # images.ts (content types + YouTube), store.ts
+│       │                      #  (R2 / filesystem seam), RAWG import service, fns.ts
 │       ├── rawg/              # fixed-endpoint search/detail/image client, fns.ts
 │       ├── entry.ts           # request-body cap + loopback-only proxy trust
 │       └── rateLimit.ts       # request/user rate-limit wiring
-├── data/                      # runtime (gitignored): app.db, media/
+├── data/                      # runtime (gitignored; sqlite path): app.db, media/
 └── tests/                     # vitest, mirrors src/server/**
 ```
 
@@ -653,7 +767,7 @@ do not duplicate or hardcode their values elsewhere. It currently defines:
   2-flag block threshold; invite TTL 7 days and session TTL 30 days.
 - Media/import: 30 screenshot rows per game, 15 MiB per imported source image,
   6 RAWG images considered per import, 1 MiB RAWG JSON responses, 1 MiB HTTP
-  request bodies, 1 GiB app-level total media, and 1000 total games.
+  request bodies, 1 GiB transactional media-byte counter, and 1000 total games.
 - Auth/setup: minimum 32-byte session secret, minimum 32-character env setup
   token, and 48-character generated setup tokens.
 - Bounded token-bucket capacities/refill rates for join, invite lookup/create,
@@ -679,13 +793,15 @@ export interface GameSummary {
   flagCount: number;        // active flags on this game
   blocked: boolean;         // flagCount >= NOPE_BLOCK_THRESHOLD
   screenshotCount: number;
-  coverThumb: string | null; // "/media/<gameId>/<file>_t.webp" of first screenshot
+  coverThumb: string | null; // "/media/<gameId>/<file>" of first screenshot
 }
 
 export interface GameDetail extends GameSummary {
   createdAt: string; startedAt: string | null; finishedAt: string | null;
   createdBy: string; createdById: string;
   screenshots: { id: string; url: string; thumbUrl: string; caption: string }[];
+  // thumbUrl aliases url (full images serve both roles; legacy `_t.webp`
+  // requests map back to the full-image row)
   casters: { userId: string; name: string; points: number }[];
   myCasts: { id: string; points: number; castAt: string }[];
   flaggers: string[]; // user names, in flag order
@@ -727,10 +843,14 @@ in `tests/`). Key cases:
   session-version revocation, re-invite invalidation, and explicit legacy-grace
   acceptance/expiry; 401s and rate-limit metadata.
 - **Media:** YouTube id extraction (watch/short/youtu.be/embed/invalid);
-  Sharp pipeline on a fixture image (size, format, thumb, EXIF rotation);
-  path traversal rejection (`../`, absolute, encoded); fixed-host RAWG URL/DNS
-  validation, streaming byte limits, server-side `rawgId` import, per-game cap,
-  and media quota cleanup. No manual-upload or client-URL import path exists.
+  content-type allowlist + magic-signature checks on stored bytes; the
+  original-bytes store (filesystem on sqlite, R2 object keys on the d1 seam);
+  path traversal rejection (`../`, absolute, encoded); fixed-host RAWG
+  allowlist + redirect rejection, streaming byte limits, server-side `rawgId`
+  import, per-game guarded cap, and media-byte counter reservation/decrement
+  (including crash-drift direction). No manual-upload or client-URL import
+  path exists. Concurrent-invariant coverage lives in
+  `tests/voting/concurrency.test.ts`.
 - **Games service:** status transitions; `startPlaying` only from `chosen`;
   `finishGame` only from `playing`; rating upsert; delete cascades files.
 - **Integration smoke:** Playwright runs against the built server with a fresh
@@ -741,8 +861,9 @@ in `tests/`). Key cases:
   in unit tests rather than making the smoke suite brittle.
 
 Use an in-memory or temp-file SQLite per test (`new Database(":memory:")` via
-Drizzle). Round-close logic is transactional: a failed close must leave no
-partial state.
+Drizzle). Lifecycle invariants are guarded single statements: a losing guarded
+write must leave no partial state, and `runBatch` commits all its statements
+or none.
 
 ---
 
@@ -889,28 +1010,40 @@ into that slot, and T5 owns the `/media/*` route and upload pipeline.
 
 ## 13. Deployment summary
 
-- Runtime: Node 22, `pnpm build` → Nitro node server. Production Docker runs one
-  non-root Node process and publishes only `127.0.0.1:3000:3000`. A manual Node
-  process listens on all interfaces by default and needs firewall/proxy limits.
-- Exposure: configure Tailscale Serve/Funnel to forward HTTPS 443 to
-  `http://127.0.0.1:3000` and verify `tailscale serve status` shows that exact
-  target. Production sets `TRUST_PROXY=true`; forwarded IPs are trusted only
-  from loopback. Leave it false for direct clients.
-- State: everything under `DATA_DIR` (default `./data`, production `/data`):
-  `app.db` + WAL files, `media/`, and protected `setup-invite.txt` /
-  `demo-invite.txt` when applicable. Back up while stopped; backups and unclaimed
-  invite files are secrets.
-- Env: `SESSION_SECRET` (required, ≥32 bytes), optional `SETUP_INVITE_TOKEN`
-  (≥32 random characters), `RAWG_API_KEY`, `DATA_DIR`, `PORT`, `COOKIE_SECURE`,
-  `PUBLIC_URL`, `TRUST_PROXY`, and temporary `LEGACY_SESSION_GRACE_UNTIL`.
-- First boot: read the mode-`0600` setup file (never the logs) → first user
-  becomes admin → create invite/reserved re-invite links for the group.
-- HTTP hardening: 1 MiB request-body cap, security headers, same-origin RPC
-  protection, and bounded per-process rate limits. CSP allowlists required
-  RAWG/YouTube content but still permits inline scripts/styles; it is not a
-  nonce-based strict CSP.
-- Outbound integrations: fixed RAWG API/media endpoints server-side and
-  allowlisted YouTube embeds/posters client-side. No client-selected import URL.
+Two supported deployment paths share one codebase; `DB_DRIVER` selects the
+storage backend at build/boot time.
+
+**Self-hosted Node (Docker + Tailscale):** `DB_DRIVER=sqlite` (default). Node
+22, `pnpm build` → Nitro node server. Production Docker runs one non-root Node
+process and publishes only `127.0.0.1:3000:3000`. A manual Node process
+listens on all interfaces by default and needs firewall/proxy limits.
+Exposure: configure Tailscale Serve/Funnel to forward HTTPS 443 to
+`http://127.0.0.1:3000` and verify `tailscale serve status` shows that exact
+target. Production sets `TRUST_PROXY=true`; forwarded IPs are trusted only
+from loopback. Leave it false for direct clients. State: everything under
+`DATA_DIR` (default `./data`, production `/data`): `app.db` + WAL files,
+`media/`, and protected `setup-invite.txt` / `demo-invite.txt` when
+applicable. Back up while stopped; backups and unclaimed invite files are
+secrets. First boot: read the mode-`0600` setup file (never the logs) →
+first user becomes admin → create invite/reserved re-invite links for the
+group.
+
+**Cloudflare Workers:** `DB_DRIVER=d1`, built with `NITRO_PRESET=cloudflare_module`
+(`pnpm build:workers`, deployed via `pnpm deploy:workers` from the root
+`wrangler.jsonc`). The D1 database is bound as `DB` and the R2 bucket as
+`MEDIA`; `SESSION_SECRET` and `SETUP_INVITE_TOKEN` are wrangler secrets. Migrations
+are applied with `pnpm d1:migrate:remote` (there are no auto-migrations on
+D1). No writable disk: the generated setup-token/file branches are sqlite-only
+and `SETUP_INVITE_TOKEN` is the only bootstrap path. Operator procedure:
+[CF-DEPLOY.md](CF-DEPLOY.md).
+
+Common hardening (both paths): 1 MiB request-body cap (node path; the
+Workers preset does not enforce Nitro's cap — same-origin bodies only, see
+SECURITY.md known limits), security headers, same-origin RPC protection, and
+bounded rate limits. CSP allowlists required RAWG/YouTube content but still
+permits inline scripts/styles; it is not a nonce-based strict CSP. Outbound
+integrations: fixed RAWG API/media endpoints server-side and allowlisted
+YouTube embeds/posters client-side. No client-selected import URL.
 
 ## 14. Implementation status
 
@@ -925,15 +1058,17 @@ The following decisions are current and supersede the historical plan in §12:
   `screenshotUrls` inputs are removed. Create-game input carries only
   `rawgId`; legacy unknown fields are stripped by Zod.
 - RAWG detail metadata and images are fetched server-side from fixed endpoints.
-  Image URLs are restricted to HTTPS `media.rawg.io`, with DNS safety checks,
-  redirect rejection, timeouts, and streaming byte limits. Sharp still produces
-  authenticated local WebP images/thumbnails; importer/admin deletion remains.
-- Game/media caps, a same-process import queue, immediate cap-check transactions,
-  and sanitized best-effort import error logging are implemented. One-playing
-  enforcement and finish/rating/round-close are atomic; imports and deletion
-  are serialized, with files-first retryable deletion and matching-row media
-  serving. The 1 GiB media check is not a physical or cross-process quota; use
-  one process and an OS volume quota/alerting backstop.
+  Image URLs are restricted to HTTPS `media.rawg.io`, with redirect rejection,
+  timeouts, and streaming byte limits (node DNS checks were removed in the
+  Workers port — see the port entry below). Valid images are stored as
+  original bytes (no Sharp, no thumbnails); importer/admin deletion remains.
+- Game/media caps, immediate guarded cap-check writes, and sanitized
+  best-effort import error logging are implemented. One-playing enforcement
+  and the finish/rating writes are guarded single statements; imports and
+  deletion remove storage objects before rows, with rows + the media-byte
+  decrement in one batch and matching-row media serving. The 1 GiB media
+  counter is app-level, not a physical or cross-process quota; a crash can
+  drift it HIGH (stricter, never looser).
 
 **Auth and setup**
 
@@ -943,11 +1078,14 @@ The following decisions are current and supersede the historical plan in §12:
   explicit, expiring `LEGACY_SESSION_GRACE_UNTIL` window at user version 0.
 - Generated setup tokens are 48 characters and valid for 24 hours. Setup,
   admin-recovery, and demo links are written atomically with no-follow/mode
-  `0600` to files under `DATA_DIR`, never logs. Public invite GETs do not
-  bootstrap setup; boot errors fail fast, including invalid `COOKIE_SECURE`
-  before setup initialization. Env setup configuration removes stale generated
-  setup files. Admin cookie failure creates a new reserved recovery link rather
-  than retrying the consumed link or stranding the first admin.
+  `0600` to files under `DATA_DIR`, never logs. On the d1 driver bootstrap is
+  lazy per isolate from the public join/invite-lookup paths and
+  `SETUP_INVITE_TOKEN` is the only bootstrap path (no generated tokens, no
+  file writes); see §5.1. Boot errors fail fast, including invalid
+  `COOKIE_SECURE` before setup initialization. Env setup configuration removes
+  stale generated setup files. Admin cookie failure creates a new reserved
+  recovery link rather than retrying the consumed link or stranding the first
+  admin.
 - Keep an offline reserved admin re-invite. If no admin session or reserved link
   remains, the web UI has no recovery path. Rolling back to a pre-session-version
   image also rolls back revocation enforcement; rotate the secret after a
@@ -958,8 +1096,76 @@ The following decisions are current and supersede the historical plan in §12:
 - `src/server/entry.ts` configures the request-body cap and loopback-only proxy
   trust. `vite.config.ts` adds security headers and the custom server entry.
 - Join/invite lookup, invite creation, RAWG search, and game creation use
-  bounded in-memory token buckets. These limits and the import queue reset on
-  restart and are not distributed across processes.
+  bounded in-memory token buckets. These limits reset on restart and are not
+  distributed across processes; on Workers the member-facing buckets are
+  per-isolate (accepted Tier-2 limitation).
+
+**Cloudflare Workers port (current tree).** The port makes the app deployable
+beyond one Node process. All claims below are implemented in the current
+source:
+
+- Dual database driver (`src/server/db/client.ts`, `client.sqlite.ts`,
+  `client.d1.ts`, `platform.ts`): env `DB_DRIVER` selects better-sqlite3
+  (local dev, tests, Docker — WAL, auto-migrations) or Cloudflare D1 (binding
+  `DB` via `globalThis.__env__`; migrations via wrangler, none auto-applied).
+  Services see one async Drizzle surface; nothing in `src/server/**` calls
+  `db.transaction` directly — multi-statement invariants use guarded single
+  statements (`UPDATE/INSERT ... WHERE <precondition> [RETURNING]`) or the
+  atomic `runBatch` helper (`src/server/db/batch.ts`: native D1 batch, one
+  immediate better-sqlite3 transaction). Raw `sql` fragments execute as
+  single atomic statements and cannot be batch items.
+- Partial unique indexes back the singletons: migration 0005
+  `rounds_singleton_idx` (one open/picking round), migration 0006
+  `games_single_playing_idx` (one playing game). Migration 0004 added
+  `app_counters`, `rate_windows`, and `screenshots.content_type`/`bytes`.
+- Voting: casting validates budget/per-game cap/round+game status inside one
+  guarded INSERT..SELECT..WHERE; flag writes enforce `NOPE_LIMIT` in the
+  guard. `closeOpenRound(db, { reason, triggeredBy? })` is the idempotent
+  freeze-then-snapshot close; `confirmPick` claims the round transition
+  guarded, then applies consume/halve/delete plus the chosen-game update in
+  one batch. Concurrency tests: `tests/voting/concurrency.test.ts`.
+- Games/media: start/finish/create use guarded writes; `finishGameFor`
+  commits the guarded game finish + rating batch **then** calls the
+  idempotent close — a crash between them leaves a finished game with the
+  round still open (recoverable; the old all-or-nothing transaction is gone,
+  see §3.5). `deleteGameFor` removes storage objects first, then one batch
+  for rows + media-byte decrement.
+- Media store (`src/server/media/store.ts`): Sharp is gone; RAWG images are
+  stored as original bytes — R2 (`MEDIA` binding, key `<gameId>/<filename>`,
+  content-type metadata) on Workers, `DATA_DIR/media/<gameId>/` on sqlite. No
+  thumbnails; the full image serves both roles and legacy `_t.webp` URLs
+  alias to it. jpeg/png/webp allowlist + magic-signature check; per-game
+  import cap inside a guarded INSERT; the 1 GiB filesystem check and
+  `runMediaExclusive` queue are replaced by the transactional
+  `app_counters`/`media_bytes` counter (guarded reservation before save,
+  decrement on delete, crash drift HIGH = safe; legacy `bytes NULL` rows are
+  not backfilled).
+- RAWG fetcher (`src/server/rawg/service.ts`): node DNS/private-address
+  validation removed (Workers `fetch` cannot reach private ranges; no DNS
+  API). The https + `media.rawg.io` host allowlist, `redirect: "manual"` with
+  3xx rejection, timeouts, and streaming byte caps remain via portable web
+  APIs.
+- Auth: joins are guarded single statements — invite/re-invite consumption
+  via guarded `UPDATE ... WHERE used_by IS NULL`, first-user admin computed
+  inside a guarded INSERT that also enforces case-insensitive name
+  uniqueness, and a losing insert restores the consumed link (compensating
+  update) so failures never brick a link. Session-version bumps use
+  `RETURNING` (`RunResult.changes` does not exist on D1). Setup bootstrap is
+  lazy on d1: the Nitro plugin still boots it on sqlite, while on d1 the
+  first join/invite-lookup request runs env-token validation + stale-row
+  cleanup per isolate — `SETUP_INVITE_TOKEN` is the only d1 bootstrap path
+  (no generated tokens, no file writes); see §5.1 for the amended rule.
+- Rate limits: member-facing (Tier 2) limits stay in-memory per-isolate. The
+  public (Tier 1) join/invite-lookup limits gain a durable fixed-window
+  backing in `rate_windows` on d1 — one atomic upsert-count statement keyed
+  by `CF-Connecting-IP`, window = one full bucket refill, `Retry-After` from
+  the window remainder; stale rows are pruned opportunistically. The sqlite
+  path keeps in-memory buckets.
+- Seed: one `runBatch`; the demo invite-file write is sqlite-only.
+- Workers build (see `vite.config.ts`, `package.json`, `wrangler.jsonc`):
+  `NITRO_PRESET=cloudflare_module` + the `DB_DRIVER` define, D1/R2 bindings,
+  `build:workers` / `dev:workers` / `deploy:workers` / `d1:migrate:*`
+  scripts, and a gitignored `.dev.vars` for local wrangler dev.
 - `drizzle-orm` remains pinned at 0.45.4 with its pnpm patch; `nitro` remains a
   3.0 release candidate. Recheck both during upgrades.
 

@@ -5,6 +5,11 @@ Raspberry Pi). The app is a single Node process plus SQLite and a media folder.
 RAWG is an optional outbound integration; there is no built-in TLS. The
 intended public/private HTTPS path is Tailscale Serve/Funnel on the host.
 
+A second, fully supported path runs the same app on **Cloudflare Workers**
+(D1 database, R2 media) with no server to operate — see
+[CF-DEPLOY.md](CF-DEPLOY.md). Everything below stays valid for the
+self-hosted path.
+
 **Docker is recommended.** The production deploy setup lives **outside this
 repo** — in `games-backlog/` inside the private `midgar-docker` host-services
 repo, a sibling of this checkout — so the app repo can stay public without
@@ -238,7 +243,10 @@ The file is removed after a successful join.
   public origin directly.
 - If the file is lost or the token expires before any user joins, restart the
   server. Boot rewrites an existing valid token's file or replaces an expired
-  generated token. Public invite-page requests do not run setup bootstrap.
+  generated token. Public invite-page requests never run the disk-based setup
+  bootstrap (on the Cloudflare d1 driver, their requests may only trigger
+  lazy env-token validation and stale-row cleanup — never token generation,
+  never file writes).
 - To choose the token instead, set `SETUP_INVITE_TOKEN` to at least 32 random
   characters before first boot and open `/join/<token>`. This removes any stale
   generated setup file. Remove the env variable after the first admin joins.
@@ -293,7 +301,8 @@ and is not a LAN-direct deployment.
 Everything the app owns lives under `DATA_DIR` (`/data` in production Docker):
 
 - `app.db` plus SQLite WAL/SHM files while running
-- `media/` containing RAWG-imported WebP images and thumbnails
+- `media/` containing RAWG-imported images stored as original bytes (no
+  thumbnails; full images serve both roles)
 - `setup-invite.txt` before first-admin setup, `admin-recovery-invite.txt` after
   an admin cookie-issuance failure, and `demo-invite.txt` after a local demo
   seed, all mode `0600`

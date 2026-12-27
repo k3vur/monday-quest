@@ -2,9 +2,16 @@
 
 Self-hosted web app for a gaming group: persistent game backlog, one always-open
 points vote for the next game, lifecycle-tied picks, swipe mode. Stack: TanStack
-Start (React 19, file-based routes, server functions, Nitro), SQLite via
-better-sqlite3 + Drizzle ORM, Zod, Tailwind CSS v4 (dark-only). Package manager
-is **pnpm**.
+Start (React 19, file-based routes, server functions, Nitro), Zod, Tailwind CSS
+v4 (dark-only). Package manager is **pnpm**. The database layer is
+**dual-driver**: env `DB_DRIVER` selects better-sqlite3 (local dev, tests,
+Docker — `data/app.db`) or Cloudflare D1 (Workers, binding `DB`). Services see
+one async Drizzle surface (`src/server/db/client.ts`); multi-instance
+invariants are guarded single statements (`UPDATE/INSERT ... WHERE
+<precondition> [RETURNING]`) or the atomic `runBatch` helper
+(`src/server/db/batch.ts`) — no interactive transactions. Media go through the
+`src/server/media/store.ts` seam (filesystem on sqlite, R2 binding `MEDIA` on
+workers) as **original bytes** — no sharp, no re-encode, no thumbnails.
 
 **Read `docs/ARCHITECTURE.md` first** — it is the product spec and single source
 of truth for the domain model, data model, and server functions. Do not violate
@@ -60,7 +67,12 @@ pnpm test:e2e       # Playwright smoke suite — REQUIRES pnpm build first
 pnpm db:generate    # drizzle-kit generate migrations from schema → ./drizzle
 pnpm db:migrate     # apply migrations to data/app.db
 pnpm db:studio      # drizzle-kit studio (DB browser)
-pnpm db:seed        # demo data ONLY; refuses to run if any user exists
+pnpm db:seed       # demo data ONLY; refuses to run if any user exists
+pnpm build:workers # DB_DRIVER=d1 NITRO_PRESET=cloudflare_module vite build
+pnpm dev:workers   # local wrangler dev on :8787 (needs .dev.vars)
+pnpm deploy:workers # build:workers + wrangler deploy
+pnpm d1:migrate:local  # apply drizzle/0*.sql to local D1 (--local)
+pnpm d1:migrate:remote # apply drizzle/0*.sql to remote D1, in order
 ```
 
 Standard check: `pnpm typecheck && pnpm test`.
@@ -95,12 +107,17 @@ src/
       service.ts     # DB-touching logic; takes (db, ...) as first args
       engine.ts      # (voting only) pure functions, no DB — unit-tested directly
     db/              # schema.ts (single source, matches ARCHITECTURE.md §4),
-                      #   client.ts (getDb singleton, WAL, auto-migrates on first
-                      #   access), migrate.ts, seed.ts
+                      #   client.ts (driver switch on DB_DRIVER),
+                      #   client.sqlite.ts (better-sqlite3, WAL, auto-migrates
+                      #   on first access), client.d1.ts (D1 binding via
+                      #   globalThis.__env__), platform.ts (driver + Workers
+                      #   bindings), batch.ts (runBatch), migrate.ts, seed.ts
     rawg/           # RAWG search client + searchGamesExternal fn — no DB;
                      #   needs optional env RAWG_API_KEY (see README)
-    rateLimit.ts     # in-memory token-bucket limiters (per-process); limits are
-                     #   constants in src/lib/config.ts
+    rateLimit.ts     # public limits: per-process token buckets on sqlite,
+                     #   durable fixed windows in rate_windows on d1; member
+                     #   limits stay in-memory per-isolate; constants in
+                     #   src/lib/config.ts
     entry.ts         # Nitro request-body cap and loopback-only proxy trust
   lib/               # config.ts (domain constants: budgets, caps, quotas,
                       #   rate limits, TTLs), types.ts, ids.ts, rateLimit.ts
@@ -115,10 +132,11 @@ tests/               # mirrors src structure by domain
   `.middleware([withSession])` or `[withAdmin]` (from `src/server/auth/fns.ts`)
   plus `.validator(schemaValidator(<zodSchema>))`. Handlers are one-liners that
   call a service function passing `getDb()` and `context.user.id`.
-- **Services are DB-first**: `xxxFor(db, userId, ...)` so unit tests can inject an
-  in-memory DB via `tests/helpers/db.ts` (`createTestDb()` — in-memory
-  better-sqlite3 + migrations, no file I/O). Media service tests use real temp
-  dirs (`mkdtemp`) because images hit the filesystem via sharp.
+- **Services are DB-first and async**: `xxxFor(db, userId, ...)` so unit tests
+  can inject a DB via `tests/helpers/db.ts` (`createTestDb()` — in-memory
+  better-sqlite3 + migrations, no file I/O). All services `await` — the shared
+  Drizzle surface is async on both drivers. Media service tests use real temp
+  dirs (`mkdtemp`) because images hit the filesystem via the store seam.
 - **Rate limiting** happens in `fns.ts` handlers (`enforceUserRateLimit` /
   `enforcePublicRateLimit` from `src/server/rateLimit.ts`) *before* the service
   call. `RateLimitError` extends `Response` so the transport keeps HTTP 429 and
@@ -137,13 +155,19 @@ tests/               # mirrors src structure by domain
   `@/*` both map to `./src/*`; `#/*` is the package.json `"imports"` entry.
   Note: **unit tests import via relative paths *without* the `.ts` extension**
   (`from "../../src/lib/config"`) — a different convention from server code.
-- **Media pipeline**: server-side RAWG imports go through sharp → resized WebP
-  (screenshots ≤1600px q80, thumbnails ≤480px q70, ULID filenames) written
-  under `DATA_DIR/media/`, served through the `routes/media/$gameId/$file`
-  route. Manual uploads, multipart screenshot RPCs, and browser-supplied
-  screenshot URLs are removed; browser input contains only a numeric `rawgId`.
-  Total-media and per-game-screenshot caps live in `src/lib/config.ts`. The
-  total-media check is app-level and same-process, not an OS disk quota.
+- **Media pipeline**: server-side RAWG imports fetch HTTPS `media.rawg.io`
+  images (allowlist + `redirect: "manual"` with 3xx rejection, timeouts,
+  streaming byte caps) and store them **as original bytes** through
+  `src/server/media/store.ts` — `DATA_DIR/media/<gameId>/` on sqlite, R2
+  (binding `MEDIA`, key `<gameId>/<filename>`) on workers. No sharp, no
+  re-encode, no thumbnails: full images serve both roles and legacy `_t.webp`
+  URLs alias to the full-image row. Content types are limited to
+  jpeg/png/webp with magic-signature checks. Manual uploads, multipart
+  screenshot RPCs, and browser-supplied screenshot URLs are removed; browser
+  input contains only a numeric `rawgId`. Caps live in `src/lib/config.ts`:
+  the total-media quota is the transactional `app_counters.media_bytes`
+  counter (guarded reservation before save, decrement on delete), not a
+  filesystem check.
 - **Zod schemas are shared** between server validation and client forms where
   practical.
 - **Auth**: invite-token join → signed JWT session cookie (jose, 30-day TTL,
@@ -162,10 +186,14 @@ tests/               # mirrors src structure by domain
   `DATA_DIR/admin-recovery-invite.txt` copy. Legacy cookies without `sv` are
   rejected unless the explicit, expiring `LEGACY_SESSION_GRACE_UNTIL` rollout
   window is set and the user is still at version 0.
-  `src/server/auth/bootstrap.ts` is a Nitro plugin (wired in `vite.config.ts`).
+  `src/server/auth/bootstrap.ts` is a Nitro plugin (wired in
+  `vite.config.ts`) that runs setup bootstrap at boot on sqlite; on d1
+  bootstrap runs lazily per isolate from the first join/invite-lookup request
+  (`ensureSetupReady`) and `SETUP_INVITE_TOKEN` is the only bootstrap path.
 - **Migrations**: edit `src/server/db/schema.ts`, then `pnpm db:generate`
-  (never hand-write SQL in `drizzle/`). `getDb()` auto-runs migrations on first
-  access, so tests and fresh boots just work.
+  (never hand-write SQL in `drizzle/`). On sqlite, `getDb()` auto-runs
+  migrations on first access, so tests and fresh boots just work; on d1
+  migrations run via `pnpm d1:migrate:remote` (wrangler), never auto-applied.
 
 ## Gotchas
 
@@ -181,29 +209,45 @@ tests/               # mirrors src structure by domain
 - SQLite tables use `integer` columns with `{ mode: "boolean" }` /
   `{ mode: "timestamp_ms" }` — check `src/server/db/schema.ts` before writing
   queries.
-- The **game lifecycle** is strict: `backlog → chosen → playing → finished`, one
-  `playing` game at a time, enforced in an immediate transaction rather than
-  only by the UI. Finishing writes the game/rating and auto-closes the voting
-  round atomically (unless a `chosen` game from a forced "pick now" already
-  exists). Casting/flagging only applies to `backlog` games. Voting round
-  bootstrap is lazy — reading round state opens a round if none is open.
-- **Media mutation ordering matters**: imports and game/screenshot deletion share
-  `runMediaExclusive`; imports recheck game existence in their insert
-  transaction. Delete files before DB rows so failures remain retryable, include
-  pitches in game deletion, and require a matching screenshot row when serving.
+- The **game lifecycle** is strict: `backlog → chosen → playing → finished`,
+  one `playing` game at a time, enforced by guarded single writes backed by
+  partial unique indexes (`games_single_playing_idx`, `rounds_singleton_idx`),
+  not only by the UI. Finishing commits the guarded game finish + rating
+  batch, **then** calls the idempotent `closeOpenRound` (a crash between them
+  leaves a finished game with the round still open — recoverable;
+  `ARCHITECTURE.md` §3.5). Casting/flagging only applies to `backlog` games.
+  Voting round bootstrap is lazy — reading round state opens a round if none
+  is open.
+- **Never reintroduce `db.transaction` in services** — D1 has no interactive
+  transactions; use guarded single statements or `runBatch` (atomic native D1
+  batch / one immediate better-sqlite3 transaction). **Never add raw `sql`
+  fragments as `runBatch` items** — they execute eagerly on sqlite and lack
+  the `.stmt` form D1's batch expects (`src/server/db/batch.ts` documents
+  this).
 - Domain constants (budget, caps, flag limits, TTLs) are defined **only** in
   `src/lib/config.ts` — never hardcode them elsewhere.
 - `pnpm db:seed` refuses to run once any user exists; it's demo-only, never
-  production. It writes the demo link to `DATA_DIR/demo-invite.txt` (mode
-  `0600`) and never prints the token.
+  production, and writes its single invite batch via `runBatch`. It writes
+  the demo link to `DATA_DIR/demo-invite.txt` (mode `0600`) — sqlite-only; on
+  d1 there are no invite files and no demo path. Never print the token.
+- **Media mutation ordering matters**: imports and game/screenshot deletion
+  remove storage objects **before** DB rows so failures remain retryable, and
+  rows plus the media-byte decrement go in one `runBatch`. Import inserts are
+  guarded (`INSERT ... WHERE EXISTS game AND count < cap`); there is no
+  `runMediaExclusive` queue anymore. Include pitches in game deletion and
+  require a matching screenshot row (legacy `_t.webp` aliases map to the full
+  row) when serving.
 - E2e smoke spec is minimal by design (`tests/e2e/smoke.spec.ts`); behavior
-  coverage belongs in unit tests under `tests/`.
+  coverage belongs in unit tests under `tests/`. E2e remains node-based
+  (sqlite driver, built server, fixed port 4173) — the workers build is not
+  exercised by the suite.
 
 ## Deployment context
 
-Production runs in Docker. This repo contains only the app plus the dev/local
-compose (root `compose.yaml`, image `games-backlog:dev`); the production deploy
-setup (`docker-compose.yml`, `app.env`, `deploy.sh`) lives **outside the repo**
+Two supported paths. **Self-hosted (Docker):** production runs in Docker.
+This repo contains only the app plus the dev/local compose (root
+`compose.yaml`, image `games-backlog:dev`); the production deploy setup
+(`docker-compose.yml`, `app.env`, `deploy.sh`) lives **outside the repo**
 in `../midgar-docker/games-backlog` (private host-services repo), so the app
 repo can be pushed publicly without deploy configs or secrets. Deploy from the
 repo with one command: `../midgar-docker/games-backlog/deploy.sh` (builds the
@@ -216,6 +260,14 @@ Production: compose project `games-backlog-prod`, data volume
 `midgar-docker/games-backlog/app.env`. The previous `games-backlog-prod-data`
 volume is retained outside the app for recovery; do not delete it. Production
 publishes only `127.0.0.1:3000`, uses `COOKIE_SECURE=true`, and expects
-Tailscale Funnel/Serve on the host to proxy to that loopback port. Full
-instructions in `docs/DEPLOY.md`; operational notes in `docs/RUNBOOK.md`;
-host-specific Funnel steps in `../midgar-docker/games-backlog/TAILSCALE-FUNNEL.md`.
+Tailscale Funnel/Serve on the host to proxy to that loopback port.
+
+**Cloudflare Workers:** `pnpm deploy:workers` from the root `wrangler.jsonc`
+(D1 binding `DB`, R2 binding `MEDIA`; secrets via `wrangler secret put`). The
+sqlite-vs-d1 switch is env `DB_DRIVER` (the workers build defines it);
+setup bootstrap on d1 needs `SETUP_INVITE_TOKEN` (wrangler secret). Operator
+procedure in `docs/CF-DEPLOY.md`.
+
+Full instructions in `docs/DEPLOY.md` (self-hosted); operational notes in
+`docs/RUNBOOK.md`; host-specific Funnel steps in
+`../midgar-docker/games-backlog/TAILSCALE-FUNNEL.md`.
