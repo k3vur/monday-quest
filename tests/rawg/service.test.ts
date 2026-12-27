@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { lookup } from "node:dns/promises";
 import {
-  assertPublicRawgMediaHost,
   fetchRawgImage,
   getRawgGameImageUrls,
-  isPublicIpAddress,
   normalizeRawgImageUrl,
   rawgApiKey,
   searchRawgGames,
@@ -13,9 +10,6 @@ import {
 const CONFIGURED_MESSAGE =
   "RAWG search is not configured. Set RAWG_API_KEY in the server environment.";
 const UNAVAILABLE_MESSAGE = "RAWG search is unavailable right now. Try again in a moment.";
-const publicLookup = (async () => [
-  { address: "93.184.216.34", family: 4 },
-]) as unknown as typeof lookup;
 let previousKey: string | undefined;
 
 beforeEach(() => {
@@ -126,11 +120,21 @@ describe("searchRawgGames", () => {
     expect(url).toContain("search=hollow+knight");
     expect(url).toContain("key=test-key");
     expect(url).toContain("page_size=8");
-    expect(options).toMatchObject({ redirect: "error" });
+    expect(options).toMatchObject({ redirect: "manual" });
   });
 
-  it("uses a friendly error for HTTP, network, and schema failures", async () => {
+  it("uses a friendly error for HTTP, redirect, network, and schema failures", async () => {
     stubFetch(vi.fn().mockResolvedValue(new Response("nope", { status: 429 })));
+    await expect(searchRawgGames("witcher")).rejects.toThrow(UNAVAILABLE_MESSAGE);
+
+    stubFetch(
+      vi.fn().mockResolvedValue(
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://attacker.invalid/" },
+        }),
+      ),
+    );
     await expect(searchRawgGames("witcher")).rejects.toThrow(UNAVAILABLE_MESSAGE);
 
     stubFetch(vi.fn().mockRejectedValue(new Error("network down")));
@@ -189,7 +193,7 @@ describe("getRawgGameImageUrls", () => {
   });
 });
 
-describe("RAWG image URL and network safety", () => {
+describe("RAWG image URL and fetch safety", () => {
   it("accepts only HTTPS media.rawg.io URLs without credentials or custom ports", () => {
     expect(normalizeRawgImageUrl("https://media.rawg.io/media/a.jpg")).toBe(
       "https://media.rawg.io/media/a.jpg",
@@ -200,70 +204,43 @@ describe("RAWG image URL and network safety", () => {
     expect(normalizeRawgImageUrl("https://user@media.rawg.io/a.jpg")).toBeNull();
   });
 
-  it("distinguishes public addresses from private and special-use addresses", () => {
-    expect(isPublicIpAddress("93.184.216.34")).toBe(true);
-    expect(isPublicIpAddress("127.0.0.1")).toBe(false);
-    expect(isPublicIpAddress("10.0.0.1")).toBe(false);
-    expect(isPublicIpAddress("169.254.169.254")).toBe(false);
-    expect(isPublicIpAddress("172.16.0.1")).toBe(false);
-    expect(isPublicIpAddress("192.168.1.1")).toBe(false);
-    expect(isPublicIpAddress("::1")).toBe(false);
-    expect(isPublicIpAddress("fc00::1")).toBe(false);
-    expect(isPublicIpAddress("2001:db8::1")).toBe(false);
-    expect(isPublicIpAddress("2001:0db8::1")).toBe(false);
-    expect(isPublicIpAddress("2001::1")).toBe(false);
-    expect(isPublicIpAddress("2002::1")).toBe(false);
-    expect(isPublicIpAddress("3fff::1")).toBe(false);
-    expect(isPublicIpAddress("5f00::1")).toBe(false);
-    expect(isPublicIpAddress("2001:4860:4860::8888")).toBe(true);
-    expect(isPublicIpAddress("2606:4700:4700::1111")).toBe(true);
-  });
-
-  it("rejects a RAWG media DNS answer containing a private address", async () => {
-    const privateLookup = (async () => [
-      { address: "127.0.0.1", family: 4 },
-    ]) as unknown as typeof lookup;
-    await expect(assertPublicRawgMediaHost(privateLookup)).rejects.toThrow(/safety/);
-    await expect(assertPublicRawgMediaHost(publicLookup)).resolves.toBeUndefined();
-  });
-
-  it("fetches an allowed image with redirects disabled", async () => {
+  it("fetches an allowed image with manual redirect handling and returns bytes plus type", async () => {
     const bytes = new Uint8Array([1, 2, 3]);
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(bytes, { headers: { "content-type": "image/png" } }),
+      new Response(bytes, { headers: { "content-type": "image/png; charset=binary" } }),
     );
     stubFetch(fetchMock);
 
-    const result = await fetchRawgImage(
-      "https://media.rawg.io/media/a.png",
-      1024,
-      { lookupFn: publicLookup },
-    );
+    const result = await fetchRawgImage("https://media.rawg.io/media/a.png", 1024);
 
-    expect(result?.toString("hex")).toBe("010203");
+    expect(Array.from(result?.bytes ?? [])).toEqual([1, 2, 3]);
+    expect(result?.contentType).toBe("image/png");
     expect(fetchMock).toHaveBeenCalledWith(
       "https://media.rawg.io/media/a.png",
-      expect.objectContaining({ redirect: "error" }),
+      expect.objectContaining({ redirect: "manual" }),
     );
   });
 
-  it("does not fetch hostile URLs or private DNS results", async () => {
+  it("rejects 3xx redirect responses instead of following them", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(null, {
+        status: 301,
+        headers: { location: "https://attacker.invalid/a.png" },
+      }),
+    );
+    stubFetch(fetchMock);
+
+    expect(await fetchRawgImage("https://media.rawg.io/a.png", 1024)).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not fetch hostile URLs", async () => {
     const fetchMock = vi.fn();
     stubFetch(fetchMock);
-    const privateLookup = (async () => [
-      { address: "10.0.0.1", family: 4 },
-    ]) as unknown as typeof lookup;
 
-    expect(
-      await fetchRawgImage("https://attacker.invalid/a.png", 1024, {
-        lookupFn: publicLookup,
-      }),
-    ).toBeNull();
-    expect(
-      await fetchRawgImage("https://media.rawg.io/a.png", 1024, {
-        lookupFn: privateLookup,
-      }),
-    ).toBeNull();
+    expect(await fetchRawgImage("https://attacker.invalid/a.png", 1024)).toBeNull();
+    expect(await fetchRawgImage("http://media.rawg.io/a.png", 1024)).toBeNull();
+    expect(await fetchRawgImage("https://media.rawg.io:444/a.png", 1024)).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -285,11 +262,7 @@ describe("RAWG image URL and network safety", () => {
       ),
     );
 
-    expect(
-      await fetchRawgImage("https://media.rawg.io/a.png", 1, {
-        lookupFn: publicLookup,
-      }),
-    ).toBeNull();
+    expect(await fetchRawgImage("https://media.rawg.io/a.png", 1)).toBeNull();
     expect(cancelled).toBe(true);
   });
 
@@ -299,11 +272,7 @@ describe("RAWG image URL and network safety", () => {
         new Response("text", { headers: { "content-type": "text/plain" } }),
       ),
     );
-    expect(
-      await fetchRawgImage("https://media.rawg.io/a.txt", 1024, {
-        lookupFn: publicLookup,
-      }),
-    ).toBeNull();
+    expect(await fetchRawgImage("https://media.rawg.io/a.txt", 1024)).toBeNull();
 
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -317,10 +286,6 @@ describe("RAWG image URL and network safety", () => {
         new Response(stream, { headers: { "content-type": "image/png" } }),
       ),
     );
-    expect(
-      await fetchRawgImage("https://media.rawg.io/huge.png", 10, {
-        lookupFn: publicLookup,
-      }),
-    ).toBeNull();
+    expect(await fetchRawgImage("https://media.rawg.io/huge.png", 10)).toBeNull();
   });
 });

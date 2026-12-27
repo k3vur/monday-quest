@@ -10,7 +10,7 @@ export interface GameSummary {
   flagCount: number;        // active flags on this game
   blocked: boolean;         // flagCount >= NOPE_BLOCK_THRESHOLD
   screenshotCount: number;
-  coverThumb: string | null; // "/media/<gameId>/<file>_t.webp" of first screenshot
+  coverThumb: string | null; // cover image URL of first screenshot (full image; legacy thumb URL paths map to it)
 }
 
 export interface GameDetail extends GameSummary {

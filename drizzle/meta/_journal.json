@@ -43,6 +43,13 @@
       "when": 1798383896542,
       "tag": "0005_fresh_butterfly",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798384781302,
+      "tag": "0006_serious_nightmare",
+      "breakpoints": true
     }
   ]
 }

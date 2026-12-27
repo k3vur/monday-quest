@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import type { DB } from "../../src/server/db/client";
 import {
+  appCounters,
   casts,
   gameRatings,
   games,
@@ -16,6 +17,8 @@ import {
   users,
   vetoes,
 } from "../../src/server/db/schema";
+import { closeOpenRound } from "../../src/server/voting/rounds";
+import { saveMedia } from "../../src/server/media/store";
 import {
   createGameFor,
   deleteGameFor,
@@ -282,7 +285,7 @@ describe("getGameFor", () => {
         {
           id: "s1",
           url: "/media/g1/shot.webp",
-          thumbUrl: "/media/g1/shot_t.webp",
+          thumbUrl: "/media/g1/shot.webp",
           caption: "Cover",
         },
       ],
@@ -471,7 +474,7 @@ describe("finishGameFor", () => {
     expect(ratings[0]).toMatchObject({ gameId: "g1", userId: "u1", stars: 4 });
   });
 
-  it("rolls back the finish and rating when round close fails, then allows retry", async () => {
+  it("commits the finish and rating before closing the round, leaving the round recoverable on close failure", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, { id: "g1", status: "playing" });
@@ -483,17 +486,25 @@ describe("finishGameFor", () => {
       BEGIN SELECT RAISE(ABORT, 'close failed'); END
     `);
 
+    // New ordering: the guarded game update + rating are committed first. A
+    // close failure leaves the round open with a finished game (recoverable
+    // via forced close/pick), instead of the old rollback coupling that could
+    // strand a picking round with a still-playing game.
     await expect(finishGameFor(db, "u1", "g1", 4)).rejects.toThrow();
     expect(await db.select().from(games).where(eq(games.id, "g1")).get()).toMatchObject({
-      status: "playing",
-      finishedAt: null,
+      status: "finished",
     });
+    expect((await db.select().from(games).where(eq(games.id, "g1")).get())?.finishedAt).toBeInstanceOf(
+      Date,
+    );
     expect((await db.select().from(rounds).where(eq(rounds.id, "r1")).get())?.status).toBe("open");
-    expect(await db.select().from(gameRatings).all()).toHaveLength(0);
+    expect(await db.select().from(gameRatings).all()).toHaveLength(1);
 
     db.run(sql`DROP TRIGGER fail_round_close`);
-    expect(await finishGameFor(db, "u1", "g1", 4)).toEqual({ pickPending: true });
-    expect((await db.select().from(games).where(eq(games.id, "g1")).get())?.status).toBe("finished");
+    // The game is already finished (so a direct retry is rejected), but the
+    // idempotent round close recovers the pending pick.
+    await expect(finishGameFor(db, "u1", "g1", 4)).rejects.toThrow(/only a playing game/i);
+    expect(await closeOpenRound(db, { reason: "finish" })).toEqual({ roundId: "r1" });
     expect((await db.select().from(rounds).where(eq(rounds.id, "r1")).get())?.status).toBe("picking");
   });
 
@@ -654,15 +665,32 @@ describe("deleteGameFor", () => {
       .run();
     db.insert(screenshots)
       .values([
-        { id: "s1", gameId: "g1", filename: "shot.webp", caption: "", uploadedBy: "u1", createdAt: atMinutes(1) },
-        { id: "s2", gameId: "g2", filename: "other.webp", caption: "", uploadedBy: "u1", createdAt: atMinutes(2) },
+        {
+          id: "s1",
+          gameId: "g1",
+          filename: "shot.webp",
+          bytes: 5,
+          caption: "",
+          uploadedBy: "u1",
+          createdAt: atMinutes(1),
+        },
+        {
+          id: "s2",
+          gameId: "g2",
+          filename: "other.webp",
+          bytes: 7,
+          caption: "",
+          uploadedBy: "u1",
+          createdAt: atMinutes(2),
+        },
       ])
       .run();
+    db.insert(appCounters).values({ name: "media_bytes", value: 12 }).run();
+    await saveMedia("g1", "shot.webp", "image/webp", new Uint8Array(5));
+    await saveMedia("g2", "other.webp", "image/webp", new Uint8Array(7));
 
     const mediaDir = join(tempDir, "media", "g1");
-    mkdirSync(mediaDir, { recursive: true });
-    writeFileSync(join(mediaDir, "shot.webp"), "bytes");
-    writeFileSync(join(mediaDir, "shot_t.webp"), "bytes");
+    const otherFile = join(tempDir, "media", "g2", "other.webp");
 
     await deleteGameFor(db, "g1");
 
@@ -674,6 +702,11 @@ describe("deleteGameFor", () => {
     expect(await db.select().from(pitches).where(eq(pitches.gameId, "g1")).all()).toHaveLength(0);
     expect(await db.select().from(screenshots).where(eq(screenshots.gameId, "g1")).all()).toHaveLength(0);
     expect(existsSync(mediaDir)).toBe(false);
+    expect(existsSync(otherFile)).toBe(true);
+    expect(
+      (await db.select().from(appCounters).where(eq(appCounters.name, "media_bytes")).get())
+        ?.value,
+    ).toBe(7);
 
     expect(await db.select().from(games).where(eq(games.id, "g2")).get()).toBeDefined();
     expect(await db.select().from(casts).where(eq(casts.gameId, "g2")).all()).toHaveLength(1);
@@ -713,9 +746,19 @@ describe("deleteGameFor", () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, { id: "g1" });
-    const mediaDir = join(tempDir, "media", "g1");
-    mkdirSync(mediaDir, { recursive: true });
-    writeFileSync(join(mediaDir, "shot.webp"), "bytes");
+    db.insert(screenshots)
+      .values({
+        id: "s1",
+        gameId: "g1",
+        filename: "shot.webp",
+        bytes: 5,
+        caption: "",
+        uploadedBy: "u1",
+        createdAt: atMinutes(1),
+      })
+      .run();
+    await saveMedia("g1", "shot.webp", "image/webp", new Uint8Array(5));
+    const mediaFile = join(tempDir, "media", "g1", "shot.webp");
     db.run(sql`
       CREATE TRIGGER fail_game_delete BEFORE DELETE ON games
       BEGIN SELECT RAISE(ABORT, 'delete failed'); END
@@ -723,11 +766,13 @@ describe("deleteGameFor", () => {
 
     await expect(deleteGameFor(db, "g1")).rejects.toThrow();
     expect(await db.select().from(games).where(eq(games.id, "g1")).get()).toBeDefined();
-    expect(existsSync(mediaDir)).toBe(false);
+    expect(await db.select().from(screenshots).all()).toHaveLength(1);
+    expect(existsSync(mediaFile)).toBe(false);
 
     db.run(sql`DROP TRIGGER fail_game_delete`);
     await deleteGameFor(db, "g1");
     expect(await db.select().from(games).where(eq(games.id, "g1")).get()).toBeUndefined();
+    expect(await db.select().from(screenshots).all()).toHaveLength(0);
   });
 
   it("throws for a missing game and leaves media alone", async () => {

@@ -1,15 +1,14 @@
-import { and, asc, count, eq, ne } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { MAX_GAMES_TOTAL } from "../../lib/config.ts";
 import { newId } from "../../lib/ids.ts";
 import type { GameDetail, GameStatus, GameSummary } from "../../lib/types.ts";
 import { ForbiddenError } from "../auth/session.ts";
 import type { SessionUser } from "../auth/session.ts";
-import type { DB } from "../db/client.ts";
 import { runBatch } from "../db/batch.ts";
-import type * as schema from "../db/schema.ts";
+import type { DB } from "../db/client.ts";
 import {
+  appCounters,
   casts,
   gameRatings,
   games,
@@ -19,12 +18,11 @@ import {
   users,
   vetoes,
 } from "../db/schema.ts";
-import { removeGameMedia } from "../media/images.ts";
 import {
   importRawgScreenshots,
   listGameScreenshots,
-  runMediaExclusive,
 } from "../media/service.ts";
+import { deleteMediaObjects } from "../media/store.ts";
 import { isBlocked } from "../voting/engine.ts";
 import { closeOpenRound } from "../voting/rounds.ts";
 import { mediaThumbUrl } from "../voting/service.ts";
@@ -233,29 +231,24 @@ export async function createGameFor(
 ): Promise<{ id: string }> {
   const id = newId();
   const maxGames = options.maxGames ?? MAX_GAMES_TOTAL;
-  await (db as unknown as BetterSQLite3Database<typeof schema>).transaction(
-    (tx) => {
-      const existing = tx.select({ total: count() }).from(games).get()?.total ?? 0;
-      if (existing >= maxGames) throw new Error("The group game limit has been reached.");
-      tx.insert(games)
-        .values({
-          id,
-          title: values.title,
-          platform: values.platform,
-          minPlayers: values.minPlayers,
-          maxPlayers: values.maxPlayers,
-          status: "backlog",
-          pitch: values.pitch,
-          trailerYoutubeId: values.trailerYoutubeId,
-          rawgId: values.rawgId ?? null,
-          coverUrl: null,
-          createdBy: userId,
-          createdAt: new Date(),
-        })
-        .run();
-    },
-    { behavior: "immediate" },
-  );
+  const now = new Date();
+  // Guarded insert: the cap check and row write are one atomic statement, so
+  // two concurrent creates cannot both slip under the limit.
+  const inserted = await db.all<{ id: string }>(sql`
+    INSERT INTO games (
+      id, title, platform, min_players, max_players, status, pitch,
+      trailer_youtube_id, rawg_id, cover_url, created_by, created_at
+    )
+    SELECT
+      ${id}, ${values.title}, ${values.platform}, ${values.minPlayers},
+      ${values.maxPlayers}, 'backlog', ${values.pitch}, ${values.trailerYoutubeId},
+      ${values.rawgId ?? null}, NULL, ${userId}, ${now.getTime()}
+    WHERE (SELECT COUNT(*) FROM games) < ${maxGames}
+    RETURNING id
+  `);
+  if (inserted.length === 0) {
+    throw new Error("The group game limit has been reached.");
+  }
 
   if (values.rawgId !== null && values.rawgId !== undefined) {
     const importScreenshots = options.importScreenshots ?? importRawgScreenshots;
@@ -295,71 +288,72 @@ export async function deleteGameFor(
   id: string,
   options: DeleteGameOptions = {},
 ): Promise<void> {
-  await runMediaExclusive(async () => {
-    const existing = await db.select({ id: games.id }).from(games).where(eq(games.id, id)).get();
-    if (!existing) throw new Error("Game not found.");
-    const removeMedia = options.removeMedia ?? removeGameMedia;
-    await removeMedia(id);
-    await (db as unknown as BetterSQLite3Database<typeof schema>).transaction(
-      (tx) => {
-        tx.delete(casts).where(eq(casts.gameId, id)).run();
-        tx.delete(vetoes).where(eq(vetoes.gameId, id)).run();
-        tx.delete(swipes).where(eq(swipes.gameId, id)).run();
-        tx.delete(gameRatings).where(eq(gameRatings.gameId, id)).run();
-        tx.delete(pitches).where(eq(pitches.gameId, id)).run();
-        tx.delete(screenshots).where(eq(screenshots.gameId, id)).run();
-        tx.delete(games).where(eq(games.id, id)).run();
-      },
-      { behavior: "immediate" },
+  const existing = await db.select({ id: games.id }).from(games).where(eq(games.id, id)).get();
+  if (!existing) throw new Error("Game not found.");
+  const screenshotRows = await db
+    .select({ filename: screenshots.filename, bytes: screenshots.bytes })
+    .from(screenshots)
+    .where(eq(screenshots.gameId, id))
+    .all();
+  const mediaBytes = screenshotRows.reduce((total, row) => total + (row.bytes ?? 0), 0);
+  const removeMedia =
+    options.removeMedia ??
+    ((gameId: string) =>
+      deleteMediaObjects(
+        gameId,
+        screenshotRows.map((row) => row.filename),
+      ));
+  // Store objects first: a storage failure leaves all rows intact and the
+  // deletion retryable (no untracked objects, no orphaned metadata).
+  await removeMedia(id);
+  const statements: BatchItem<"sqlite">[] = [
+    db.delete(casts).where(eq(casts.gameId, id)),
+    db.delete(vetoes).where(eq(vetoes.gameId, id)),
+    db.delete(swipes).where(eq(swipes.gameId, id)),
+    db.delete(gameRatings).where(eq(gameRatings.gameId, id)),
+    db.delete(pitches).where(eq(pitches.gameId, id)),
+    db.delete(screenshots).where(eq(screenshots.gameId, id)),
+    db.delete(games).where(eq(games.id, id)),
+  ];
+  if (mediaBytes > 0) {
+    statements.push(
+      db
+        .update(appCounters)
+        .set({ value: sql`MAX(0, ${appCounters.value} - ${mediaBytes})` })
+        .where(eq(appCounters.name, "media_bytes")),
     );
-  });
+  }
+  await runBatch(db, statements);
 }
 
 export async function startPlayingFor(db: DB, gameId: string): Promise<void> {
-  await (db as unknown as BetterSQLite3Database<typeof schema>).transaction(
-    (tx) => {
-      const game = tx.select().from(games).where(eq(games.id, gameId)).get();
-      if (!game) throw new Error("Game not found.");
-      if (game.status !== "chosen") {
-        throw new Error("Only a chosen game can be started.");
-      }
-      const playing = tx
-        .select({ id: games.id })
-        .from(games)
-        .where(and(eq(games.status, "playing"), ne(games.id, gameId)))
-        .get();
-      if (playing) {
-        throw new Error("Another game is already playing. Finish it before starting this one.");
-      }
-      tx.update(games)
-        .set({ status: "playing", startedAt: new Date() })
-        .where(eq(games.id, gameId))
-        .run();
-    },
-    { behavior: "immediate" },
-  );
+  const updated = await db
+    .update(games)
+    .set({ status: "playing", startedAt: new Date() })
+    .where(
+      and(
+        eq(games.id, gameId),
+        eq(games.status, "chosen"),
+        sql`NOT EXISTS (SELECT 1 FROM games WHERE status = 'playing')`,
+      ),
+    )
+    .returning({ id: games.id });
+  if (updated.length > 0) return;
+
+  // Zero rows means the guarded write lost a race or the pre-state was
+  // invalid; re-read and surface the same error the transaction threw.
+  const game = await db.select().from(games).where(eq(games.id, gameId)).get();
+  if (!game) throw new Error("Game not found.");
+  if (game.status !== "chosen") {
+    throw new Error("Only a chosen game can be started.");
+  }
+  throw new Error("Another game is already playing. Finish it before starting this one.");
 }
 
 function assertValidStars(stars: number): void {
   if (!Number.isInteger(stars) || stars < 1 || stars > 5) {
     throw new Error("Rating must be between 1 and 5 stars.");
   }
-}
-
-function upsertRating(
-  tx: BetterSQLite3Database<typeof schema>,
-  userId: string,
-  gameId: string,
-  stars: number,
-): void {
-  const now = new Date();
-  tx.insert(gameRatings)
-    .values({ gameId, userId, stars, createdAt: now })
-    .onConflictDoUpdate({
-      target: [gameRatings.gameId, gameRatings.userId],
-      set: { stars, createdAt: now },
-    })
-    .run();
 }
 
 export async function finishGameFor(
@@ -370,23 +364,20 @@ export async function finishGameFor(
 ): Promise<FinishGameResult> {
   if (stars !== undefined) assertValidStars(stars);
 
-  const game = await db.select().from(games).where(eq(games.id, gameId)).get();
-  if (!game) throw new Error("Game not found.");
-  if (game.status !== "playing") {
+  const now = new Date();
+  const updated = await db
+    .update(games)
+    .set({ status: "finished", finishedAt: now })
+    .where(and(eq(games.id, gameId), eq(games.status, "playing")))
+    .returning({ id: games.id });
+  if (updated.length === 0) {
+    const game = await db.select().from(games).where(eq(games.id, gameId)).get();
+    if (!game) throw new Error("Game not found.");
     throw new Error("Only a playing game can be finished.");
   }
 
-  const closed = await closeOpenRound(db, { reason: "finish" });
-
-  const now = new Date();
-  const statements: BatchItem<"sqlite">[] = [
-    db
-      .update(games)
-      .set({ status: "finished", finishedAt: now })
-      .where(eq(games.id, gameId)),
-  ];
   if (stars !== undefined) {
-    statements.push(
+    await runBatch(db, [
       db
         .insert(gameRatings)
         .values({ gameId, userId, stars, createdAt: now })
@@ -394,9 +385,16 @@ export async function finishGameFor(
           target: [gameRatings.gameId, gameRatings.userId],
           set: { stars, createdAt: now },
         }),
-    );
+    ]);
   }
-  await runBatch(db, statements);
+
+  // Ordering trade-off: the guarded game update wins a double-finish race and
+  // is committed before the round closes. A crash after it leaves a finished
+  // game with the round still open, recoverable by the next pick/finish (an
+  // admin forced close or the next lifecycle action closes it). The old order
+  // could roll back the finish and strand a round in 'picking' with a
+  // still-playing game. closeOpenRound is idempotent, so call it always.
+  const closed = await closeOpenRound(db, { reason: "finish" });
   return { pickPending: closed.roundId !== null };
 }
 
@@ -407,14 +405,20 @@ export async function rateGameFor(
   stars: number,
 ): Promise<void> {
   assertValidStars(stars);
-  await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
-    const game = tx.select().from(games).where(eq(games.id, gameId)).get();
-    if (!game) throw new Error("Game not found.");
-    if (game.status !== "finished") {
-      throw new Error("Only finished games can be rated.");
-    }
-    upsertRating(tx, userId, gameId, stars);
-  });
+  const game = await db.select().from(games).where(eq(games.id, gameId)).get();
+  if (!game) throw new Error("Game not found.");
+  if (game.status !== "finished") {
+    throw new Error("Only finished games can be rated.");
+  }
+  const now = new Date();
+  await db
+    .insert(gameRatings)
+    .values({ gameId, userId, stars, createdAt: now })
+    .onConflictDoUpdate({
+      target: [gameRatings.gameId, gameRatings.userId],
+      set: { stars, createdAt: now },
+    })
+    .run();
 }
 
 export async function addPitchFor(

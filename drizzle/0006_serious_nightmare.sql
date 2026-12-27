@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `games_single_playing_idx` ON `games` (`status`) WHERE "games"."status" = 'playing';
