@@ -1,9 +1,12 @@
-import { and, asc, desc, eq } from "drizzle-orm";
-import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import {
+  BUDGET_PER_ROUND,
+  NOPE_LIMIT,
+  PER_GAME_CAP,
+} from "../../lib/config.ts";
 import { newId } from "../../lib/ids.ts";
 import type { GameStatus, GameSummary, SwipeCard } from "../../lib/types.ts";
 import type { DB } from "../db/client.ts";
-import type * as schema from "../db/schema.ts";
 import { casts, games, rounds, screenshots, swipes, vetoes } from "../db/schema.ts";
 import {
   castValidationError,
@@ -13,7 +16,7 @@ import {
   unspentBudget,
   type StandingEntry,
 } from "./engine.ts";
-import { ensureOpenRound, parseStandings } from "./rounds.ts";
+import { ensureOpenRound, parseStandings, type RoundRow } from "./rounds.ts";
 
 export type GameRow = typeof games.$inferSelect;
 
@@ -140,77 +143,86 @@ export async function getRoundStateFor(
   };
 }
 
+function roundOpenCondition(roundId: string) {
+  return sql`EXISTS (SELECT 1 FROM rounds WHERE id = ${roundId} AND status = 'open') AND NOT EXISTS (SELECT 1 FROM rounds WHERE status = 'picking')`;
+}
+
+async function validateCastState(
+  db: DB,
+  userId: string,
+  gameId: string,
+  points: number,
+): Promise<RoundRow> {
+  const game = await db.select().from(games).where(eq(games.id, gameId)).get();
+  if (!game) throw new Error("Game not found.");
+  const picking = await db
+    .select()
+    .from(rounds)
+    .where(eq(rounds.status, "picking"))
+    .get();
+  if (picking) {
+    throw new Error("Voting is closed while the group picks the next game.");
+  }
+  if (game.status !== "backlog") {
+    throw new Error("Only backlog games can receive points.");
+  }
+  const round = await ensureOpenRound(db);
+  const activeCasts = await db
+    .select()
+    .from(casts)
+    .where(eq(casts.status, "active"))
+    .all();
+  const error = castValidationError({
+    userId,
+    gameId,
+    points,
+    gameStatus: game.status,
+    roundStatus: round.status,
+    roundId: round.id,
+    casts: activeCasts,
+  });
+  if (error) throw new Error(error);
+  return round;
+}
+
 export async function castPointsFor(
   db: DB,
   userId: string,
   gameId: string,
   points: number,
 ): Promise<CastResult> {
-  return await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
-    const game = tx.select().from(games).where(eq(games.id, gameId)).get();
-    if (!game) throw new Error("Game not found.");
-    const picking = tx
-      .select()
-      .from(rounds)
-      .where(eq(rounds.status, "picking"))
-      .get();
-    if (picking) {
-      throw new Error("Voting is closed while the group picks the next game.");
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const round = await validateCastState(db, userId, gameId, points);
+    const castId = newId();
+    const now = new Date();
+    const inserted = await db.all<{ id: string }>(sql`
+      INSERT INTO casts (id, user_id, game_id, round_id, points, carried, status, cast_at)
+      SELECT ${castId}, ${userId}, ${gameId}, ${round.id}, ${points}, 0, 'active', ${now.getTime()}
+      WHERE EXISTS (SELECT 1 FROM rounds WHERE id = ${round.id} AND status = 'open')
+        AND EXISTS (SELECT 1 FROM games WHERE id = ${gameId} AND status = 'backlog')
+        AND (
+          SELECT COALESCE(SUM(points), 0) FROM casts
+          WHERE user_id = ${userId} AND round_id = ${round.id} AND status = 'active' AND carried = 0
+        ) + ${points} <= ${BUDGET_PER_ROUND}
+        AND (
+          SELECT COALESCE(SUM(points), 0) FROM casts
+          WHERE user_id = ${userId} AND game_id = ${gameId} AND status = 'active'
+        ) + ${points} <= ${PER_GAME_CAP}
+      RETURNING id
+    `);
+    if (inserted.length > 0) {
+      const updatedCasts = await db
+        .select()
+        .from(casts)
+        .where(eq(casts.status, "active"))
+        .all();
+      return { unspentPoints: unspentBudget(userId, updatedCasts, round.id) };
     }
-    if (game.status !== "backlog") {
-      throw new Error("Only backlog games can receive points.");
-    }
-    let round = tx
-      .select()
-      .from(rounds)
-      .where(eq(rounds.status, "open"))
-      .orderBy(desc(rounds.openedAt))
-      .get();
-    if (!round) {
-      const created = tx
-        .insert(rounds)
-        .values({ id: newId(), status: "open", openedAt: new Date() })
-        .returning()
-        .get();
-      if (!created) throw new Error("Could not open a voting round.");
-      round = created;
-    }
-    const activeCasts = tx
-      .select()
-      .from(casts)
-      .where(eq(casts.status, "active"))
-      .all();
-    const error = castValidationError({
-      userId,
-      gameId,
-      points,
-      gameStatus: game.status,
-      roundStatus: round.status,
-      roundId: round.id,
-      casts: activeCasts,
-    });
-    if (error) throw new Error(error);
-
-    tx.insert(casts)
-      .values({
-        id: newId(),
-        userId,
-        gameId,
-        roundId: round.id,
-        points,
-        carried: false,
-        status: "active",
-        castAt: new Date(),
-      })
-      .run();
-
-    const updatedCasts = tx
-      .select()
-      .from(casts)
-      .where(eq(casts.status, "active"))
-      .all();
-    return { unspentPoints: unspentBudget(userId, updatedCasts, round.id) };
-  });
+    // Zero rows means a concurrent writer changed the round/game/budget/cap;
+    // loop to re-read state and surface the same error the old transaction
+    // would have thrown.
+  }
+  throw new Error("Could not cast points. Try again.");
 }
 
 export async function revokePointsFor(
@@ -218,8 +230,8 @@ export async function revokePointsFor(
   userId: string,
   castId: string,
 ): Promise<CastResult> {
-  return await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
-    const picking = tx
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const picking = await db
       .select()
       .from(rounds)
       .where(eq(rounds.status, "picking"))
@@ -227,12 +239,12 @@ export async function revokePointsFor(
     if (picking) {
       throw new Error("Voting is closed while the group picks the next game.");
     }
-    const cast = tx.select().from(casts).where(eq(casts.id, castId)).get();
+    const cast = await db.select().from(casts).where(eq(casts.id, castId)).get();
     if (!cast || cast.userId !== userId) throw new Error("Cast not found.");
     if (cast.status !== "active") {
       throw new Error("That cast can no longer be revoked.");
     }
-    const round = tx
+    const round = await db
       .select()
       .from(rounds)
       .where(eq(rounds.status, "open"))
@@ -240,18 +252,32 @@ export async function revokePointsFor(
       .get();
     if (!round) throw new Error("Voting is not open right now.");
 
-    tx.update(casts)
+    const revoked = await db
+      .update(casts)
       .set({ status: "revoked", revokedAt: new Date() })
-      .where(eq(casts.id, cast.id))
-      .run();
+      .where(
+        and(
+          eq(casts.id, castId),
+          eq(casts.userId, userId),
+          eq(casts.status, "active"),
+          roundOpenCondition(round.id),
+        ),
+      )
+      .returning({
+        id: casts.id,
+        points: casts.points,
+        carried: casts.carried,
+      });
+    if (revoked.length === 0) continue;
 
-    const activeCasts = tx
+    const activeCasts = await db
       .select()
       .from(casts)
       .where(eq(casts.status, "active"))
       .all();
     return { unspentPoints: unspentBudget(userId, activeCasts, round.id) };
-  });
+  }
+  throw new Error("Could not revoke that cast. Try again.");
 }
 
 export async function uncastPointFor(
@@ -259,8 +285,8 @@ export async function uncastPointFor(
   userId: string,
   gameId: string,
 ): Promise<CastResult> {
-  return await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
-    const picking = tx
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const picking = await db
       .select()
       .from(rounds)
       .where(eq(rounds.status, "picking"))
@@ -268,12 +294,12 @@ export async function uncastPointFor(
     if (picking) {
       throw new Error("Voting is closed while the group picks the next game.");
     }
-    const game = tx.select().from(games).where(eq(games.id, gameId)).get();
+    const game = await db.select().from(games).where(eq(games.id, gameId)).get();
     if (!game) throw new Error("Game not found.");
     if (game.status !== "backlog") {
       throw new Error("Only backlog games can receive points.");
     }
-    const round = tx
+    const round = await db
       .select()
       .from(rounds)
       .where(eq(rounds.status, "open"))
@@ -281,7 +307,7 @@ export async function uncastPointFor(
       .get();
     if (!round) throw new Error("Voting is not open right now.");
 
-    const mine = tx
+    const mine = await db
       .select()
       .from(casts)
       .where(
@@ -303,25 +329,44 @@ export async function uncastPointFor(
     );
     const target = sorted[0];
     if (!target) throw new Error("You have no points on this game to remove.");
-    if (target.points > 1) {
-      tx.update(casts)
-        .set({ points: target.points - 1 })
-        .where(eq(casts.id, target.id))
-        .run();
-    } else {
-      tx.update(casts)
-        .set({ status: "revoked", revokedAt: new Date() })
-        .where(eq(casts.id, target.id))
-        .run();
-    }
 
-    const activeCasts = tx
+    const guard = and(
+      eq(casts.id, target.id),
+      eq(casts.userId, userId),
+      eq(casts.status, "active"),
+      eq(casts.roundId, round.id),
+      roundOpenCondition(round.id),
+    );
+    const updated =
+      target.points > 1
+        ? await db
+            .update(casts)
+            .set({ points: target.points - 1 })
+            .where(and(guard, eq(casts.points, target.points)))
+            .returning({
+              id: casts.id,
+              points: casts.points,
+              carried: casts.carried,
+            })
+        : await db
+            .update(casts)
+            .set({ status: "revoked", revokedAt: new Date() })
+            .where(and(guard, eq(casts.points, 1)))
+            .returning({
+              id: casts.id,
+              points: casts.points,
+              carried: casts.carried,
+            });
+    if (updated.length === 0) continue;
+
+    const activeCasts = await db
       .select()
       .from(casts)
       .where(eq(casts.status, "active"))
       .all();
     return { unspentPoints: unspentBudget(userId, activeCasts, round.id) };
-  });
+  }
+  throw new Error("Could not remove that point. Try again.");
 }
 
 export async function flagGameFor(
@@ -329,18 +374,33 @@ export async function flagGameFor(
   userId: string,
   gameId: string,
 ): Promise<void> {
-  await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
-    const game = tx.select().from(games).where(eq(games.id, gameId)).get();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const now = new Date();
+    const inserted = await db.all<{ game_id: string }>(sql`
+      INSERT INTO vetoes (game_id, user_id, created_at)
+      SELECT ${gameId}, ${userId}, ${now.getTime()}
+      WHERE EXISTS (SELECT 1 FROM games WHERE id = ${gameId} AND status = 'backlog')
+        AND NOT EXISTS (
+          SELECT 1 FROM vetoes WHERE game_id = ${gameId} AND user_id = ${userId}
+        )
+        AND (
+          SELECT COUNT(*) FROM vetoes WHERE user_id = ${userId}
+        ) < ${NOPE_LIMIT}
+      RETURNING game_id
+    `);
+    if (inserted.length > 0) return;
+
+    const game = await db.select().from(games).where(eq(games.id, gameId)).get();
     if (!game) throw new Error("Game not found.");
     if (game.status !== "backlog") {
       throw new Error("Only backlog games can be flagged.");
     }
-    const existing = tx
+    const existing = await db
       .select()
       .from(vetoes)
       .where(and(eq(vetoes.gameId, gameId), eq(vetoes.userId, userId)))
       .get();
-    const myFlags = tx
+    const myFlags = await db
       .select()
       .from(vetoes)
       .where(eq(vetoes.userId, userId))
@@ -352,10 +412,8 @@ export async function flagGameFor(
     });
     if (error) throw new Error(error);
     if (existing) return;
-    tx.insert(vetoes)
-      .values({ gameId, userId, createdAt: new Date() })
-      .run();
-  });
+  }
+  throw new Error("Could not flag that game. Try again.");
 }
 
 export async function unflagGameFor(
@@ -363,16 +421,15 @@ export async function unflagGameFor(
   userId: string,
   gameId: string,
 ): Promise<void> {
-  await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
-    const game = tx.select().from(games).where(eq(games.id, gameId)).get();
-    if (!game) throw new Error("Game not found.");
-    if (game.status !== "backlog") {
-      throw new Error("Only backlog games can be flagged.");
-    }
-    tx.delete(vetoes)
-      .where(and(eq(vetoes.gameId, gameId), eq(vetoes.userId, userId)))
-      .run();
-  });
+  const game = await db.select().from(games).where(eq(games.id, gameId)).get();
+  if (!game) throw new Error("Game not found.");
+  if (game.status !== "backlog") {
+    throw new Error("Only backlog games can be flagged.");
+  }
+  await db
+    .delete(vetoes)
+    .where(and(eq(vetoes.gameId, gameId), eq(vetoes.userId, userId)))
+    .run();
 }
 
 export async function getSwipeDeckFor(
@@ -433,20 +490,19 @@ export async function recordSwipeFor(
   gameId: string,
   liked: boolean,
 ): Promise<void> {
-  await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
-    const game = tx.select().from(games).where(eq(games.id, gameId)).get();
-    if (!game) throw new Error("Game not found.");
-    if (game.status !== "backlog") {
-      throw new Error("Only backlog games can be swiped.");
-    }
-    tx.insert(swipes)
-      .values({ gameId, userId, liked, createdAt: new Date() })
-      .onConflictDoUpdate({
-        target: [swipes.gameId, swipes.userId],
-        set: { liked },
-      })
-      .run();
-  });
+  const game = await db.select().from(games).where(eq(games.id, gameId)).get();
+  if (!game) throw new Error("Game not found.");
+  if (game.status !== "backlog") {
+    throw new Error("Only backlog games can be swiped.");
+  }
+  await db
+    .insert(swipes)
+    .values({ gameId, userId, liked, createdAt: new Date() })
+    .onConflictDoUpdate({
+      target: [swipes.gameId, swipes.userId],
+      set: { liked },
+    })
+    .run();
 }
 
 export async function resetMySwipesFor(db: DB, userId: string): Promise<void> {

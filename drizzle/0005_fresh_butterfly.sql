@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `rounds_singleton_idx` ON `rounds` (`status`) WHERE "rounds"."status" IN ('open', 'picking');

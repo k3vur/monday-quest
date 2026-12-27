@@ -1,9 +1,9 @@
-import { and, desc, eq } from "drizzle-orm";
-import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { BUDGET_PER_ROUND } from "../../lib/config.ts";
 import { newId } from "../../lib/ids.ts";
 import type { DB } from "../db/client.ts";
-import type * as schema from "../db/schema.ts";
+import { runBatch } from "../db/batch.ts";
 import { casts, games, rounds, vetoes } from "../db/schema.ts";
 import {
   buildStandings,
@@ -75,48 +75,92 @@ export async function currentRound(db: DB): Promise<RoundRow | null> {
 }
 
 export async function ensureOpenRound(db: DB): Promise<RoundRow> {
-  return await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
-    const existing = tx
-      .select()
-      .from(rounds)
-      .where(eq(rounds.status, "open"))
-      .orderBy(desc(rounds.openedAt))
-      .get();
-    if (existing) return existing;
-    const created = tx
-      .insert(rounds)
-      .values({ id: newId(), status: "open", openedAt: new Date() })
-      .returning()
-      .get();
-    if (!created) throw new Error("Could not open a voting round.");
-    return created;
-  });
-}
-
-export function closeRoundInTransaction(
-  db: BetterSQLite3Database<typeof schema>,
-  reason: "finish" | "forced",
-  triggeredBy?: string,
-): CloseRoundResult | null {
-  const openRound = db
+  const existing = await db
     .select()
     .from(rounds)
     .where(eq(rounds.status, "open"))
     .orderBy(desc(rounds.openedAt))
     .get();
-  if (!openRound) return null;
+  if (existing) return existing;
 
-  const backlogGames = db
+  const id = newId();
+  const now = new Date();
+  try {
+    await db.run(sql`
+      INSERT INTO rounds (id, status, opened_at)
+      SELECT ${id}, 'open', ${now.getTime()}
+      WHERE NOT EXISTS (SELECT 1 FROM rounds WHERE status = 'open')
+    `);
+  } catch (error) {
+    // A partial unique index (or another concurrent bootstrap) may have won
+    // the race; if an open round now exists, that is the round to use.
+    const winner = await db
+      .select()
+      .from(rounds)
+      .where(eq(rounds.status, "open"))
+      .orderBy(desc(rounds.openedAt))
+      .get();
+    if (winner) return winner;
+    throw error;
+  }
+
+  const created = await db
+    .select()
+    .from(rounds)
+    .where(eq(rounds.status, "open"))
+    .orderBy(desc(rounds.openedAt))
+    .get();
+  if (!created) throw new Error("Could not open a voting round.");
+  return created;
+}
+
+export async function closeOpenRound(
+  db: DB,
+  opts: { reason: "finish" | "forced"; triggeredBy?: string },
+): Promise<{ roundId: string | null }> {
+  const openRound = await db
+    .select()
+    .from(rounds)
+    .where(eq(rounds.status, "open"))
+    .orderBy(desc(rounds.openedAt))
+    .get();
+  if (!openRound) return { roundId: null };
+
+  const now = new Date();
+  const freezeWhere =
+    opts.reason === "finish"
+      ? and(
+          eq(rounds.id, openRound.id),
+          eq(rounds.status, "open"),
+          sql`NOT EXISTS (SELECT 1 FROM games WHERE status = 'chosen')`,
+        )
+      : and(eq(rounds.id, openRound.id), eq(rounds.status, "open"));
+
+  const frozen = await db
+    .update(rounds)
+    .set({
+      status: "picking",
+      closedReason: opts.reason,
+      closedAt: now,
+      triggeredBy: opts.triggeredBy ?? null,
+    })
+    .where(freezeWhere)
+    .returning({ id: rounds.id });
+  if (frozen.length === 0) return { roundId: null };
+
+  // Casting is now blocked by the round-status guards on the cast/revoke
+  // writes, so this snapshot is stable until the pick is confirmed.
+  const backlogGames = await db
     .select()
     .from(games)
     .where(eq(games.status, "backlog"))
     .all();
-  const activeCasts = db
+  const activeCasts = await db
     .select()
     .from(casts)
     .where(eq(casts.status, "active"))
     .all();
-  const allVetoes = db.select().from(vetoes).all();
+  const allVetoes = await db.select().from(vetoes).all();
 
   const flagCounts = new Map<string, number>();
   for (const veto of allVetoes) {
@@ -132,18 +176,19 @@ export function closeRoundInTransaction(
     })),
   );
 
-  db.update(rounds)
-    .set({
-      status: "picking",
-      standingsJson: JSON.stringify(standings),
-      closedAt: new Date(),
-      closedReason: reason,
-      triggeredBy: triggeredBy ?? null,
-    })
-    .where(eq(rounds.id, openRound.id))
+  await db
+    .update(rounds)
+    .set({ standingsJson: JSON.stringify(standings) })
+    .where(
+      and(
+        eq(rounds.id, openRound.id),
+        eq(rounds.status, "picking"),
+        isNull(rounds.standingsJson),
+      ),
+    )
     .run();
 
-  return { roundId: openRound.id, standings };
+  return { roundId: openRound.id };
 }
 
 export async function closeRound(
@@ -151,80 +196,111 @@ export async function closeRound(
   reason: "finish" | "forced",
   triggeredBy?: string,
 ): Promise<CloseRoundResult | null> {
-  return await (db as unknown as BetterSQLite3Database<typeof schema>).transaction(
-    (tx) => closeRoundInTransaction(tx, reason, triggeredBy),
-    { behavior: "immediate" },
-  );
+  const { roundId } = await closeOpenRound(db, { reason, triggeredBy });
+  if (!roundId) return null;
+  const round = await db
+    .select()
+    .from(rounds)
+    .where(eq(rounds.id, roundId))
+    .get();
+  return { roundId, standings: parseStandings(round?.standingsJson) };
 }
 
 export async function confirmPick(
   db: DB,
   gameId: string,
 ): Promise<ConfirmPickResult> {
-  return await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
-    const pickingRound = tx
+  const pickingRound = await db
+    .select()
+    .from(rounds)
+    .where(eq(rounds.status, "picking"))
+    .orderBy(desc(rounds.openedAt))
+    .get();
+  if (!pickingRound) {
+    throw new Error("No round is waiting for a pick.");
+  }
+  const game = await db.select().from(games).where(eq(games.id, gameId)).get();
+  if (!game) throw new Error("Game not found.");
+  if (game.status !== "backlog") {
+    throw new Error("Only backlog games can be picked.");
+  }
+
+  const now = new Date();
+  const claimed = await db
+    .update(rounds)
+    .set({ status: "done", winnerGameId: gameId })
+    .where(
+      and(
+        eq(rounds.id, pickingRound.id),
+        eq(rounds.status, "picking"),
+        sql`EXISTS (SELECT 1 FROM games WHERE id = ${gameId} AND status = 'backlog')`,
+      ),
+    )
+    .returning({ id: rounds.id });
+  if (claimed.length === 0) {
+    // Another writer changed the round or game; report the same conflict the
+    // serialized transaction would have reported.
+    const currentPicking = await db
       .select()
       .from(rounds)
       .where(eq(rounds.status, "picking"))
       .orderBy(desc(rounds.openedAt))
       .get();
-    if (!pickingRound) {
-      throw new Error("No round is waiting for a pick.");
-    }
-    const game = tx.select().from(games).where(eq(games.id, gameId)).get();
-    if (!game) throw new Error("Game not found.");
-    if (game.status !== "backlog") {
+    if (!currentPicking) throw new Error("No round is waiting for a pick.");
+    const currentGame = await db
+      .select()
+      .from(games)
+      .where(eq(games.id, gameId))
+      .get();
+    if (!currentGame) throw new Error("Game not found.");
+    if (currentGame.status !== "backlog") {
       throw new Error("Only backlog games can be picked.");
     }
+    throw new Error("Could not confirm the pick. Try again.");
+  }
 
-    const now = new Date();
-    const newRoundId = newId();
+  const nextRound = await ensureOpenRound(db);
+  const newRoundId = nextRound.id;
 
-    tx.insert(rounds)
-      .values({ id: newRoundId, status: "open", openedAt: now })
-      .run();
+  const activeCasts = await db
+    .select()
+    .from(casts)
+    .where(
+      and(eq(casts.status, "active"), eq(casts.roundId, pickingRound.id)),
+    )
+    .all();
 
-    tx.update(games)
+  const statements: BatchItem<"sqlite">[] = [
+    db
+      .update(games)
       .set({ status: "chosen", decidedAt: now })
-      .where(eq(games.id, gameId))
-      .run();
-
-    const activeCasts = tx
-      .select()
-      .from(casts)
-      .where(eq(casts.status, "active"))
-      .all();
-
-    for (const cast of activeCasts) {
-      if (cast.gameId === gameId) {
-        tx.update(casts)
+      .where(eq(games.id, gameId)),
+  ];
+  for (const cast of activeCasts) {
+    if (cast.gameId === gameId) {
+      statements.push(
+        db
+          .update(casts)
           .set({ status: "consumed", consumedAt: now })
-          .where(eq(casts.id, cast.id))
-          .run();
-      } else {
-        const nextPoints = carryoverPoints(cast.points);
-        if (nextPoints === null) {
-          tx.delete(casts).where(eq(casts.id, cast.id)).run();
-        } else {
-          tx.update(casts)
-            .set({
-              points: nextPoints,
-              carried: true,
-              roundId: newRoundId,
-            })
-            .where(eq(casts.id, cast.id))
-            .run();
-        }
-      }
+          .where(eq(casts.id, cast.id)),
+      );
+      continue;
     }
+    const nextPoints = carryoverPoints(cast.points);
+    if (nextPoints === null) {
+      statements.push(db.delete(casts).where(eq(casts.id, cast.id)));
+    } else {
+      statements.push(
+        db
+          .update(casts)
+          .set({ points: nextPoints, carried: true, roundId: newRoundId })
+          .where(eq(casts.id, cast.id)),
+      );
+    }
+  }
+  await runBatch(db, statements);
 
-    tx.update(rounds)
-      .set({ status: "done", winnerGameId: gameId })
-      .where(eq(rounds.id, pickingRound.id))
-      .run();
-
-    return { winnerGameId: gameId, newRoundId };
-  });
+  return { winnerGameId: gameId, newRoundId };
 }
 
 export async function preSelectedGameId(

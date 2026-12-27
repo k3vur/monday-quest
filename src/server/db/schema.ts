@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { sqliteTable, text, integer, boolean, primaryKey, index, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const users = sqliteTable("users", {
@@ -80,7 +81,12 @@ export const rounds = sqliteTable("rounds", {
     .notNull()
     .$defaultFn(() => new Date()),
   closedAt: integer("closed_at", { mode: "timestamp_ms" }),
-});
+}, (t) => [
+  // At most one open round and one picking round at a time.
+  uniqueIndex("rounds_singleton_idx")
+    .on(t.status)
+    .where(sql`${t.status} IN ('open', 'picking')`),
+]);
 
 export const casts = sqliteTable(
   "casts",

@@ -1,4 +1,5 @@
 import { and, asc, count, eq, ne } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { MAX_GAMES_TOTAL } from "../../lib/config.ts";
 import { newId } from "../../lib/ids.ts";
@@ -6,6 +7,7 @@ import type { GameDetail, GameStatus, GameSummary } from "../../lib/types.ts";
 import { ForbiddenError } from "../auth/session.ts";
 import type { SessionUser } from "../auth/session.ts";
 import type { DB } from "../db/client.ts";
+import { runBatch } from "../db/batch.ts";
 import type * as schema from "../db/schema.ts";
 import {
   casts,
@@ -24,7 +26,7 @@ import {
   runMediaExclusive,
 } from "../media/service.ts";
 import { isBlocked } from "../voting/engine.ts";
-import { closeRoundInTransaction } from "../voting/rounds.ts";
+import { closeOpenRound } from "../voting/rounds.ts";
 import { mediaThumbUrl } from "../voting/service.ts";
 
 export type GameRow = typeof games.$inferSelect;
@@ -368,29 +370,34 @@ export async function finishGameFor(
 ): Promise<FinishGameResult> {
   if (stars !== undefined) assertValidStars(stars);
 
-  return await (db as unknown as BetterSQLite3Database<typeof schema>).transaction(
-    (tx) => {
-      const game = tx.select().from(games).where(eq(games.id, gameId)).get();
-      if (!game) throw new Error("Game not found.");
-      if (game.status !== "playing") {
-        throw new Error("Only a playing game can be finished.");
-      }
-      tx.update(games)
-        .set({ status: "finished", finishedAt: new Date() })
-        .where(eq(games.id, gameId))
-        .run();
-      if (stars !== undefined) upsertRating(tx, userId, gameId, stars);
-      const chosen = tx
-        .select({ id: games.id })
-        .from(games)
-        .where(eq(games.status, "chosen"))
-        .get();
-      if (chosen) return { pickPending: false };
-      const closed = closeRoundInTransaction(tx, "finish");
-      return { pickPending: closed !== null };
-    },
-    { behavior: "immediate" },
-  );
+  const game = await db.select().from(games).where(eq(games.id, gameId)).get();
+  if (!game) throw new Error("Game not found.");
+  if (game.status !== "playing") {
+    throw new Error("Only a playing game can be finished.");
+  }
+
+  const closed = await closeOpenRound(db, { reason: "finish" });
+
+  const now = new Date();
+  const statements: BatchItem<"sqlite">[] = [
+    db
+      .update(games)
+      .set({ status: "finished", finishedAt: now })
+      .where(eq(games.id, gameId)),
+  ];
+  if (stars !== undefined) {
+    statements.push(
+      db
+        .insert(gameRatings)
+        .values({ gameId, userId, stars, createdAt: now })
+        .onConflictDoUpdate({
+          target: [gameRatings.gameId, gameRatings.userId],
+          set: { stars, createdAt: now },
+        }),
+    );
+  }
+  await runBatch(db, statements);
+  return { pickPending: closed.roundId !== null };
 }
 
 export async function rateGameFor(
