@@ -8,7 +8,9 @@ external services and no reverse proxy to configure.
 
 **Docker is the recommended way to run it** — see "Docker deployment" below.
 Sections 1–6 (systemd/manual) are the non-container alternative, kept for
-machines that prefer a bare-metal install.
+machines that prefer a bare-metal install. The production deploy setup lives
+outside this repo (see "First run — production"); the repo itself ships only
+the app, its `Dockerfile`, and the dev `compose.yaml`.
 
 ---
 
@@ -24,32 +26,65 @@ unchanged — only the run command differs.
 - Docker Engine 24+ with the Compose plugin (`docker compose version`).
 - The source tree (clone or copy), and `openssl` for the session secret.
 
-### First run
+### First run — quick start (repo compose)
+
+Good enough for a single trusted host; this uses the dev compose that ships
+with the repo:
 
 ```bash
 cd games-backlog
-cp deploy/env.example deploy/.env
-openssl rand -hex 32        # paste the output into SESSION_SECRET= in deploy/.env
-./deploy/deploy.sh          # build + roll out, waits until healthy
-docker compose -f deploy/compose.prod.yaml --env-file deploy/.env logs app
+cp .env.example .env
+openssl rand -hex 32        # paste the output into SESSION_SECRET= in .env
+docker compose up -d --build
+docker compose logs app     # read the first-time setup invite link
+```
+
+`compose.yaml` reads `SESSION_SECRET` from the shell or from `.env` (the app
+refuses to start without it, ≥16 chars) and passes through the optional vars
+(`PUBLIC_URL`, `COOKIE_SECURE`, `SETUP_INVITE_TOKEN`, `RAWG_API_KEY`).
+
+### First run — production (separate deploy directory)
+
+The production deploy setup is intentionally **kept outside this repo** (so the
+repo can be pushed anywhere without deploy configs or host-specific setup). It
+is a small directory sitting next to the repo checkout:
+
+```
+games-backlog-deploy/     # sibling of the games-backlog repo, NOT in the repo
+  compose.prod.yaml       # never builds; runs image games-backlog:${GB_VERSION}
+  deploy.sh               # build version-tagged image from the repo + roll out
+  env.example             # template for .env (SESSION_SECRET + optional vars)
+  .env                    # created by deploy.sh from env.example (never commit)
+  games-backlog.service   # legacy non-container systemd unit (alternative)
+```
+
+First run:
+
+```bash
+cd games-backlog-deploy
+cp env.example .env
+openssl rand -hex 32        # paste the output into SESSION_SECRET= in .env
+./deploy.sh                 # build + roll out, waits until healthy
+docker compose -f compose.prod.yaml --env-file .env logs app
                             # read the first-time setup invite link
 ```
 
-`deploy/deploy.sh` builds a **version-tagged** image (`games-backlog:<tag>`,
-tag = `git describe` or a UTC timestamp), writes the tag into `deploy/.env` as
-`GB_VERSION`, and starts `deploy/compose.prod.yaml` — which never builds, it
-only runs the pinned tag. Production state and config live apart from the dev
-tree:
+`deploy.sh` expects the app repo at `../games-backlog` (sibling checkout); if
+it lives elsewhere, set `GB_REPO=/path/to/games-backlog`. It builds a
+**version-tagged** image (`games-backlog:<tag>`, tag = `git describe` or a UTC
+timestamp), writes the tag into `.env` as `GB_VERSION`, and starts
+`compose.prod.yaml` — which never builds, it only runs the pinned tag. That
+keeps the repo (dev) and the deployment (prod) cleanly separated:
 
-| Thing | Dev (root `compose.yaml`) | Production (`deploy/`) |
+| Thing | Dev (repo root `compose.yaml`) | Production (`games-backlog-deploy/`) |
 |---|---|---|
 | Image | `games-backlog:dev` (built on the fly) | `games-backlog:<version>` (pinned) |
 | Compose project | default (`games-backlog`) | `games-backlog-prod` |
 | Data volume | `games-backlog-data` | `games-backlog-prod-data` |
-| Env | root `.env` | `deploy/.env` (gitignored; template `deploy/env.example`) |
+| Env | repo `.env` | `games-backlog-deploy/.env` |
 
-`deploy/.env` carries `SESSION_SECRET` (the app refuses to start without it,
-≥16 chars) plus the optional vars (`PUBLIC_URL`, `COOKIE_SECURE`,
+`.env` carries `SESSION_SECRET` (the app refuses to start without it, ≥16
+chars) plus the optional vars (`PUBLIC_URL`, `COOKIE_SECURE`,
 `SETUP_INVITE_TOKEN`, `RAWG_API_KEY`). `DATA_DIR` and `PORT` are pinned to
 `/data` and `3000` by the compose file — do not override them.
 
@@ -59,15 +94,16 @@ it first: `sudo systemctl disable --now games-backlog`.
 ### Everyday
 
 ```bash
-./deploy/deploy.sh                 # new version: build, roll out, wait healthy
-./deploy/deploy.sh status          # service state + kept image tags
-docker compose -f deploy/compose.prod.yaml --env-file deploy/.env logs -f app
-./deploy/deploy.sh rollback <tag>  # return to a previously deployed image
+cd games-backlog-deploy
+./deploy.sh                  # new version: build, roll out, wait healthy
+./deploy.sh status           # service state + kept image tags
+docker compose -f compose.prod.yaml --env-file .env logs -f app
+./deploy.sh rollback <tag>   # return to a previously deployed image
 ```
 
-The script keeps the last 5 image tags for rollback (`KEEP=3 ./deploy/deploy.sh`
-to change, `KEEP=0` to never prune). The image runs as a non-root user and has
-a built-in healthcheck on `/` — `--wait` means a deploy only reports success
+The script keeps the last 5 image tags for rollback (`KEEP=3 ./deploy.sh` to
+change, `KEEP=0` to never prune). The image runs as a non-root user and has a
+built-in healthcheck on `/` — `--wait` means a deploy only reports success
 once the container is actually healthy. Migrations run automatically on first
 database access, so there is no migrate step.
 
@@ -81,8 +117,8 @@ database access, so there is no migrate step.
     tar czf /backup/games-backlog-data.tar.gz -C /data .
   ```
 
-- To update: sync/pull the source, then `./deploy/deploy.sh`. Users stay signed
-  in as long as `SESSION_SECRET` in `deploy/.env` is unchanged.
+- To update: sync/pull the repo, then `./deploy.sh` in the deploy directory.
+  Users stay signed in as long as `SESSION_SECRET` in `.env` is unchanged.
 
 - Exposure is exactly section 8: Tailscale Funnel/Serve on the host proxies to
   `http://localhost:3000`, which the published port already maps to.
@@ -179,10 +215,12 @@ need `SESSION_SECRET`; only running the server does.
 
 ### Option A — systemd (non-container alternative)
 
-`deploy/games-backlog.service` is a ready-made unit template. Install it:
+`games-backlog.service` is a ready-made unit template. It ships with the
+deploy directory next to the repo (not inside it); copy it from wherever your
+deploy setup lives, e.g. `../games-backlog-deploy/games-backlog.service`:
 
 ```bash
-sudo cp deploy/games-backlog.service /etc/systemd/system/games-backlog.service
+sudo cp ../games-backlog-deploy/games-backlog.service /etc/systemd/system/games-backlog.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now games-backlog
 sudo systemctl status games-backlog

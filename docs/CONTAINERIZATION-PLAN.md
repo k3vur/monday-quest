@@ -7,6 +7,10 @@
 > build toolchain is needed (better-sqlite3 13 ships arm64 prebuilds), `drizzle/`
 > **is** read from disk at runtime and is copied into the runtime stage, and `/`
 > returns 307 (healthcheck uses plain `r.ok` after redirect follow).
+> Follow-up: the production deploy setup (`compose.prod.yaml`, `deploy.sh`,
+> `env.example`, legacy systemd unit) was moved **out of the repo** to a sibling
+> `games-backlog-deploy/` directory so the repo can be pushed publicly; see
+> `docs/DEPLOY.md` ("First run — production") and AGENTS.md's deployment context.
 
 Goal: build and run games-backlog as a single Docker container for production,
 replacing the systemd deployment path. Single Node process + SQLite file +

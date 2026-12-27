@@ -120,14 +120,15 @@ tests/               # mirrors src structure by domain
 
 ## Deployment context
 
-Production runs in Docker, deployed from this repo with **one command**:
-`./deploy/deploy.sh` (builds a version-tagged `games-backlog:<tag>` image, then
-rolls out `deploy/compose.prod.yaml` with `up -d --wait`). Rollback:
-`./deploy/deploy.sh rollback <tag>`. Production state/config is fully separated
-from dev: compose project `games-backlog-prod`, data volume
-`games-backlog-prod-data`, secrets in `deploy/.env` (gitignored; template
-`deploy/env.example`; `GB_VERSION` is managed by the script). The root
-`compose.yaml` is dev/local only (image tag `games-backlog:dev`). Host exposure
-is Tailscale Funnel/Serve → `localhost:3000`. Full instructions in
-`docs/DEPLOY.md`. `deploy/games-backlog.service` is the legacy non-container
-systemd unit, kept as an alternative only.
+Production runs in Docker. This repo contains only the app plus the dev/local
+compose (root `compose.yaml`, image `games-backlog:dev`); the production deploy
+setup (`compose.prod.yaml`, `deploy.sh`, `env.example`) lives **outside the
+repo** in a sibling directory, `../games-backlog-deploy`, so the repo can be
+pushed publicly without deploy configs. Deploy from the repo with one command:
+`../games-backlog-deploy/deploy.sh` (builds a version-tagged `games-backlog:<tag>`
+image from this checkout, then rolls out with `up -d --wait`; rollback:
+`../games-backlog-deploy/deploy.sh rollback <tag>`). If the repo isn't at the
+sibling path, set `GB_REPO=<path>`. Production: compose project
+`games-backlog-prod`, data volume `games-backlog-prod-data`, secrets in
+`games-backlog-deploy/.env`. Host exposure is Tailscale Funnel/Serve →
+`localhost:3000`. Full instructions in `docs/DEPLOY.md`.
