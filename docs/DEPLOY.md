@@ -1,61 +1,40 @@
 # Deploying games-backlog
 
-This is the short version for a tired human. Follow it top to bottom on the machine
-that will host the app (a small Linux box, VM, or Raspberry Pi on your tailnet).
+This guide is for the machine that will host the app (a small Linux box, VM, or
+Raspberry Pi). The app is a single Node process plus SQLite and a media folder.
+RAWG is an optional outbound integration; there is no built-in TLS. The
+intended public/private HTTPS path is Tailscale Serve/Funnel on the host.
 
-The app is a single Node process plus one SQLite database and a media folder. No
-external services and no reverse proxy to configure.
-
-**Docker is the recommended way to run it** — see "Docker deployment" below.
-Sections 1–6 (systemd/manual) are the non-container alternative, kept for
-machines that prefer a bare-metal install. The production deploy setup lives
-outside this repo (see "First run — production"); the repo itself ships only
-the app, its `Dockerfile`, and the dev `compose.yaml`.
+**Docker is recommended.** The production deploy setup lives **outside this
+repo** in a sibling directory so the app repo can be public without host-specific
+config or secrets. The repo contains only the app, its `Dockerfile`, and the
+dev/local `compose.yaml`.
 
 ---
 
 ## Docker deployment (recommended)
 
-One container: a single Node process, SQLite and media on a named volume. No
-external services, no systemd. Everything about **env vars (section 3), first
-boot (section 7), Tailscale (section 8) and backups (section 9)** applies
-unchanged — only the run command differs.
+One container runs one Node process. SQLite, media, and invite files live on a
+named volume. The production compose file publishes **only
+`127.0.0.1:3000:3000`**; do not change that to `3000:3000` for a public host.
 
 ### Prerequisites
 
 - Docker Engine 24+ with the Compose plugin (`docker compose version`).
-- The source tree (clone or copy), and `openssl` for the session secret.
-
-### First run — quick start (repo compose)
-
-Good enough for a single trusted host; this uses the dev compose that ships
-with the repo:
-
-```bash
-cd games-backlog
-cp .env.example .env
-openssl rand -hex 32        # paste the output into SESSION_SECRET= in .env
-docker compose up -d --build
-docker compose logs app     # read the first-time setup invite link
-```
-
-`compose.yaml` reads `SESSION_SECRET` from the shell or from `.env` (the app
-refuses to start without it, ≥16 chars) and passes through the optional vars
-(`PUBLIC_URL`, `COOKIE_SECURE`, `SETUP_INVITE_TOKEN`, `RAWG_API_KEY`).
+- The source tree and `openssl` for the session secret.
+- Tailscale on the host if using Serve/Funnel (section 8).
 
 ### First run — production (separate deploy directory)
 
-The production deploy setup is intentionally **kept outside this repo** (so the
-repo can be pushed anywhere without deploy configs or host-specific setup). It
-is a small directory sitting next to the repo checkout:
+The deploy directory sits next to the repo checkout:
 
 ```
-games-backlog-deploy/     # sibling of the games-backlog repo, NOT in the repo
-  compose.prod.yaml       # never builds; runs image games-backlog:${GB_VERSION}
-  deploy.sh               # build version-tagged image from the repo + roll out
-  env.example             # template for .env (SESSION_SECRET + optional vars)
-  .env                    # created by deploy.sh from env.example (never commit)
-  games-backlog.service   # legacy non-container systemd unit (alternative)
+games-backlog-deploy/     # sibling of games-backlog, NOT in the repo
+  compose.prod.yaml       # runs image games-backlog:${GB_VERSION}
+  deploy.sh               # builds a version-tagged image + rolls out
+  env.example             # non-secret template
+  .env                    # real secrets; mode 0600; never commit
+  games-backlog.service   # legacy manual/systemd alternative
 ```
 
 First run:
@@ -63,33 +42,36 @@ First run:
 ```bash
 cd games-backlog-deploy
 cp env.example .env
+chmod 600 .env
 openssl rand -hex 32        # paste the output into SESSION_SECRET= in .env
-./deploy.sh                 # build + roll out, waits until healthy
-docker compose -f compose.prod.yaml --env-file .env logs app
-                            # read the first-time setup invite link
+# Set PUBLIC_URL to the HTTPS origin users will open, if known.
+./deploy.sh                 # build + roll out; waits for health
+docker compose -f compose.prod.yaml --env-file .env exec app \
+  cat /data/setup-invite.txt
 ```
 
-`deploy.sh` expects the app repo at `../games-backlog` (sibling checkout); if
-it lives elsewhere, set `GB_REPO=/path/to/games-backlog`. It builds a
-**version-tagged** image (`games-backlog:<tag>`, tag = `git describe` or a UTC
-timestamp), writes the tag into `.env` as `GB_VERSION`, and starts
-`compose.prod.yaml` — which never builds, it only runs the pinned tag. That
-keeps the repo (dev) and the deployment (prod) cleanly separated:
+The last command reads the protected setup file directly; the token is not in
+the container log. See section 7 before opening the link.
+
+`deploy.sh` expects the app repo at `../games-backlog`; set
+`GB_REPO=/path/to/games-backlog` if it lives elsewhere. It builds
+`games-backlog:<tag>` (from `git describe` or a UTC timestamp), writes `GB_VERSION`
+to `.env`, and starts the pinned image. A dirty checkout adds a unique
+`-dirty-<UTC timestamp>` suffix so it cannot overwrite a committed rollback tag.
+The compose file never builds. Keep the
+repo and deploy directory private until you have reviewed the public-tree audit;
+`.env` must never be copied into the repo.
 
 | Thing | Dev (repo root `compose.yaml`) | Production (`games-backlog-deploy/`) |
 |---|---|---|
 | Image | `games-backlog:dev` (built on the fly) | `games-backlog:<version>` (pinned) |
 | Compose project | default (`games-backlog`) | `games-backlog-prod` |
-| Data volume | `games-backlog-data` | `games-backlog-prod-data` |
+| Data volume | `games-backlog-data` | `games-backlog-prod-data-v2` |
 | Env | repo `.env` | `games-backlog-deploy/.env` |
+| Host port | `3000:3000` (LAN/dev only; firewall it) | `127.0.0.1:3000:3000` |
 
-`.env` carries `SESSION_SECRET` (the app refuses to start without it, ≥16
-chars) plus the optional vars (`PUBLIC_URL`, `COOKIE_SECURE`,
-`SETUP_INVITE_TOKEN`, `RAWG_API_KEY`). `DATA_DIR` and `PORT` are pinned to
-`/data` and `3000` by the compose file — do not override them.
-
-If anything still listens on host port 3000 (e.g. the old systemd unit), stop
-it first: `sudo systemctl disable --now games-backlog`.
+If an old manual service listens on port 3000, stop it first:
+`sudo systemctl disable --now games-backlog`.
 
 ### Everyday
 
@@ -101,45 +83,43 @@ docker compose -f compose.prod.yaml --env-file .env logs -f app
 ./deploy.sh rollback <tag>   # return to a previously deployed image
 ```
 
-The script keeps the last 5 image tags for rollback (`KEEP=3 ./deploy.sh` to
-change, `KEEP=0` to never prune). The image runs as a non-root user and has a
-built-in healthcheck on `/` — `--wait` means a deploy only reports success
-once the container is actually healthy. Migrations run automatically on first
-database access, so there is no migrate step.
+The script keeps the last 5 image tags (`KEEP=3 ./deploy.sh` changes this;
+`KEEP=0` disables pruning). The image runs as a non-root user and has a
+healthcheck on `/`. Migrations run automatically on first database access.
 
-### Data, updates, exposure
+**Rollback warning:** an image from before session-version enforcement does not
+honor logout/re-invite revocation. Rolling back can make an older, unexpired
+cookie valid again. After a security-related revocation, rotate
+`SESSION_SECRET` and re-invite everyone instead of relying on an old-image
+rollback. See section 11.
 
-- Everything the app owns lives in the `games-backlog-prod-data` named volume
-  (`app.db` + `media/`). Back it up with:
+### Dev/local repo compose (not the public production path)
 
-  ```bash
-  docker run --rm -v games-backlog-prod-data:/data -v "$PWD":/backup alpine \
-    tar czf /backup/games-backlog-data.tar.gz -C /data .
-  ```
+```bash
+cd games-backlog
+cp .env.example .env
+# set SESSION_SECRET= to the output of: openssl rand -hex 32
+chmod 600 .env
+docker compose up -d --build
+docker compose exec app cat /data/setup-invite.txt
+```
 
-- To update: sync/pull the repo, then `./deploy.sh` in the deploy directory.
-  Users stay signed in as long as `SESSION_SECRET` in `.env` is unchanged.
-
-- Exposure is exactly section 8: Tailscale Funnel/Serve on the host proxies to
-  `http://localhost:3000`, which the published port already maps to.
+This dev compose publishes port 3000 on all host interfaces for LAN testing.
+Use it only on a trusted/firewalled host. Production uses the separate deploy
+directory and loopback-only port above.
 
 ---
 
-## 1. Prerequisites
+## 1. Prerequisites (manual/systemd alternative)
 
-*(Non-container deployment only — Docker users can skip to section 3.)*
+Docker users can skip to section 3.
 
-- **Node.js 22** (any install method works). Check with `node --version` — it must
-  print `v22.x`.
-- **pnpm** (v11+). `corepack enable` is the easiest way to get it; check with
-  `pnpm --version`. (The lockfile records `patchedDependencies` as a bare hash,
-  which pnpm 10 cannot install with `--frozen-lockfile`.)
-- A Unix user for the service (the examples below use `games-backlog`), and
-  `openssl` for generating the session secret.
-- Optional: **Tailscale** on this machine, if you want to reach the app from
-  outside your home network (see step 8).
+- **Node.js 22** (`node --version` must print `v22.x`).
+- **pnpm** (v11+). The lockfile uses the pnpm 11+ `patchedDependencies` format.
+- A Unix service user (examples use `games-backlog`) and `openssl`.
+- Optional: Tailscale for private or public HTTPS exposure.
 
-## 2. Put the code in place
+## 2. Put the code in place (manual/systemd alternative)
 
 ```bash
 sudo useradd --system --home-dir /opt/games-backlog --shell /usr/sbin/nologin games-backlog
@@ -147,8 +127,7 @@ sudo mkdir -p /opt/games-backlog
 sudo chown games-backlog:games-backlog /opt/games-backlog
 ```
 
-Copy or clone the repository into `/opt/games-backlog`, then as the
-`games-backlog` user (or with `sudo -u games-backlog`):
+Copy or clone the repository into `/opt/games-backlog`, then as the service user:
 
 ```bash
 cd /opt/games-backlog
@@ -158,66 +137,58 @@ pnpm install --frozen-lockfile
 ## 3. Configure `.env`
 
 ```bash
-cd /opt/games-backlog
-cp .env.example .env
+cd /opt/games-backlog       # or cd games-backlog-deploy for production Docker
+cp .env.example .env        # use env.example in the deploy directory there
+chmod 600 .env
+openssl rand -hex 32        # paste into SESSION_SECRET=
 ```
 
-Generate a session secret and put it in `.env`:
-
-```bash
-openssl rand -hex 32
-```
-
-Edit `.env` and replace the `SESSION_SECRET` value with that output. It must be at
-least 16 characters; the app **refuses to start** without it. Keep the same secret
-across restarts. If you change it, everyone has to join again with a new invite
-link.
-
-All env vars:
+`SESSION_SECRET` must contain at least **32 UTF-8 bytes**; the app refuses to
+boot otherwise. Keep it stable across restarts. Rotating it invalidates every
+session and requires re-invites. Never commit or publicly post `.env`.
 
 | Variable | Required | Meaning |
 |---|---|---|
-| `SESSION_SECRET` | yes | Signing key for session cookies (use `openssl rand -hex 32`) |
-| `SETUP_INVITE_TOKEN` | no | Fixed first-admin invite token; see step 7 |
-| `DATA_DIR` | no | Where the database and media live (default `./data`) |
-| `PORT` | no | Port to listen on (default `3000`) |
-| `COOKIE_SECURE` | no | `true`/`false` (default `true`). Set `false` **only** for trusted home-network `http://` testing, so browsers accept the login cookie (see step 8) |
-| `PUBLIC_URL` | no | Host used when printing the first-boot setup link (default `http://localhost:3000`) |
+| `SESSION_SECRET` | yes | Session signing key; use `openssl rand -hex 32` (32 bytes / 64 hex characters) |
+| `SETUP_INVITE_TOKEN` | no | Fixed first-admin token, at least 32 random characters; remove after setup |
+| `LEGACY_SESSION_GRACE_UNTIL` | no | Temporary ISO timestamp for the session-version rollout in section 11; empty in normal operation |
+| `DATA_DIR` | no | Database, media, and invite-file directory (default `./data`; production Docker pins `/data`) |
+| `PORT` | no | Listen port (default `3000`; production Docker pins `3000`) |
+| `COOKIE_SECURE` | no | Default `true`. Set `false` only for trusted plain-http LAN testing; production HTTPS uses `true` |
+| `PUBLIC_URL` | no | Public origin written into setup/admin-recovery/demo invite files (default `http://localhost:<port>`) |
+| `RAWG_API_KEY` | no | Server-only key enabling RAWG search and cover/screenshot imports |
+| `TRUST_PROXY` | no | Default `false`. `true` trusts forwarded-IP headers only from loopback; use only behind a sanitizing loopback proxy. Production compose pins `true` for Tailscale |
 
-Make `.env` unreadable to other users:
+The app also refuses to boot for an invalid `COOKIE_SECURE`, short env setup
+token, invalid legacy-grace timestamp, or setup-file/database initialization
+failure. Do not bypass those errors with a publicly exposed unrecoverable boot.
 
-```bash
-chmod 600 .env
-```
-
-## 4. Migrate the database
+## 4. Migrate the database (manual/systemd alternative)
 
 ```bash
 pnpm db:migrate
 ```
 
-This creates `data/app.db` (or `$DATA_DIR/app.db`). The app also runs pending
-migrations on startup, but running this step explicitly is the safe habit.
+This creates `data/app.db` (or `$DATA_DIR/app.db`). Docker and normal app boot
+also apply pending migrations automatically on first DB access.
 
-Do **not** run `pnpm db:seed` in production — that is demo data for local
-development only.
+Do **not** run `pnpm db:seed` in production. It is demo-only, refuses a database
+with users, and writes a bearer link to `DATA_DIR/demo-invite.txt`.
 
-## 5. Build
+## 5. Build (manual/systemd alternative)
 
 ```bash
 pnpm build
 ```
 
-This produces `.output/server/index.mjs` and `.output/public/`. Building does not
-need `SESSION_SECRET`; only running the server does.
+This produces `.output/server/index.mjs` and `.output/public/`. Building does
+not need `SESSION_SECRET`; running the server does.
 
-## 6. Run it
+## 6. Run it (manual/systemd alternative)
 
-### Option A — systemd (non-container alternative)
+### Option A — systemd
 
-`games-backlog.service` is a ready-made unit template. It ships with the
-deploy directory next to the repo (not inside it); copy it from wherever your
-deploy setup lives, e.g. `../games-backlog-deploy/games-backlog.service`:
+The unit template ships in the deploy directory, not the repo:
 
 ```bash
 sudo cp ../games-backlog-deploy/games-backlog.service /etc/systemd/system/games-backlog.service
@@ -226,116 +197,108 @@ sudo systemctl enable --now games-backlog
 sudo systemctl status games-backlog
 ```
 
-Notes:
+The unit assumes code at `/opt/games-backlog`, user `games-backlog`, and `.env`
+at `/opt/games-backlog/.env`. If Node is not in systemd's default `PATH`, edit
+`ExecStart` to use its absolute path, then daemon-reload and restart.
 
-- The unit assumes the code is at `/opt/games-backlog`, the user is
-  `games-backlog`, and `.env` is at `/opt/games-backlog/.env`.
-- `ExecStart=node .output/server/index.mjs` relies on systemd's default `PATH`.
-  If `which node` is not in `/usr/bin` or `/usr/local/bin` (for example with
-  nvm), edit the unit and use the absolute path: `ExecStart=/home/you/.local/share/pi-node/current/bin/node .output/server/index.mjs`,
-  then `sudo systemctl daemon-reload && sudo systemctl restart games-backlog`.
-- The unit sets `Environment=SESSION_SECRET=` and then `EnvironmentFile=...`.
-  systemd applies `EnvironmentFile` after `Environment`, so the value in `.env`
-  wins.
-- The app listens on all interfaces on port 3000. That is fine on a home LAN or
-  tailnet; see step 8 for exposure.
-
-Watch the logs:
-
-```bash
-journalctl -u games-backlog -f
-```
-
-### Option B — manual (quick test)
+### Option B — manual quick test
 
 ```bash
 cd /opt/games-backlog
 pnpm start
 ```
 
-`pnpm start` loads `.env` automatically (`node --env-file-if-exists=.env`). For a
-non-default env file or port, export the values yourself before running:
+`pnpm start` loads `.env` with `node --env-file-if-exists=.env`.
 
-```bash
-SESSION_SECRET=... DATA_DIR=/srv/games-backlog/data PORT=3000 pnpm start
-```
+A manual Node process listens on all interfaces by default. Use the host
+firewall or a loopback reverse proxy; do not expose it directly to an untrusted
+network. Production Docker instead publishes only to `127.0.0.1`.
 
 ## 7. First boot and first admin
 
-On the very first boot with an empty database, the server logs a one-time setup
-invite link:
+With an empty database and no `SETUP_INVITE_TOKEN`, boot generates a
+48-character, 24-hour, single-use setup token and writes the full link to:
 
-```text
-[games-backlog] First-time setup invite link: http://localhost:3000/join/<token>
+```
+$DATA_DIR/setup-invite.txt       # production Docker: /data/setup-invite.txt
 ```
 
-With systemd, read it with `journalctl -u games-backlog -n 100`. The link is
-valid for 24 hours and works once.
+The file is mode `0600`; the token is deliberately **not printed to logs**.
+Read it as the service user (the Docker command is in the first-run section).
+The file is removed after a successful join.
 
-- **The printed URL is `http://localhost:3000/...` by default.** Open it from the
-  server itself, or replace the `http://localhost:3000` part with the address
-  the group will use (for example `https://your-machine.your-tailnet.ts.net` or
-  `http://<lan-ip>:3000`). The path `/join/<token>` is what matters.
-- Prefer to choose the token yourself? Set `SETUP_INVITE_TOKEN=<something-long>`
-  in `.env` **before the first boot**, then open `/join/<that-token>`. No link is
-  generated in that case; the log just says the env token is ready. Remove the
-  variable after the first admin has joined.
-- Optional: set `PUBLIC_URL=https://your-public-host` in `.env` so the boot log
-  prints the full public link instead of localhost.
+- If `PUBLIC_URL` is unset, the link uses `http://localhost:<port>`. Open it on
+  the server or replace only the origin with the group's HTTPS/LAN origin; the
+  `/join/<token>` path is the credential.
+- Setting `PUBLIC_URL=https://your-public-host` before boot writes the correct
+  public origin directly.
+- If the file is lost or the token expires before any user joins, restart the
+  server. Boot rewrites an existing valid token's file or replaces an expired
+  generated token. Public invite-page requests do not run setup bootstrap.
+- To choose the token instead, set `SETUP_INVITE_TOKEN` to at least 32 random
+  characters before first boot and open `/join/<token>`. This removes any stale
+  generated setup file. Remove the env variable after the first admin joins.
 
-Open the link, pick the first user's name. The first user is automatically the
-**admin**. Then go to **Settings → Invite links** and create a single-use invite
-link (7-day expiry) for every other member. Share those `/join/<token>` links in
-your group chat.
+Open the link and pick the first user's name. The first user becomes **admin**.
+In **Settings → Invite links**, create single-use 7-day invites for other
+members. For a member who loses a session, create a **reserved re-invite** for
+that existing member instead; it signs them back into the same account and
+revokes their older cookies. Plain invites reject duplicate names
+case-insensitively and cannot take over an existing account.
+
+Keep an unused reserved re-invite for the admin in a password manager or other
+offline secret store. If no admin has a valid session or reserved link, the web
+UI has no account-recovery path.
 
 ## 8. Exposure with Tailscale
 
-The server binds to all interfaces on port 3000 and does no TLS itself. Put it
-behind Tailscale:
+Production Docker publishes only `127.0.0.1:3000`. Configure Tailscale Serve to
+proxy HTTPS to that exact loopback target:
 
-- **Public HTTPS via Funnel** (anyone with the URL can reach the join page; the
-  app still requires a session/invite for everything else):
+```bash
+tailscale serve --bg https=443 http://127.0.0.1:3000
+tailscale serve status
+```
 
-  ```bash
-  tailscale funnel 443 on
-  tailscale funnel status
-  ```
+Verify the status shows port 443 forwarding to `http://127.0.0.1:3000` (not an
+unused/old port). Production compose sets `TRUST_PROXY=true` for this loopback
+proxy; do not enable that setting for direct untrusted clients.
 
-  Funnel proxies `https://<machine>.<tailnet>.ts.net` to `http://localhost:3000`.
-  No app changes needed. Media files live outside the public static dir and are
-  only served to signed-in users.
+- **Private tailnet only (recommended):** leave Funnel off. Only tailnet devices
+  can reach the Serve endpoint.
+- **Public HTTPS via Funnel:** after verifying the Serve target, run
+  `tailscale funnel 443 on` and `tailscale funnel status`. Anyone can reach the
+  join page, but data and media still require a valid session/invite.
+- Use `tailscale funnel 443 off` to remove public exposure and
+  `tailscale serve 443 off` to remove the Serve configuration.
 
-- **Private, tailnet-only (recommended if Funnel is unwanted):**
+The app sets `Secure` cookies by default, HSTS, CSP, frame/nosniff/referrer
+headers, and a permissions policy. Media is outside the public static directory
+and is served only after session authentication. The CSP still allows inline
+scripts/styles; it is not a nonce-based strict CSP.
 
-  ```bash
-  tailscale serve 443 on
-  ```
-
-  Same idea, but only devices on your tailnet can reach it. Swap
-  `tailscale funnel 443 off` / `tailscale serve 443 off` to stop.
-
-- **LAN-only, no Tailscale at all:** the Nitro server listens on all interfaces
-  (`*:3000`), so `http://<lan-ip>:3000` is reachable directly from phones and
-  laptops on the same home network (open TCP 3000 if a firewall blocks it).
-  One caveat: session cookies are marked `secure` by default, so browsers will
-  not store the login cookie over plain `http://` on a LAN IP — pages load, but
-  signing in will not stick. For testing over plain `http://` on a trusted home
-  network, set `COOKIE_SECURE=false` in `.env` and restart the server: the
-  session cookie is then set without `Secure` and login works from LAN devices.
-  Treat this as a testing escape hatch only — switch it back (`COOKIE_SECURE=true`
-  or remove the variable) before exposing the app via Tailscale Funnel or any
-  HTTPS proxy, since non-Secure cookies can be sniffed/overridden on the wire.
+**LAN-only manual installation:** a manual Node process listens on all
+interfaces, so `http://<lan-ip>:3000` can work on a trusted firewalled LAN.
+Browsers normally reject `Secure` cookies over plain HTTP; set
+`COOKIE_SECURE=false` only for that trusted testing case, then restore `true`
+before any HTTPS/public exposure. The production Docker port is loopback-only
+and is not a LAN-direct deployment.
 
 ## 9. Backups and restore
 
-Everything the app owns lives under `DATA_DIR` (default `./data` inside the app
-directory):
+Everything the app owns lives under `DATA_DIR` (`/data` in production Docker):
 
-- `data/app.db` (SQLite database; WAL files may appear next to it)
-- `data/media/` (uploaded screenshots)
+- `app.db` plus SQLite WAL/SHM files while running
+- `media/` containing RAWG-imported WebP images and thumbnails
+- `setup-invite.txt` before first-admin setup, `admin-recovery-invite.txt` after
+  an admin cookie-issuance failure, and `demo-invite.txt` after a local demo
+  seed, all mode `0600`
 
-**Backup** = copy the `data/` directory somewhere safe while the app is idle (or
-stop the service briefly):
+Stop the app before a consistent backup. Remove unclaimed invite files first or
+treat the backup as a bearer credential; never publish a backup containing
+valid setup/demo/invite links.
+
+Manual/systemd example:
 
 ```bash
 sudo systemctl stop games-backlog
@@ -343,42 +306,106 @@ sudo tar czf ~/games-backlog-backup-$(date +%F).tar.gz -C /opt/games-backlog dat
 sudo systemctl start games-backlog
 ```
 
-**Restore** = put the directory back and restart:
+Production Docker example (run from a private backup directory):
 
 ```bash
-sudo systemctl stop games-backlog
-sudo tar xzf ~/games-backlog-backup-YYYY-MM-DD.tar.gz -C /opt/games-backlog
-sudo systemctl start games-backlog
+docker compose -f compose.prod.yaml --env-file .env stop app
+docker run --rm -v games-backlog-prod-data-v2:/data -v "$PWD":/backup alpine \
+  tar czf /backup/games-backlog-data.tar.gz -C /data .
+docker compose -f compose.prod.yaml --env-file .env start app
+chmod 600 games-backlog-data.tar.gz
 ```
 
-Back up `.env` too (separately, since it holds `SESSION_SECRET`).
+Restore by stopping the app, replacing the data directory/volume contents, and
+restarting. Back up `.env` separately and securely because it contains
+`SESSION_SECRET` and possibly other credentials. A backup also contains session
+version state; restoring an older DB can make previously revoked, unexpired
+cookies valid again.
 
 ## 10. Updating
 
-Docker users: `docker compose up -d --build` (see the Docker deployment section
-above). The steps below are for the systemd/manual deployment.
+Docker users: back up first, sync/pull the repo, then run `./deploy.sh` in the
+deploy directory. Manual/systemd:
 
 ```bash
 cd /opt/games-backlog
-# update the source (git pull / copy new files)
 pnpm install --frozen-lockfile
 pnpm db:migrate
 pnpm build
 sudo systemctl restart games-backlog
 ```
 
-Users stay signed in across updates as long as `SESSION_SECRET` is unchanged.
+Normal updates keep users signed in when `SESSION_SECRET` is unchanged and the
+cookie's session version still matches the user row. Sessions last 30 days;
+logout and successful reserved re-invites increment that version and revoke
+older cookies. The first rollout of session-version enforcement requires the
+explicit procedure below.
+
+## 11. Session-version rollout (required once for this release)
+
+Older JWTs have no `sv` (session version) claim. The new app rejects them by
+default. A short, explicit grace window prevents locking out the admin during
+migration; it is **not** a permanent compatibility mode.
+
+1. **Back up first.** Protect the data backup and `.env` as secrets. Confirm the
+   current admin can sign in on the old version.
+2. **Set a short expiry.** In the production `.env`, set
+   `LEGACY_SESSION_GRACE_UNTIL` to an ISO timestamp a few hours ahead, for
+   example `2026-04-01T18:00:00Z` (use the actual current date/time). Keep
+   `SESSION_SECRET` unchanged and `COOKIE_SECURE=true`. An invalid timestamp
+   refuses the boot.
+3. **Deploy the new image.** The migration adds `users.session_version`
+   defaulting to 0. During the window, a legacy cookie is accepted only while
+   its user is still at version 0 and `Date.now()` is before the expiry. New
+   cookies carry `sv` and are checked against the row on every request.
+4. **Migrate the admin first.** In `/settings`, create a reserved re-invite for
+   the admin's own existing account. Open it in a fresh browser/private window
+   and verify the new session works. Successful re-invite increments the
+   admin's version and immediately invalidates the old cookie.
+5. **Re-invite every other member.** Each person opens their own reserved link
+   once and verifies access. Do not use plain invites for existing names. A
+   valid new admin session can still mint re-invites after the grace expiry.
+6. **Remove the grace variable only after every member has verified a new
+   cookie.** Redeploy/restart with `LEGACY_SESSION_GRACE_UNTIL` empty or removed.
+   This does not invalidate new `sv` cookies. Delete stale setup/demo files and
+   protect or remove backups containing unclaimed links.
+
+**Lockout hazard:** if the admin has not verified a new cookie or saved an
+unused reserved admin re-invite before the grace expires, the old admin cookie
+stops working and no admin may remain who can mint re-invites. Do not let the
+window expire before step 4 is verified. If lockout occurs, use the offline
+reserved admin link or a secured manual DB/backup recovery; plain invite links
+cannot recover an existing account.
+
+**Rollback hazard:** rolling back to an image without session-version checks
+also rolls back logout/re-invite revocation. Old unexpired cookies may work
+again. For a security incident, rotate `SESSION_SECRET` and re-invite everyone
+rather than treating rollback as revocation.
 
 ## Troubleshooting
 
-- **`Refusing to start: SESSION_SECRET env required (>= 16 chars)`** — `.env` is
-  missing, unreadable, or `SESSION_SECRET` is too short. Fix `.env`; for systemd
-  make sure the unit's `EnvironmentFile=` path exists.
-- **Service exits immediately under systemd** — check the Node path (see step 6).
-- **Lost the first-time setup link** — for systemd:
-  `journalctl -u games-backlog | grep "setup invite link"`. If it expired, delete
-  the unused setup row or set `SETUP_INVITE_TOKEN` and restart before any user
-  has joined.
-- **Everyone got logged out** — `SESSION_SECRET` changed. Generate invites in
-  `/settings` (or set `SETUP_INVITE_TOKEN`) and have each member join again.
-- **Check it is up** — `curl -I http://localhost:3000/join` should return 200.
+- **`Refusing to start: SESSION_SECRET env required (>= 32 bytes)`** — `.env` is
+  missing/unreadable or the secret is too short. Generate a new 32-byte value
+  if this is first setup; changing an existing production secret logs everyone
+  out.
+- **Service exits immediately** — check the Node path, env file permissions,
+  setup-file write errors, and invalid env values in the service log.
+- **Lost the first-time setup link** — read `$DATA_DIR/setup-invite.txt` as the
+  service user. If absent/expired and no user has joined, restart to rewrite or
+  replace it. Do not grep logs for the token; it is not logged.
+- **Admin join succeeded but its cookie could not be set** — use the new
+  single-use recovery link in the error or read
+  `$DATA_DIR/admin-recovery-invite.txt` as the service user. The consumed link
+  cannot be retried; successful admin sign-in removes the recovery file.
+- **Everyone got logged out** — check secret rotation, the 30-day expiry,
+  session-version changes, and legacy-grace expiry. A valid admin creates
+  reserved re-invites in `/settings`. If no admin session/reserved link remains,
+  use the offline recovery path described in section 11.
+- **A member lost their session** — admin creates a reserved re-invite for that
+  member. Successful use revokes the member's older cookies.
+- **RAWG images/search do not work** — verify `RAWG_API_KEY` and outbound HTTPS
+  access to `api.rawg.io` and `media.rawg.io`. Manual game entry still works;
+  import failure does not delete the newly created game.
+- **All users share a rate-limit bucket** — verify the loopback proxy sanitizes
+  forwarded-IP headers and `TRUST_PROXY=true`; leave it false for direct clients.
+- **Check it is up** — `curl -I http://127.0.0.1:3000/join` should return 200.
