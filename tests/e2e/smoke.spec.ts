@@ -1,9 +1,8 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { BrowserContext, Page } from "@playwright/test";
-import sharp from "sharp";
 
 interface E2eState {
   baseUrl: string;
@@ -16,6 +15,18 @@ interface E2eState {
 const state = JSON.parse(
   readFileSync(join(tmpdir(), "games-backlog-e2e-state.json"), "utf-8"),
 ) as E2eState;
+const serverManifest = readFileSync(
+  join(process.cwd(), ".output/server/_ssr/ssr.mjs"),
+  "utf8",
+);
+
+function serverFnId(name: string): string {
+  const match = serverManifest.match(
+    new RegExp(`"([a-f0-9]{64})":\\s*\\{\\s*functionName: "${name}_createServerFn_handler"`),
+  );
+  if (!match) throw new Error(`Missing server function id for ${name}`);
+  return match[1]!;
+}
 
 let adminContext: BrowserContext;
 let memberContext: BrowserContext;
@@ -65,6 +76,41 @@ test.describe.serial("games-backlog smoke", () => {
     expect(sessionCookie).toBeDefined();
     expect(sessionCookie?.httpOnly).toBe(true);
     expect(sessionCookie?.secure).toBe(false);
+    expect(existsSync(join(state.dataDir, "setup-invite.txt"))).toBe(false);
+  });
+
+  test("serves security headers on public pages", async () => {
+    const response = await admin.request.get("/join");
+    expect(response.ok()).toBe(true);
+    expect(response.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+    expect(response.headers()["strict-transport-security"]).toContain("max-age=31536000");
+    expect(response.headers()["x-content-type-options"]).toBe("nosniff");
+    expect(response.headers()["x-frame-options"]).toBe("DENY");
+    expect(response.headers()["referrer-policy"]).toBe("no-referrer");
+    expect(response.headers()["permissions-policy"]).toContain("camera=()");
+  });
+
+  test("rejects cross-origin server function requests", async () => {
+    const response = await admin.request.post(`/_serverFn/${serverFnId("joinWithInvite")}`, {
+      headers: {
+        Origin: "https://attacker.invalid",
+        "x-tsr-serverfn": "true",
+      },
+      data: { data: { token: "invalid", name: "Evil" } },
+    });
+    expect(response.status()).toBe(403);
+    expect(await response.text()).toBe("Forbidden");
+  });
+
+  test("rejects request bodies over the global size cap", async () => {
+    const response = await admin.request.post(`/_serverFn/${serverFnId("joinWithInvite")}`, {
+      headers: {
+        Origin: state.baseUrl,
+        "x-tsr-serverfn": "true",
+      },
+      data: { data: { token: "x".repeat(1024 * 1024), name: "Evil" } },
+    });
+    expect(response.status()).toBe(413);
   });
 
   test("admin creates an invite link and a second member joins", async ({ browser }) => {
@@ -84,7 +130,7 @@ test.describe.serial("games-backlog smoke", () => {
     await joinViaToken(member, token, "Sam");
   });
 
-  test("both members add games with trailers and upload a screenshot", async () => {
+  test("both members add games with trailers and edit details without manual uploads", async () => {
     const doomId = await createGame(
       admin,
       DOOM,
@@ -107,32 +153,21 @@ test.describe.serial("games-backlog smoke", () => {
     await admin.goto(`/games/${auroraId}/edit`);
     await expect(admin.locator('input[name="title"]')).toHaveValue(AURORA);
     await expect(admin.locator('input[name="trailer"]')).toHaveValue("dQw4w9WgXcQ");
+    await expect(admin.locator('input[type="file"]')).toHaveCount(0);
 
     await admin.fill('input[name="maxPlayers"]', "0");
     await admin.getByRole("button", { name: "Save changes" }).click();
     await expect(admin.getByText("Maximum players must be at least 1.")).toBeVisible();
     await admin.fill('input[name="maxPlayers"]', "4");
 
-    const png = await sharp({
-      create: { width: 96, height: 54, channels: 3, background: "#8b5cf6" },
-    })
-      .png()
-      .toBuffer();
-    await admin.setInputFiles('input[aria-label="Choose screenshots to upload"]', {
-      name: "screenshot.png",
-      mimeType: "image/png",
-      buffer: png,
-    });
-    await expect(admin.getByText("1 screenshot added.")).toBeVisible();
-    await expect(admin.locator('img[alt="Game screenshot"]')).toBeVisible();
-
     await admin.getByRole("button", { name: "Save changes" }).click();
     await admin.waitForURL(new RegExp(`/games/${auroraId}$`));
     await expect(admin.getByRole("heading", { name: "Screenshots" })).toBeVisible();
+    await expect(admin.locator('img[alt="Game screenshot"]')).toHaveCount(0);
 
     await admin.goto("/backlog");
     const auroraCard = backlogCard(admin, AURORA);
-    await expect(auroraCard.locator("img").first()).toBeVisible();
+    await expect(auroraCard).toBeVisible();
   });
 
   test("both cast points on the list and vote pages; two nopes block the top game", async () => {
@@ -298,5 +333,99 @@ test.describe.serial("games-backlog smoke", () => {
       member.getByText("Vote closed — waiting for the admin to confirm the next game."),
     ).toBeVisible();
     await expect(member.getByText("The admin will confirm the next game.")).toBeVisible();
+  });
+
+  test("logout revokes old cookies and a reserved re-invite restores the member", async ({
+    browser,
+  }) => {
+    const oldCookie = (await memberContext.cookies()).find(
+      (cookie) => cookie.name === "gb_session",
+    );
+    expect(oldCookie).toBeDefined();
+
+    await member.goto("/settings");
+    await member.getByRole("button", { name: "Log out" }).click();
+    await member.waitForURL(/\/join$/);
+
+    const staleContext = await browser.newContext();
+    await staleContext.addCookies([
+      {
+        name: "gb_session",
+        value: oldCookie!.value,
+        url: state.baseUrl,
+        httpOnly: true,
+        secure: false,
+        sameSite: "Lax",
+      },
+    ]);
+    const stalePage = await staleContext.newPage();
+    await stalePage.goto("/");
+    await stalePage.waitForURL(/\/join$/);
+    await staleContext.close();
+
+    await admin.goto("/settings");
+    await admin.locator("#re-invite-member").selectOption({ label: "Sam" });
+    await admin.getByRole("button", { name: "Create re-invite link" }).click();
+    await expect(admin.getByText("New invite link")).toBeVisible();
+    const createdUrl = await admin
+      .locator("code")
+      .filter({ hasText: "/join/" })
+      .first()
+      .textContent();
+    expect(createdUrl).toContain("/join/");
+
+    await member.goto(createdUrl!);
+    await expect(member.locator('input[name="name"]')).toHaveValue("Sam");
+    await expect(member.locator('input[name="name"]')).toHaveAttribute("readonly", "");
+    await member.getByRole("button", { name: "Sign back in" }).click();
+    await member.waitForURL("/");
+    await expect(member.getByText("Signed in as Sam")).toBeVisible();
+    const newCookie = (await memberContext.cookies()).find(
+      (cookie) => cookie.name === "gb_session",
+    );
+    expect(newCookie?.value).not.toBe(oldCookie!.value);
+  });
+
+  test("surfaces invite errors and returns 429 with Retry-After at the limit", async ({
+    browser,
+  }) => {
+    await admin.goto("/settings");
+    await admin.getByRole("button", { name: "Create invite link" }).click();
+    await expect(admin.getByText(/Share it with someone new/)).toBeVisible();
+    const createdUrl = await admin
+      .locator("code")
+      .filter({ hasText: "/join/" })
+      .first()
+      .textContent();
+    expect(createdUrl).toContain("/join/");
+
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(createdUrl!);
+    await page.fill('input[name="name"]', "Alex");
+
+    async function submitDuplicate() {
+      const responsePromise = page.waitForResponse(
+        (response) =>
+          response.url().includes("/_serverFn/") && response.request().method() === "POST",
+      );
+      await page.getByRole("button", { name: "Join", exact: true }).click();
+      return responsePromise;
+    }
+
+    let limited = false;
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const response = await submitDuplicate();
+      if (response.status() === 429) {
+        expect(response.headers()["retry-after"]).toMatch(/^[1-9]\d*$/);
+        limited = true;
+        break;
+      }
+      expect(response.status()).toBe(200);
+      await expect(page.getByRole("alert")).toContainText("already in the group");
+    }
+    expect(limited).toBe(true);
+    await expect(page.getByRole("alert")).toContainText("Too many attempts. Try again in");
+    await context.close();
   });
 });
