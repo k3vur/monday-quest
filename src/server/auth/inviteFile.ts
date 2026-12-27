@@ -64,6 +64,6 @@ export function clearInviteFile(filename: string): void {
   try {
     rmSync(inviteFilePath(filename), { force: true });
   } catch {
-    console.warn(`[games-backlog] Could not remove ${filename}.`);
+    console.warn(`[mondayquest] Could not remove ${filename}.`);
   }
 }

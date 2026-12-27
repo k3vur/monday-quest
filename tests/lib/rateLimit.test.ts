@@ -9,7 +9,7 @@ describe("RateLimitError", () => {
     expect(error.status).toBe(429);
     expect(error.retryAfterSeconds).toBe(7);
     expect(error.headers.get("Retry-After")).toBe("7");
-    expect(error.headers.get("x-games-backlog-error")).toBe(
+    expect(error.headers.get("x-mondayquest-error")).toBe(
       encodeURIComponent("Too many attempts. Try again in 7 seconds."),
     );
     expect(await error.text()).toBe("Too many attempts. Try again in 7 seconds.");

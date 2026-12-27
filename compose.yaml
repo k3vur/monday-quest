@@ -1,18 +1,19 @@
 # Dev/local compose — build-and-run straight from the source tree, data in the
-# throwaway `games-backlog-data` volume. Production is separate: version-tagged
-# images rolled out by ../games-backlog-deploy/deploy.sh via that directory's
-# compose.prod.yaml (project games-backlog-prod, volume games-backlog-prod-data-v2).
+# throwaway `mondayquest-data` volume. Production is separate: the single
+# games-backlog:latest image built and rolled out by
+# ../midgar-docker/games-backlog/deploy.sh via that directory's docker-compose.yml
+# (project games-backlog-prod, volume games-backlog-prod-data-v2).
 services:
   app:
     build:
       context: .
-    image: games-backlog:dev
+    image: mondayquest:dev
     init: true
     restart: unless-stopped
     ports:
       - "3000:3000"
     volumes:
-      - games-backlog-data:/data
+      - mondayquest-data:/data
     # Optional project .env supplies SESSION_SECRET and optional vars
     # (PUBLIC_URL, COOKIE_SECURE, SETUP_INVITE_TOKEN, RAWG_API_KEY,
     # LEGACY_SESSION_GRACE_UNTIL, TRUST_PROXY).
@@ -31,4 +32,4 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:-}
 
 volumes:
-  games-backlog-data:
+  mondayquest-data:

@@ -1,4 +1,4 @@
-# MONGamedAY
+# MondayQuest
 
 A small self-hosted web app for a gaming group that finishes a game every few
 sessions and needs to pick the next one without losing its backlog to whatever

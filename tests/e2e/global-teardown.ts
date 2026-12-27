@@ -11,7 +11,7 @@ interface E2eState {
 }
 
 function readState(): E2eState | null {
-  const stateFile = join(tmpdir(), "games-backlog-e2e-state.json");
+  const stateFile = join(tmpdir(), "mondayquest-e2e-state.json");
   try {
     return JSON.parse(readFileSync(stateFile, "utf-8")) as E2eState;
   } catch {
@@ -47,7 +47,7 @@ async function globalTeardown(): Promise<void> {
     await waitForExit(state.pid);
   }
   rmSync(state.dataDir, { recursive: true, force: true });
-  unlinkSync(join(tmpdir(), "games-backlog-e2e-state.json"));
+  unlinkSync(join(tmpdir(), "mondayquest-e2e-state.json"));
 }
 
 export default globalTeardown;

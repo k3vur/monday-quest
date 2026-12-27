@@ -27,11 +27,11 @@ export function runSetupBootstrap(db: DB = getDb()): SetupBootstrapResult | null
   if (result.source === "generated") {
     writeSetupInviteFile(result.token);
     console.log(
-      `[games-backlog] First-time setup invite written to ${SETUP_INVITE_FILENAME} under DATA_DIR.`,
+      `[mondayquest] First-time setup invite written to ${SETUP_INVITE_FILENAME} under DATA_DIR.`,
     );
   } else {
     clearSetupInviteFile();
-    console.log("[games-backlog] First-time setup token from SETUP_INVITE_TOKEN is ready to use.");
+    console.log("[mondayquest] First-time setup token from SETUP_INVITE_TOKEN is ready to use.");
   }
   return result;
 }

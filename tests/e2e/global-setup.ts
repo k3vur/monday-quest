@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 const PORT = 4173;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
-const STATE_FILE = join(tmpdir(), "games-backlog-e2e-state.json");
+const STATE_FILE = join(tmpdir(), "mondayquest-e2e-state.json");
 
 interface E2eState {
   baseUrl: string;

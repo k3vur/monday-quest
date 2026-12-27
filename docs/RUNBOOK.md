@@ -47,8 +47,8 @@ pnpm build             # → .output/server/index.mjs
 pnpm start             # node --env-file-if-exists=.env .output/server/index.mjs
 ```
 
-Recommended production rollout: `../games-backlog-deploy/deploy.sh` from the
-repo checkout. The production compose file publishes only `127.0.0.1:3000`;
+Recommended production rollout: `../midgar-docker/games-backlog/deploy.sh` from
+the repo checkout. The production compose file publishes only `127.0.0.1:3000`;
 Tailscale Funnel/Serve on the host proxies to that port. A manual/systemd Node
 process listens on all interfaces by default, so use the host firewall or a
 loopback reverse proxy rather than exposing it directly.

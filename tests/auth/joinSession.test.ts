@@ -40,7 +40,7 @@ describe("issueJoinSessionCookie", () => {
       );
       expect(clear).toHaveBeenCalledTimes(2);
       expect(log).toHaveBeenCalledWith(
-        "[games-backlog] Session cookie issuance failed after join.",
+        "[mondayquest] Session cookie issuance failed after join.",
       );
       expect(log.mock.calls.flat().join(" ")).not.toContain("headers already sent");
     } finally {

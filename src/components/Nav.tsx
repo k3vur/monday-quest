@@ -11,7 +11,7 @@ export function Nav() {
     <header className="border-b border-zinc-800 bg-zinc-950 md:sticky md:top-0 md:h-screen md:w-56 md:shrink-0 md:border-r md:border-b-0">
       <div className="px-4 py-3 md:px-5 md:py-6">
         <Link to="/" className="text-base font-semibold tracking-tight text-zinc-100">
-          MON<span className="text-violet-500">Game</span>dAY
+          Monday<span className="text-violet-500">Quest</span>
         </Link>
       </div>
       <nav className="flex gap-1 overflow-x-auto px-2 pb-2 md:flex-col md:overflow-visible md:px-3 md:pb-0">

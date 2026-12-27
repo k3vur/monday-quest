@@ -238,8 +238,9 @@ Code: `src/server/entry.ts`, `src/server/rateLimit.ts`, `src/lib/rateLimit.ts`,
   then every member, and remove the variable. Do not let it expire before the
   admin has a verified new cookie or offline reserved link.
 - Back up while stopped. Protect backups as secrets and remove unclaimed invite
-  files before sharing them. A dirty checkout receives a unique dirty image tag;
-  do not overwrite a known rollback tag.
+  files before sharing them. Production keeps a single `games-backlog:latest`
+  image; rollback is a rebuild from a committed git ref, so commit before
+  deploying if that state must be rollback-able.
 - To stop public exposure, disable Funnel. To invalidate all sessions after an
   incident, rotate `SESSION_SECRET` and use reserved re-invites; do not rely on
   rolling back to an older image for revocation.

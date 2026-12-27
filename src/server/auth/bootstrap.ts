@@ -21,7 +21,7 @@ export default definePlugin(() => {
     validateAuthBootstrapConfig();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    console.error(`[games-backlog] Refusing to start: ${message}`);
+    console.error(`[mondayquest] Refusing to start: ${message}`);
     process.exit(1);
   }
   runSetupBootstrap();

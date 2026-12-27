@@ -6,9 +6,10 @@ RAWG is an optional outbound integration; there is no built-in TLS. The
 intended public/private HTTPS path is Tailscale Serve/Funnel on the host.
 
 **Docker is recommended.** The production deploy setup lives **outside this
-repo** in a sibling directory so the app repo can be public without host-specific
-config or secrets. The repo contains only the app, its `Dockerfile`, and the
-dev/local `compose.yaml`.
+repo** — in `games-backlog/` inside the private `midgar-docker` host-services
+repo, a sibling of this checkout — so the app repo can stay public without
+host-specific config or secrets. The repo contains only the app, its
+`Dockerfile`, and the dev/local `compose.yaml`.
 
 ---
 
@@ -26,48 +27,50 @@ named volume. The production compose file publishes **only
 
 ### First run — production (separate deploy directory)
 
-The deploy directory sits next to the repo checkout:
+The deploy directory lives in the private midgar-docker host-services repo,
+next to the app checkout:
 
 ```
-games-backlog-deploy/     # sibling of games-backlog, NOT in the repo
-  compose.prod.yaml       # runs image games-backlog:${GB_VERSION}
-  deploy.sh               # builds a version-tagged image + rolls out
-  env.example             # non-secret template
-  .env                    # real secrets; mode 0600; never commit
-  games-backlog.service   # legacy manual/systemd alternative
+midgar-docker/                     # private host-services repo (sibling dir)
+  games-backlog/                   # this deployment
+    docker-compose.yml             # runs the single image games-backlog:latest
+    app.env                        # real config incl. secrets; committed (repo is private)
+    deploy.sh                      # builds games-backlog:latest + rolls out
+    systemd/games-backlog.service  # legacy manual/systemd alternative
 ```
 
 First run:
 
 ```bash
-cd games-backlog-deploy
-cp env.example .env
-chmod 600 .env
-openssl rand -hex 32        # paste the output into SESSION_SECRET= in .env
+cd midgar-docker/games-backlog
+openssl rand -hex 32        # paste the output into SESSION_SECRET= in app.env
 # Set PUBLIC_URL to the HTTPS origin users will open, if known.
 ./deploy.sh                 # build + roll out; waits for health
-docker compose -f compose.prod.yaml --env-file .env exec app \
-  cat /data/setup-invite.txt
+docker compose exec app cat /data/setup-invite.txt
 ```
 
 The last command reads the protected setup file directly; the token is not in
 the container log. See section 7 before opening the link.
 
-`deploy.sh` expects the app repo at `../games-backlog`; set
-`GB_REPO=/path/to/games-backlog` if it lives elsewhere. It builds
-`games-backlog:<tag>` (from `git describe` or a UTC timestamp), writes `GB_VERSION`
-to `.env`, and starts the pinned image. A dirty checkout adds a unique
-`-dirty-<UTC timestamp>` suffix so it cannot overwrite a committed rollback tag.
-The compose file never builds. Keep the
-repo and deploy directory private until you have reviewed the public-tree audit;
-`.env` must never be copied into the repo.
+`deploy.sh` expects the app repo as a sibling checkout (`../../games-backlog`
+from the deploy directory); set `GB_REPO=/path/to/games-backlog` if it lives
+elsewhere. It builds the single production tag `games-backlog:latest` from the
+working tree and rolls it out; the built image carries `revision`/`version`
+labels (visible via `./deploy.sh status`) recording what it was built from.
+There are no kept per-deploy image tags — `rollback <git-ref>` rebuilds
+`latest` from a committed tag or commit, so a dirty (uncommitted) deploy state
+cannot be rolled back to; commit first if that exact state must be
+rollback-able. The compose file never builds. Real config including secrets is
+committed in `app.env` — deliberate,
+because midgar-docker is a private credentials-holding repo; never make that
+repo public without rotating `app.env` first.
 
-| Thing | Dev (repo root `compose.yaml`) | Production (`games-backlog-deploy/`) |
+| Thing | Dev (repo root `compose.yaml`) | Production (`midgar-docker/games-backlog/`) |
 |---|---|---|
-| Image | `games-backlog:dev` (built on the fly) | `games-backlog:<version>` (pinned) |
+| Image | `games-backlog:dev` (built on the fly) | `games-backlog:latest` (single tag, built by `deploy.sh`) |
 | Compose project | default (`games-backlog`) | `games-backlog-prod` |
 | Data volume | `games-backlog-data` | `games-backlog-prod-data-v2` |
-| Env | repo `.env` | `games-backlog-deploy/.env` |
+| Env | repo `.env` | `midgar-docker/games-backlog/app.env` (committed) |
 | Host port | `3000:3000` (LAN/dev only; firewall it) | `127.0.0.1:3000:3000` |
 
 If an old manual service listens on port 3000, stop it first:
@@ -76,15 +79,14 @@ If an old manual service listens on port 3000, stop it first:
 ### Everyday
 
 ```bash
-cd games-backlog-deploy
-./deploy.sh                  # new version: build, roll out, wait healthy
-./deploy.sh status           # service state + kept image tags
-docker compose -f compose.prod.yaml --env-file .env logs -f app
-./deploy.sh rollback <tag>   # return to a previously deployed image
+cd midgar-docker/games-backlog
+./deploy.sh                  # new version: build latest, roll out, wait healthy
+./deploy.sh status           # service state + running image revision
+docker compose logs -f app
+./deploy.sh rollback <ref>   # rebuild latest from a git tag/commit and roll out
 ```
 
-The script keeps the last 5 image tags (`KEEP=3 ./deploy.sh` changes this;
-`KEEP=0` disables pruning). The image runs as a non-root user and has a
+The image runs as a non-root user and has a
 healthcheck on `/`. Migrations run automatically on first database access.
 
 **Rollback warning:** an image from before session-version enforcement does not
@@ -137,8 +139,8 @@ pnpm install --frozen-lockfile
 ## 3. Configure `.env`
 
 ```bash
-cd /opt/games-backlog       # or cd games-backlog-deploy for production Docker
-cp .env.example .env        # use env.example in the deploy directory there
+cd /opt/games-backlog       # manual/systemd alternative only
+cp .env.example .env
 chmod 600 .env
 openssl rand -hex 32        # paste into SESSION_SECRET=
 ```
@@ -146,6 +148,8 @@ openssl rand -hex 32        # paste into SESSION_SECRET=
 `SESSION_SECRET` must contain at least **32 UTF-8 bytes**; the app refuses to
 boot otherwise. Keep it stable across restarts. Rotating it invalidates every
 session and requires re-invites. Never commit or publicly post `.env`.
+(Production Docker instead keeps its config in
+`midgar-docker/games-backlog/app.env`, committed to that private repo.)
 
 | Variable | Required | Meaning |
 |---|---|---|
@@ -191,7 +195,7 @@ not need `SESSION_SECRET`; running the server does.
 The unit template ships in the deploy directory, not the repo:
 
 ```bash
-sudo cp ../games-backlog-deploy/games-backlog.service /etc/systemd/system/games-backlog.service
+sudo cp ../midgar-docker/games-backlog/systemd/games-backlog.service /etc/systemd/system/games-backlog.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now games-backlog
 sudo systemctl status games-backlog
@@ -306,19 +310,21 @@ sudo tar czf ~/games-backlog-backup-$(date +%F).tar.gz -C /opt/games-backlog dat
 sudo systemctl start games-backlog
 ```
 
-Production Docker example (run from a private backup directory):
+Production Docker example (run from `midgar-docker/games-backlog`, a private
+checkout):
 
 ```bash
-docker compose -f compose.prod.yaml --env-file .env stop app
+docker compose stop app
 docker run --rm -v games-backlog-prod-data-v2:/data -v "$PWD":/backup alpine \
   tar czf /backup/games-backlog-data.tar.gz -C /data .
-docker compose -f compose.prod.yaml --env-file .env start app
+docker compose start app
 chmod 600 games-backlog-data.tar.gz
 ```
 
 Restore by stopping the app, replacing the data directory/volume contents, and
-restarting. Back up `.env` separately and securely because it contains
-`SESSION_SECRET` and possibly other credentials. A backup also contains session
+restarting. Back up the manual setup's `.env` separately and securely because
+it contains `SESSION_SECRET` and possibly other credentials; production Docker
+config (`app.env`) is carried by the private midgar-docker repo. A backup also contains session
 version state; restoring an older DB can make previously revoked, unexpired
 cookies valid again.
 

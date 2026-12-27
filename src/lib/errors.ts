@@ -1,4 +1,4 @@
-export const CLIENT_ERROR_HEADER = "x-games-backlog-error";
+export const CLIENT_ERROR_HEADER = "x-mondayquest-error";
 
 export function clientErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof Response) {

@@ -203,17 +203,19 @@ tests/               # mirrors src structure by domain
 
 Production runs in Docker. This repo contains only the app plus the dev/local
 compose (root `compose.yaml`, image `games-backlog:dev`); the production deploy
-setup (`compose.prod.yaml`, `deploy.sh`, `env.example`) lives **outside the
-repo** in a sibling directory, `../games-backlog-deploy`, so the repo can be
-pushed publicly without deploy configs. Deploy from the repo with one command:
-`../games-backlog-deploy/deploy.sh` (builds a version-tagged `games-backlog:<tag>`
-image from this checkout, then rolls out with `up -d --wait`; rollback:
-`../games-backlog-deploy/deploy.sh rollback <tag>`). If the repo isn't at the
-sibling path, set `GB_REPO=<path>`. Production: compose project
-`games-backlog-prod`, data volume `games-backlog-prod-data-v2`, secrets in
-`games-backlog-deploy/.env`. The previous `games-backlog-prod-data` volume is
-retained outside the app for recovery; do not delete it. Production publishes
-only `127.0.0.1:3000`, uses `COOKIE_SECURE=true`, and expects Tailscale
-Funnel/Serve on the host to proxy to that loopback port. Full instructions in
-`docs/DEPLOY.md`; operational notes in `docs/RUNBOOK.md`; host-specific Funnel
-steps in `../games-backlog-deploy/TAILSCALE-FUNNEL.md`.
+setup (`docker-compose.yml`, `app.env`, `deploy.sh`) lives **outside the repo**
+in `../midgar-docker/games-backlog` (private host-services repo), so the app
+repo can be pushed publicly without deploy configs or secrets. Deploy from the
+repo with one command: `../midgar-docker/games-backlog/deploy.sh` (builds the
+single `games-backlog:latest` image from this checkout, then rolls out with
+`up -d --wait`; rollback: `../midgar-docker/games-backlog/deploy.sh rollback
+<git-ref>` — it rebuilds latest from a committed tag or commit). If the repo
+isn't at the sibling path, set `GB_REPO=<path>`.
+Production: compose project `games-backlog-prod`, data volume
+`games-backlog-prod-data-v2`, config incl. secrets committed in
+`midgar-docker/games-backlog/app.env`. The previous `games-backlog-prod-data`
+volume is retained outside the app for recovery; do not delete it. Production
+publishes only `127.0.0.1:3000`, uses `COOKIE_SECURE=true`, and expects
+Tailscale Funnel/Serve on the host to proxy to that loopback port. Full
+instructions in `docs/DEPLOY.md`; operational notes in `docs/RUNBOOK.md`;
+host-specific Funnel steps in `../midgar-docker/games-backlog/TAILSCALE-FUNNEL.md`.

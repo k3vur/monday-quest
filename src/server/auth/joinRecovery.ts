@@ -23,7 +23,7 @@ export function createAdminJoinRecovery(db: DB, user: UserRow): string {
     writeInviteFile(ADMIN_RECOVERY_INVITE_FILENAME, recovery.id);
   } catch {
     // The same new link is returned to the join client as a fallback.
-    console.error("[games-backlog] Could not write admin recovery invite file.");
+    console.error("[mondayquest] Could not write admin recovery invite file.");
   }
   return `${ADMIN_JOIN_COOKIE_FAILURE_MESSAGE} ${url}`;
 }

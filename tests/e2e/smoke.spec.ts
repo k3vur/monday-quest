@@ -13,7 +13,7 @@ interface E2eState {
 }
 
 const state = JSON.parse(
-  readFileSync(join(tmpdir(), "games-backlog-e2e-state.json"), "utf-8"),
+  readFileSync(join(tmpdir(), "mondayquest-e2e-state.json"), "utf-8"),
 ) as E2eState;
 const serverManifest = readFileSync(
   join(process.cwd(), ".output/server/_ssr/ssr.mjs"),
@@ -64,7 +64,7 @@ function backlogCard(page: Page, title: string) {
   return page.locator("article").filter({ hasText: title });
 }
 
-test.describe.serial("games-backlog smoke", () => {
+test.describe.serial("mondayquest smoke", () => {
   test("first admin joins via the boot setup invite link", async ({ browser }) => {
     adminContext = await browser.newContext();
     admin = await adminContext.newPage();

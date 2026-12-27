@@ -11,7 +11,7 @@ function JoinIndexPage() {
 
   return (
     <section className="mx-auto max-w-md rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
-      <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Join MONGamedAY</h1>
+      <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Join MondayQuest</h1>
       {status.hasUsers ? (
         <div className="mt-3 space-y-2 text-sm text-zinc-400">
           <p>New here? Ask the group for an invite link and open it to pick your name.</p>

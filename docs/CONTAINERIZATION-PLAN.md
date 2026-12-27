@@ -2,9 +2,9 @@
 
 > **Status: implemented.** The authoritative files are `Dockerfile`, `.dockerignore`,
 > the repo's dev/local `compose.yaml`, and `docs/DEPLOY.md`. Production deploy
-> files live outside the repo in the sibling `games-backlog-deploy/` directory.
-> This note replaces the original historical plan; do not use older revisions
-> for deployment commands or env requirements.
+> files live outside the repo in `games-backlog/` inside the private
+> `midgar-docker` host-services repo. This note replaces the original historical
+> plan; do not use older revisions for deployment commands or env requirements.
 
 ## Image
 
@@ -24,8 +24,8 @@ The multi-stage `Dockerfile` uses `node:22-slim` for build and runtime:
 
 - **Dev/local:** root `compose.yaml` builds `games-backlog:dev` and publishes
   `3000:3000` on all host interfaces for trusted, firewalled LAN use only.
-- **Production:** `../games-backlog-deploy/compose.prod.yaml` runs a pinned
-  `games-backlog:<tag>` and publishes only `127.0.0.1:3000:3000`. Tailscale
+- **Production:** `../midgar-docker/games-backlog/docker-compose.yml` runs the
+  single `games-backlog:latest` image (built by `deploy.sh`) and publishes only `127.0.0.1:3000:3000`. Tailscale
   Serve/Funnel on the host must target that exact loopback address. The
   production project is `games-backlog-prod`; its current volume is
   `games-backlog-prod-data-v2` (the previous `games-backlog-prod-data` volume is

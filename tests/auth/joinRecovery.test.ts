@@ -98,7 +98,7 @@ describe("admin join recovery", () => {
       const token = url.split("/").pop() ?? "";
       expect(url).toMatch(/^https:\/\/games\.example\.test\/join\//);
       expect(validateInviteToken(db, token)).toMatchObject({ valid: true, reservedName: "Admin" });
-      expect(log).toHaveBeenCalledWith("[games-backlog] Could not write admin recovery invite file.");
+      expect(log).toHaveBeenCalledWith("[mondayquest] Could not write admin recovery invite file.");
       expect(log.mock.calls.flat().join(" ")).not.toContain(token);
     } finally {
       log.mockRestore();

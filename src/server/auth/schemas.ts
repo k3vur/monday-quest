@@ -43,7 +43,7 @@ export function schemaValidator<TSchema extends z.ZodType>(schema: TSchema) {
   return {
     "~standard": {
       version: 1 as const,
-      vendor: "games-backlog",
+      vendor: "mondayquest",
       validate,
       types: undefined as unknown as {
         input: z.input<TSchema>;

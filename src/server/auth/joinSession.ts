@@ -31,10 +31,10 @@ export async function issueJoinSessionCookie(
         message = recover();
       } catch {
         message = JOIN_RECOVERY_FAILURE_MESSAGE;
-        console.error("[games-backlog] Could not create join recovery invite.");
+        console.error("[mondayquest] Could not create join recovery invite.");
       }
     }
-    console.error("[games-backlog] Session cookie issuance failed after join.");
+    console.error("[mondayquest] Session cookie issuance failed after join.");
     throw new BadRequestError(message);
   }
 }

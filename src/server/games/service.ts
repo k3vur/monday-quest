@@ -259,7 +259,7 @@ export async function createGameFor(
       await importScreenshots(db, id, userId, values.rawgId);
     } catch {
       console.error(
-        `[games-backlog] RAWG screenshot import failed for game ${id} (rawgId ${values.rawgId}).`,
+        `[mondayquest] RAWG screenshot import failed for game ${id} (rawgId ${values.rawgId}).`,
       );
     }
   }

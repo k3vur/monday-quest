@@ -68,7 +68,7 @@ describe("createGameFor with RAWG data", () => {
         rawgId: 361,
       });
       expect(log).toHaveBeenCalledWith(
-        `[games-backlog] RAWG screenshot import failed for game ${id} (rawgId 361).`,
+        `[mondayquest] RAWG screenshot import failed for game ${id} (rawgId 361).`,
       );
       expect(log.mock.calls.flat().join(" ")).not.toContain("sensitive URL");
     } finally {

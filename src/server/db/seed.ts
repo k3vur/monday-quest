@@ -282,7 +282,7 @@ if (entryUrl === import.meta.url) {
     });
     console.log("Seeded database with demo data.");
     console.log(
-      `[games-backlog] Demo invite link written to ${DEMO_INVITE_FILENAME} under DATA_DIR.`,
+      `[mondayquest] Demo invite link written to ${DEMO_INVITE_FILENAME} under DATA_DIR.`,
     );
   } catch (error) {
     if (inviteFileWritten) clearInviteFile(DEMO_INVITE_FILENAME);
