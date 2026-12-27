@@ -27,7 +27,7 @@ describe("ensureOpenRound", () => {
     expect(first.openedAt).toBeInstanceOf(Date);
     const second = await ensureOpenRound(db);
     expect(second.id).toBe(first.id);
-    expect(db.select().from(rounds).all()).toHaveLength(1);
+    expect(await db.select().from(rounds).all()).toHaveLength(1);
   });
 });
 
@@ -65,14 +65,14 @@ describe("closeRound", () => {
       { gameId: "gZero", score: 0, flagCount: 0 },
     ]);
 
-    const round = db.select().from(rounds).where(eq(rounds.id, "r1")).get();
+    const round = await db.select().from(rounds).where(eq(rounds.id, "r1")).get();
     expect(round?.status).toBe("picking");
     expect(round?.closedReason).toBe("finish");
     expect(round?.triggeredBy).toBeNull();
     expect(round?.closedAt).toBeInstanceOf(Date);
     expect(JSON.parse(round?.standingsJson ?? "[]")).toEqual(closed?.standings);
 
-    const activeAfter = db
+    const activeAfter = await db
       .select()
       .from(casts)
       .where(eq(casts.status, "active"))
@@ -93,7 +93,7 @@ describe("closeRound", () => {
     createGame(db, "g1");
     createRound(db, "r1", "open");
     await closeRound(db, "forced", "admin-1");
-    const round = db.select().from(rounds).where(eq(rounds.id, "r1")).get();
+    const round = await db.select().from(rounds).where(eq(rounds.id, "r1")).get();
     expect(round?.status).toBe("picking");
     expect(round?.closedReason).toBe("forced");
     expect(round?.triggeredBy).toBe("admin-1");
@@ -103,10 +103,10 @@ describe("closeRound", () => {
     const db = createTestDb();
     createGame(db, "g1");
     expect(await closeRound(db, "finish")).toBeNull();
-    expect(db.select().from(rounds).all()).toHaveLength(0);
+    expect(await db.select().from(rounds).all()).toHaveLength(0);
     createRound(db, "rPick", "picking");
     expect(await closeRound(db, "forced", "admin-1")).toBeNull();
-    expect(db.select().from(rounds).all()).toHaveLength(1);
+    expect(await db.select().from(rounds).all()).toHaveLength(1);
   });
 });
 
@@ -126,7 +126,7 @@ describe("preSelectedGameId", () => {
     insertFlag(db, "gEligible", "u1");
 
     await closeRound(db, "finish");
-    const round = db.select().from(rounds).where(eq(rounds.id, "r1")).get();
+    const round = await db.select().from(rounds).where(eq(rounds.id, "r1")).get();
     expect(await preSelectedGameId(db, round!)).toBe("gEligible");
   });
 
@@ -139,7 +139,7 @@ describe("preSelectedGameId", () => {
       "picking",
       { standingsJson: JSON.stringify([{ gameId: "g1", score: 4, flagCount: 2 }]) },
     );
-    const round = db.select().from(rounds).where(eq(rounds.id, "r1")).get();
+    const round = await db.select().from(rounds).where(eq(rounds.id, "r1")).get();
     expect(await preSelectedGameId(db, round!)).toBeNull();
   });
 });
@@ -185,27 +185,27 @@ describe("confirmPick", () => {
     const db = createTestDb();
     await seedPickingRound(db);
 
-    const roundBeforePick = db.select().from(rounds).where(eq(rounds.id, "r1")).get();
+    const roundBeforePick = await db.select().from(rounds).where(eq(rounds.id, "r1")).get();
     expect(await preSelectedGameId(db, roundBeforePick!)).toBe("gEligible");
 
     const result = await confirmPick(db, "gEligible");
     expect(result.winnerGameId).toBe("gEligible");
     expect(result.newRoundId).not.toBe("r1");
 
-    const winner = db.select().from(games).where(eq(games.id, "gEligible")).get();
+    const winner = await db.select().from(games).where(eq(games.id, "gEligible")).get();
     expect(winner?.status).toBe("chosen");
     expect(winner?.decidedAt).toBeInstanceOf(Date);
-    const otherGame = db.select().from(games).where(eq(games.id, "gOdd")).get();
+    const otherGame = await db.select().from(games).where(eq(games.id, "gOdd")).get();
     expect(otherGame?.status).toBe("backlog");
 
-    const oldRound = db.select().from(rounds).where(eq(rounds.id, "r1")).get();
+    const oldRound = await db.select().from(rounds).where(eq(rounds.id, "r1")).get();
     expect(oldRound?.status).toBe("done");
     expect(oldRound?.winnerGameId).toBe("gEligible");
-    const newRound = db.select().from(rounds).where(eq(rounds.id, result.newRoundId)).get();
+    const newRound = await db.select().from(rounds).where(eq(rounds.id, result.newRoundId)).get();
     expect(newRound?.status).toBe("open");
     expect(newRound?.openedAt).toBeInstanceOf(Date);
 
-    const allCasts = db.select().from(casts).all();
+    const allCasts = await db.select().from(casts).all();
     const byId = new Map(allCasts.map((cast) => [cast.id, cast]));
 
     for (const winnerCastId of ["cElig1", "cElig2"]) {
@@ -261,14 +261,14 @@ describe("confirmPick", () => {
     insertFlag(db, "gBlocked", "u2");
     await closeRound(db, "forced", "u1");
 
-    const round = db.select().from(rounds).where(eq(rounds.id, "r1")).get();
+    const round = await db.select().from(rounds).where(eq(rounds.id, "r1")).get();
     expect(await preSelectedGameId(db, round!)).toBe("gEligible");
 
     const result = await confirmPick(db, "gBlocked");
     expect(result.winnerGameId).toBe("gBlocked");
-    expect(db.select().from(games).where(eq(games.id, "gBlocked")).get()?.status).toBe("chosen");
-    expect(db.select().from(casts).where(eq(casts.id, "c1")).get()?.status).toBe("consumed");
-    expect(db.select().from(casts).where(eq(casts.id, "c2")).get()).toMatchObject({
+    expect((await db.select().from(games).where(eq(games.id, "gBlocked")).get())?.status).toBe("chosen");
+    expect((await db.select().from(casts).where(eq(casts.id, "c1")).get())?.status).toBe("consumed");
+    expect(await db.select().from(casts).where(eq(casts.id, "c2")).get()).toMatchObject({
       points: 1,
       carried: true,
       roundId: result.newRoundId,
@@ -291,10 +291,10 @@ describe("confirmPick", () => {
     await expect(confirmPick(db, "gFinished")).rejects.toThrow(/Only backlog games/);
     await expect(confirmPick(db, "missing")).rejects.toThrow(/Game not found/);
 
-    expect(db.select().from(rounds).all()).toHaveLength(1);
-    expect(db.select().from(rounds).where(eq(rounds.id, "r1")).get()?.status).toBe("picking");
-    expect(db.select().from(games).where(eq(games.id, "gBacklog")).get()?.status).toBe("backlog");
-    expect(db.select().from(casts).where(eq(casts.id, "c1")).get()?.status).toBe("active");
+    expect(await db.select().from(rounds).all()).toHaveLength(1);
+    expect((await db.select().from(rounds).where(eq(rounds.id, "r1")).get())?.status).toBe("picking");
+    expect((await db.select().from(games).where(eq(games.id, "gBacklog")).get())?.status).toBe("backlog");
+    expect((await db.select().from(casts).where(eq(casts.id, "c1")).get())?.status).toBe("active");
 
     await confirmPick(db, "gBacklog");
     await expect(confirmPick(db, "gPlaying")).rejects.toThrow(/No round is waiting/);

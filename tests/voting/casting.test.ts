@@ -29,14 +29,14 @@ describe("castPointsFor", () => {
 
     const first = await castPointsFor(db, "u1", "g1", 3);
     expect(first.unspentPoints).toBe(7);
-    const openRounds = db.select().from(rounds).all();
+    const openRounds = await db.select().from(rounds).all();
     expect(openRounds).toHaveLength(1);
     expect(openRounds[0]?.status).toBe("open");
 
     const second = await castPointsFor(db, "u1", "g1", 2);
     expect(second.unspentPoints).toBe(5);
 
-    const rows = db.select().from(casts).all();
+    const rows = await db.select().from(casts).all();
     expect(rows).toHaveLength(2);
     expect(rows.every((cast) => cast.roundId === openRounds[0]?.id)).toBe(true);
     expect(rows.every((cast) => cast.status === "active" && !cast.carried)).toBe(true);
@@ -54,8 +54,8 @@ describe("castPointsFor", () => {
     for (const gameId of ["gChosen", "gPlaying", "gFinished"]) {
       await expect(castPointsFor(db, "u1", gameId, 2)).rejects.toThrow(/Only backlog games/);
     }
-    expect(db.select().from(casts).all()).toHaveLength(0);
-    expect(db.select().from(rounds).all()).toHaveLength(0);
+    expect(await db.select().from(casts).all()).toHaveLength(0);
+    expect(await db.select().from(rounds).all()).toHaveLength(0);
   });
 
   it("rejects casts while the round is picking", async () => {
@@ -66,8 +66,8 @@ describe("castPointsFor", () => {
     await closeRound(db, "finish");
 
     await expect(castPointsFor(db, "u1", "g1", 1)).rejects.toThrow(/Voting is closed/);
-    expect(db.select().from(casts).all()).toHaveLength(0);
-    const round = db.select().from(rounds).where(eq(rounds.id, "r1")).get();
+    expect(await db.select().from(casts).all()).toHaveLength(0);
+    const round = await db.select().from(rounds).where(eq(rounds.id, "r1")).get();
     expect(round?.status).toBe("picking");
 
     const state = await getRoundStateFor(db, "u1");
@@ -132,7 +132,7 @@ describe("castPointsFor", () => {
     await expect(castPointsFor(db, "u1", "g1", 0)).rejects.toThrow(/at least 1 point/);
     await expect(castPointsFor(db, "u1", "g1", -2)).rejects.toThrow(/at least 1 point/);
     await expect(castPointsFor(db, "u1", "g1", 1.5)).rejects.toThrow(/at least 1 point/);
-    expect(db.select().from(casts).all()).toHaveLength(0);
+    expect(await db.select().from(casts).all()).toHaveLength(0);
   });
 });
 
@@ -147,11 +147,11 @@ describe("revokePointsFor", () => {
     const second = await castPointsFor(db, "u1", "g2", 2);
     expect(second.unspentPoints).toBe(5);
 
-    const firstCast = db.select().from(casts).where(eq(casts.gameId, "g1")).get()!;
+    const firstCast = (await db.select().from(casts).where(eq(casts.gameId, "g1")).get())!;
     const revoked = await revokePointsFor(db, "u1", firstCast.id);
     expect(revoked.unspentPoints).toBe(8);
 
-    const row = db.select().from(casts).where(eq(casts.id, firstCast.id)).get();
+    const row = await db.select().from(casts).where(eq(casts.id, firstCast.id)).get();
     expect(row?.status).toBe("revoked");
     expect(row?.revokedAt).toBeInstanceOf(Date);
     expect(await computeUnspentPoints(db, "u1")).toBe(8);
@@ -170,7 +170,7 @@ describe("revokePointsFor", () => {
 
     expect(await getUnspentPoints(db, "u1")).toBe(8);
     expect((await revokePointsFor(db, "u1", "cCarried")).unspentPoints).toBe(8);
-    expect(db.select().from(casts).where(eq(casts.id, "cCarried")).get()?.status).toBe("revoked");
+    expect((await db.select().from(casts).where(eq(casts.id, "cCarried")).get())?.status).toBe("revoked");
 
     expect((await getRoundStateFor(db, "u1")).ranked.find((game) => game.id === "g1")?.score).toBe(0);
     expect((await revokePointsFor(db, "u1", "cFresh")).unspentPoints).toBe(10);
@@ -189,11 +189,11 @@ describe("revokePointsFor", () => {
     await expect(revokePointsFor(db, "u2", "cU1")).rejects.toThrow(/Cast not found/);
     await expect(revokePointsFor(db, "u1", "missing")).rejects.toThrow(/Cast not found/);
     await expect(revokePointsFor(db, "u1", "cConsumed")).rejects.toThrow(/no longer be revoked/);
-    expect(db.select().from(casts).where(eq(casts.id, "cU1")).get()?.status).toBe("active");
+    expect((await db.select().from(casts).where(eq(casts.id, "cU1")).get())?.status).toBe("active");
 
     await closeRound(db, "finish");
     await expect(revokePointsFor(db, "u1", "cU1")).rejects.toThrow(/Voting is closed/);
-    expect(db.select().from(casts).where(eq(casts.id, "cU1")).get()?.status).toBe("active");
+    expect((await db.select().from(casts).where(eq(casts.id, "cU1")).get())?.status).toBe("active");
   });
 });
 
@@ -208,7 +208,7 @@ describe("uncastPointFor", () => {
     expect((await uncastPointFor(db, "u1", "g1")).unspentPoints).toBe(9);
     expect((await uncastPointFor(db, "u1", "g1")).unspentPoints).toBe(10);
 
-    const rows = db.select().from(casts).all();
+    const rows = await db.select().from(casts).all();
     expect(rows).toHaveLength(1);
     expect(rows[0]?.status).toBe("revoked");
     expect(rows[0]?.revokedAt).toBeInstanceOf(Date);
@@ -223,9 +223,9 @@ describe("uncastPointFor", () => {
     insertCast(db, { id: "cCarried", userId: "u1", gameId: "g1", roundId: "r1", points: 2, carried: true });
 
     expect((await uncastPointFor(db, "u1", "g1")).unspentPoints).toBe(10);
-    expect(db.select().from(casts).where(eq(casts.id, "cCarried")).get()?.points).toBe(1);
+    expect((await db.select().from(casts).where(eq(casts.id, "cCarried")).get())?.points).toBe(1);
     expect((await uncastPointFor(db, "u1", "g1")).unspentPoints).toBe(10);
-    expect(db.select().from(casts).where(eq(casts.id, "cCarried")).get()?.status).toBe("revoked");
+    expect((await db.select().from(casts).where(eq(casts.id, "cCarried")).get())?.status).toBe("revoked");
   });
 
   it("prefers reducing fresh casts before carried ones", async () => {
@@ -237,8 +237,8 @@ describe("uncastPointFor", () => {
     insertCast(db, { id: "cFresh", userId: "u1", gameId: "g1", roundId: "r1", points: 1 });
 
     expect((await uncastPointFor(db, "u1", "g1")).unspentPoints).toBe(10);
-    expect(db.select().from(casts).where(eq(casts.id, "cFresh")).get()?.status).toBe("revoked");
-    expect(db.select().from(casts).where(eq(casts.id, "cCarried")).get()?.points).toBe(3);
+    expect((await db.select().from(casts).where(eq(casts.id, "cFresh")).get())?.status).toBe("revoked");
+    expect((await db.select().from(casts).where(eq(casts.id, "cCarried")).get())?.points).toBe(3);
   });
 });
 

@@ -83,7 +83,7 @@ describe("importRawgScreenshots", () => {
     expect(fetchImage).toHaveBeenCalledTimes(2);
     expect(fetchImage.mock.calls[0]?.[0]).toBe(urls[0]);
     expect(fetchImage.mock.calls[0]?.[1]).toBeGreaterThan(0);
-    const rows = db.select().from(screenshots).where(eq(screenshots.gameId, "game-1")).all();
+    const rows = await db.select().from(screenshots).where(eq(screenshots.gameId, "game-1")).all();
     expect(rows).toHaveLength(2);
     for (const row of rows) {
       expect(row.uploadedBy).toBe("user-1");
@@ -121,7 +121,7 @@ describe("importRawgScreenshots", () => {
     await expect(
       importRawgScreenshots(db, "game-1", "user-1", 3498, options(urls, fetchImage)),
     ).resolves.toEqual({ added: 1 });
-    expect(db.select().from(screenshots).all()).toHaveLength(1);
+    expect(await db.select().from(screenshots).all()).toHaveLength(1);
   });
 
   it("throws before fetching when the game does not exist", async () => {
@@ -161,7 +161,7 @@ describe("importRawgScreenshots", () => {
     const results = await Promise.all([first, second]);
 
     expect(results.map((result) => result.added).sort()).toEqual([0, 1]);
-    expect(db.select().from(screenshots).all()).toHaveLength(MAX_SCREENSHOTS_PER_GAME);
+    expect(await db.select().from(screenshots).all()).toHaveLength(MAX_SCREENSHOTS_PER_GAME);
   });
 
   it("rechecks game existence in the insert transaction and cleans up after deletion", async () => {
@@ -181,7 +181,7 @@ describe("importRawgScreenshots", () => {
         options(["https://media.rawg.io/cover.jpg"], fetchImage),
       ),
     ).rejects.toThrow(/game not found/i);
-    expect(db.select().from(screenshots).all()).toHaveLength(0);
+    expect(await db.select().from(screenshots).all()).toHaveLength(0);
     expect(await mediaUsageBytes()).toBe(0);
   });
 
@@ -218,8 +218,8 @@ describe("importRawgScreenshots", () => {
     await Promise.all([importing, deleting]);
 
     expect(removeMedia).toHaveBeenCalledWith("game-1");
-    expect(db.select().from(games).all()).toHaveLength(0);
-    expect(db.select().from(screenshots).all()).toHaveLength(0);
+    expect(await db.select().from(games).all()).toHaveLength(0);
+    expect(await db.select().from(screenshots).all()).toHaveLength(0);
     expect(await mediaUsageBytes()).toBe(0);
   });
 
@@ -238,7 +238,7 @@ describe("importRawgScreenshots", () => {
     );
 
     expect(result).toEqual({ added: 0 });
-    expect(db.select().from(screenshots).all()).toHaveLength(0);
+    expect(await db.select().from(screenshots).all()).toHaveLength(0);
     expect(await mediaUsageBytes()).toBe(0);
   });
 

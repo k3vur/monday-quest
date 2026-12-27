@@ -1,10 +1,12 @@
 import { and, asc, count, eq, ne } from "drizzle-orm";
+import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { MAX_GAMES_TOTAL } from "../../lib/config.ts";
 import { newId } from "../../lib/ids.ts";
 import type { GameDetail, GameStatus, GameSummary } from "../../lib/types.ts";
 import { ForbiddenError } from "../auth/session.ts";
 import type { SessionUser } from "../auth/session.ts";
 import type { DB } from "../db/client.ts";
+import type * as schema from "../db/schema.ts";
 import {
   casts,
   gameRatings,
@@ -229,7 +231,7 @@ export async function createGameFor(
 ): Promise<{ id: string }> {
   const id = newId();
   const maxGames = options.maxGames ?? MAX_GAMES_TOTAL;
-  await db.transaction(
+  await (db as unknown as BetterSQLite3Database<typeof schema>).transaction(
     (tx) => {
       const existing = tx.select({ total: count() }).from(games).get()?.total ?? 0;
       if (existing >= maxGames) throw new Error("The group game limit has been reached.");
@@ -296,7 +298,7 @@ export async function deleteGameFor(
     if (!existing) throw new Error("Game not found.");
     const removeMedia = options.removeMedia ?? removeGameMedia;
     await removeMedia(id);
-    await db.transaction(
+    await (db as unknown as BetterSQLite3Database<typeof schema>).transaction(
       (tx) => {
         tx.delete(casts).where(eq(casts.gameId, id)).run();
         tx.delete(vetoes).where(eq(vetoes.gameId, id)).run();
@@ -312,7 +314,7 @@ export async function deleteGameFor(
 }
 
 export async function startPlayingFor(db: DB, gameId: string): Promise<void> {
-  await db.transaction(
+  await (db as unknown as BetterSQLite3Database<typeof schema>).transaction(
     (tx) => {
       const game = tx.select().from(games).where(eq(games.id, gameId)).get();
       if (!game) throw new Error("Game not found.");
@@ -343,7 +345,7 @@ function assertValidStars(stars: number): void {
 }
 
 function upsertRating(
-  tx: DB,
+  tx: BetterSQLite3Database<typeof schema>,
   userId: string,
   gameId: string,
   stars: number,
@@ -366,7 +368,7 @@ export async function finishGameFor(
 ): Promise<FinishGameResult> {
   if (stars !== undefined) assertValidStars(stars);
 
-  return await db.transaction(
+  return await (db as unknown as BetterSQLite3Database<typeof schema>).transaction(
     (tx) => {
       const game = tx.select().from(games).where(eq(games.id, gameId)).get();
       if (!game) throw new Error("Game not found.");
@@ -398,7 +400,7 @@ export async function rateGameFor(
   stars: number,
 ): Promise<void> {
   assertValidStars(stars);
-  await db.transaction((tx) => {
+  await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
     const game = tx.select().from(games).where(eq(games.id, gameId)).get();
     if (!game) throw new Error("Game not found.");
     if (game.status !== "finished") {

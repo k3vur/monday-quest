@@ -1,7 +1,9 @@
 import { and, asc, desc, eq } from "drizzle-orm";
+import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { newId } from "../../lib/ids.ts";
 import type { GameStatus, GameSummary, SwipeCard } from "../../lib/types.ts";
 import type { DB } from "../db/client.ts";
+import type * as schema from "../db/schema.ts";
 import { casts, games, rounds, screenshots, swipes, vetoes } from "../db/schema.ts";
 import {
   castValidationError,
@@ -144,7 +146,7 @@ export async function castPointsFor(
   gameId: string,
   points: number,
 ): Promise<CastResult> {
-  return await db.transaction((tx) => {
+  return await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
     const game = tx.select().from(games).where(eq(games.id, gameId)).get();
     if (!game) throw new Error("Game not found.");
     const picking = tx
@@ -216,7 +218,7 @@ export async function revokePointsFor(
   userId: string,
   castId: string,
 ): Promise<CastResult> {
-  return await db.transaction((tx) => {
+  return await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
     const picking = tx
       .select()
       .from(rounds)
@@ -257,7 +259,7 @@ export async function uncastPointFor(
   userId: string,
   gameId: string,
 ): Promise<CastResult> {
-  return await db.transaction((tx) => {
+  return await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
     const picking = tx
       .select()
       .from(rounds)
@@ -327,7 +329,7 @@ export async function flagGameFor(
   userId: string,
   gameId: string,
 ): Promise<void> {
-  await db.transaction((tx) => {
+  await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
     const game = tx.select().from(games).where(eq(games.id, gameId)).get();
     if (!game) throw new Error("Game not found.");
     if (game.status !== "backlog") {
@@ -361,7 +363,7 @@ export async function unflagGameFor(
   userId: string,
   gameId: string,
 ): Promise<void> {
-  await db.transaction((tx) => {
+  await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
     const game = tx.select().from(games).where(eq(games.id, gameId)).get();
     if (!game) throw new Error("Game not found.");
     if (game.status !== "backlog") {
@@ -431,7 +433,7 @@ export async function recordSwipeFor(
   gameId: string,
   liked: boolean,
 ): Promise<void> {
-  await db.transaction((tx) => {
+  await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
     const game = tx.select().from(games).where(eq(games.id, gameId)).get();
     if (!game) throw new Error("Game not found.");
     if (game.status !== "backlog") {

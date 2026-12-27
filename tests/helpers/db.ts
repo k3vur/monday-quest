@@ -7,6 +7,6 @@ import * as schema from "../../src/server/db/schema.ts";
 export function createTestDb(): DB {
   const sqlite = new Database(":memory:");
   const db = drizzle(sqlite, { schema });
-  runMigrations(db);
-  return db;
+  runMigrations(db as unknown as DB);
+  return db as unknown as DB;
 }

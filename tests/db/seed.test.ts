@@ -11,29 +11,29 @@ describe("seed", () => {
 
     await seed(db, now);
 
-    const allUsers = db.select().from(users).all();
+    const allUsers = await db.select().from(users).all();
     expect(allUsers).toHaveLength(2);
     expect(allUsers[0]?.isAdmin).toBe(true);
     expect(allUsers[1]?.isAdmin).toBe(false);
 
-    const allGames = db.select().from(games).all();
+    const allGames = await db.select().from(games).all();
     expect(allGames.filter((game) => game.status === "backlog")).toHaveLength(5);
     expect(allGames.filter((game) => game.status === "playing")).toHaveLength(1);
     expect(allGames.filter((game) => game.status === "finished")).toHaveLength(1);
 
     const finished = allGames.find((game) => game.status === "finished")!;
-    const finishedRatings = db.select().from(gameRatings).where(eq(gameRatings.gameId, finished.id)).all();
+    const finishedRatings = await db.select().from(gameRatings).where(eq(gameRatings.gameId, finished.id)).all();
     expect(finishedRatings).toHaveLength(2);
 
-    const openRounds = db.select().from(rounds).where(eq(rounds.status, "open")).all();
+    const openRounds = await db.select().from(rounds).where(eq(rounds.status, "open")).all();
     expect(openRounds).toHaveLength(1);
 
-    const allCasts = db.select().from(casts).all();
+    const allCasts = await db.select().from(casts).all();
     expect(allCasts.length).toBeGreaterThan(0);
     expect(allCasts.every((cast) => cast.status === "active")).toBe(true);
     expect(allCasts.every((cast) => cast.roundId === openRounds[0]!.id)).toBe(true);
 
-    const allFlags = db.select().from(vetoes).all();
+    const allFlags = await db.select().from(vetoes).all();
     expect(allFlags).toHaveLength(2);
 
     await expect(seed(db, now)).rejects.toThrow(/refusing to seed/i);
@@ -50,8 +50,8 @@ describe("seed", () => {
       }),
     ).rejects.toThrow(/disk full/);
 
-    expect(db.select().from(users).all()).toHaveLength(0);
-    expect(db.select().from(games).all()).toHaveLength(0);
-    expect(db.select().from(inviteTokens).all()).toHaveLength(0);
+    expect(await db.select().from(users).all()).toHaveLength(0);
+    expect(await db.select().from(games).all()).toHaveLength(0);
+    expect(await db.select().from(inviteTokens).all()).toHaveLength(0);
   });
 });

@@ -43,19 +43,19 @@ afterEach(() => {
   rmSync(tempDir, { recursive: true, force: true });
 });
 
-function dbWithAdmin() {
+async function dbWithAdmin() {
   const db = createTestDb();
   db.insert(users)
     .values({ id: "admin-1", name: "Admin", isAdmin: true, createdAt: new Date() })
     .run();
-  const admin = db.select().from(users).get();
+  const admin = await db.select().from(users).get();
   if (!admin) throw new Error("missing test admin");
   return { db, admin };
 }
 
 describe("admin join recovery", () => {
   it("writes a protected, single-use reserved link for the same admin", async () => {
-    const { db, admin } = dbWithAdmin();
+    const { db, admin } = await dbWithAdmin();
     const message = await createAdminJoinRecovery(db, admin);
     const path = adminRecoveryInviteFilePath();
     const url = readFileSync(path, "utf8").trim();
@@ -76,18 +76,18 @@ describe("admin join recovery", () => {
     expect(existsSync(path)).toBe(false);
   });
 
-  it("offers automatic recovery only to admins", () => {
-    const { db, admin } = dbWithAdmin();
+  it("offers automatic recovery only to admins", async () => {
+    const { db, admin } = await dbWithAdmin();
     expect(joinRecoveryFor(db, admin)).toBeTypeOf("function");
     db.update(users).set({ isAdmin: false }).run();
-    const member = db.select().from(users).get();
+    const member = await db.select().from(users).get();
     if (!member) throw new Error("missing test member");
     expect(joinRecoveryFor(db, member)).toBeUndefined();
     expect(existsSync(adminRecoveryInviteFilePath())).toBe(false);
   });
 
   it("returns the new link without logging it if the recovery file cannot be written", async () => {
-    const { db, admin } = dbWithAdmin();
+    const { db, admin } = await dbWithAdmin();
     const blocked = join(tempDir, "not-a-directory");
     writeFileSync(blocked, "file");
     process.env.DATA_DIR = blocked;

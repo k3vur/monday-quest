@@ -1,10 +1,12 @@
 import { count } from "drizzle-orm";
+import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { INVITE_TTL_DAYS } from "../../lib/config.ts";
 import { newId } from "../../lib/ids.ts";
 import { casts, gameRatings, games, inviteTokens, rounds, users, vetoes } from "./schema.ts";
 import type { DB } from "./client.ts";
+import type * as schema from "./schema.ts";
 import { getDb } from "./client.ts";
 import { clearInviteFile, writeInviteFile } from "../auth/inviteFile.ts";
 
@@ -33,7 +35,7 @@ export async function seed(
     throw new Error("Database already has users; refusing to seed.");
   }
 
-  return await db.transaction((tx) => {
+  return await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
     const adminId = newId();
     const memberId = newId();
 

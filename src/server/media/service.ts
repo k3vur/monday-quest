@@ -2,6 +2,7 @@ import type { Dirent } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { and, asc, count, eq } from "drizzle-orm";
+import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import {
   MAX_IMPORT_BYTES,
   MAX_MEDIA_BYTES_TOTAL,
@@ -11,6 +12,7 @@ import { newId } from "../../lib/ids.ts";
 import { ForbiddenError } from "../auth/session.ts";
 import type { SessionUser } from "../auth/session.ts";
 import type { DB } from "../db/client.ts";
+import type * as schema from "../db/schema.ts";
 import { games, screenshots } from "../db/schema.ts";
 import { fetchRawgImage, getRawgGameImageUrls } from "../rawg/service.ts";
 import {
@@ -132,7 +134,7 @@ async function importRawgScreenshotsLocked(
   if (processed.length === 0) return { added: 0 };
   let inserted: ProcessedScreenshot[] = [];
   try {
-    await db.transaction(
+    await (db as unknown as BetterSQLite3Database<typeof schema>).transaction(
       (tx) => {
         const game = tx.select({ id: games.id }).from(games).where(eq(games.id, gameId)).get();
         if (!game) throw new Error("Game not found.");

@@ -153,7 +153,7 @@ describe("session tokens", () => {
     await incrementSessionVersion(db, "member-1");
 
     expect(await resolveSession(db, oldToken)).toBeNull();
-    expect(db.select().from(users).where(eq(users.id, "member-1")).get()?.sessionVersion).toBe(1);
+    expect((await db.select().from(users).where(eq(users.id, "member-1")).get())?.sessionVersion).toBe(1);
     const newToken = await createSessionToken({
       id: "member-1",
       name: "Sam",

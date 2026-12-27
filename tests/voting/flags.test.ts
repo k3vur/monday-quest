@@ -22,11 +22,11 @@ describe("flagGameFor and unflagGameFor", () => {
 
     await flagGameFor(db, "u1", "g1");
     await flagGameFor(db, "u1", "g1");
-    expect(db.select().from(vetoes).all()).toHaveLength(1);
+    expect(await db.select().from(vetoes).all()).toHaveLength(1);
 
     await unflagGameFor(db, "u1", "g1");
     await unflagGameFor(db, "u1", "g1");
-    expect(db.select().from(vetoes).all()).toHaveLength(0);
+    expect(await db.select().from(vetoes).all()).toHaveLength(0);
   });
 
   it("only allows flagging backlog games", async () => {
@@ -41,7 +41,7 @@ describe("flagGameFor and unflagGameFor", () => {
       await expect(unflagGameFor(db, "u1", gameId)).rejects.toThrow(/Only backlog games/);
     }
     await expect(flagGameFor(db, "u1", "missing")).rejects.toThrow(/Game not found/);
-    expect(db.select().from(vetoes).all()).toHaveLength(0);
+    expect(await db.select().from(vetoes).all()).toHaveLength(0);
   });
 
   it("enforces the limit of two active flags per member and frees slots on unflag", async () => {
@@ -56,22 +56,24 @@ describe("flagGameFor and unflagGameFor", () => {
     await flagGameFor(db, "u1", "g1");
     await flagGameFor(db, "u1", "g2");
     await expect(flagGameFor(db, "u1", "g3")).rejects.toThrow(/at most 2 games/);
-    expect(db.select().from(vetoes).all()).toHaveLength(2);
+    expect(await db.select().from(vetoes).all()).toHaveLength(2);
 
     await flagGameFor(db, "u1", "g1");
-    expect(db.select().from(vetoes).all()).toHaveLength(2);
+    expect(await db.select().from(vetoes).all()).toHaveLength(2);
 
     await flagGameFor(db, "u2", "g3");
     await unflagGameFor(db, "u1", "g1");
     await flagGameFor(db, "u1", "g3");
-    expect(db.select().from(vetoes).all()).toHaveLength(3);
+    expect(await db.select().from(vetoes).all()).toHaveLength(3);
     await expect(flagGameFor(db, "u1", "g4")).rejects.toThrow(/at most 2 games/);
 
     expect(
-      db
-        .select()
-        .from(vetoes)
-        .all()
+      (
+        await db
+          .select()
+          .from(vetoes)
+          .all()
+      )
         .filter((veto) => veto.gameId === "g3")
         .map((veto) => veto.userId)
         .sort(),
@@ -80,10 +82,12 @@ describe("flagGameFor and unflagGameFor", () => {
     await unflagGameFor(db, "u1", "g2");
     await flagGameFor(db, "u1", "g4");
     expect(
-      db
-        .select()
-        .from(vetoes)
-        .all()
+      (
+        await db
+          .select()
+          .from(vetoes)
+          .all()
+      )
         .filter((veto) => veto.userId === "u1")
         .map((veto) => veto.gameId)
         .sort(),

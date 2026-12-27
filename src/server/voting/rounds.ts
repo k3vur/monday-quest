@@ -1,7 +1,9 @@
 import { and, desc, eq } from "drizzle-orm";
+import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { BUDGET_PER_ROUND } from "../../lib/config.ts";
 import { newId } from "../../lib/ids.ts";
 import type { DB } from "../db/client.ts";
+import type * as schema from "../db/schema.ts";
 import { casts, games, rounds, vetoes } from "../db/schema.ts";
 import {
   buildStandings,
@@ -73,7 +75,7 @@ export async function currentRound(db: DB): Promise<RoundRow | null> {
 }
 
 export async function ensureOpenRound(db: DB): Promise<RoundRow> {
-  return await db.transaction((tx) => {
+  return await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
     const existing = tx
       .select()
       .from(rounds)
@@ -92,7 +94,7 @@ export async function ensureOpenRound(db: DB): Promise<RoundRow> {
 }
 
 export function closeRoundInTransaction(
-  db: DB,
+  db: BetterSQLite3Database<typeof schema>,
   reason: "finish" | "forced",
   triggeredBy?: string,
 ): CloseRoundResult | null {
@@ -149,7 +151,7 @@ export async function closeRound(
   reason: "finish" | "forced",
   triggeredBy?: string,
 ): Promise<CloseRoundResult | null> {
-  return await db.transaction(
+  return await (db as unknown as BetterSQLite3Database<typeof schema>).transaction(
     (tx) => closeRoundInTransaction(tx, reason, triggeredBy),
     { behavior: "immediate" },
   );
@@ -159,7 +161,7 @@ export async function confirmPick(
   db: DB,
   gameId: string,
 ): Promise<ConfirmPickResult> {
-  return await db.transaction((tx) => {
+  return await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
     const pickingRound = tx
       .select()
       .from(rounds)

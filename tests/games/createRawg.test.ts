@@ -29,7 +29,7 @@ describe("createGameFor with RAWG data", () => {
       importScreenshots,
     });
 
-    const row = db.select().from(games).where(eq(games.id, id)).get();
+    const row = await db.select().from(games).where(eq(games.id, id)).get();
     expect(row?.rawgId).toBe(3498);
     expect(importScreenshots).toHaveBeenCalledTimes(1);
     expect(importScreenshots).toHaveBeenCalledWith(db, id, "u1", 3498);
@@ -43,7 +43,7 @@ describe("createGameFor with RAWG data", () => {
 
     const { id } = await createGameFor(db, "u1", values("Celeste"), { importScreenshots });
 
-    const row = db.select().from(games).where(eq(games.id, id)).get();
+    const row = await db.select().from(games).where(eq(games.id, id)).get();
     expect(row?.rawgId).toBeNull();
     expect(importScreenshots).not.toHaveBeenCalled();
   });
@@ -62,7 +62,7 @@ describe("createGameFor with RAWG data", () => {
         importScreenshots,
       });
 
-      expect(db.select().from(games).where(eq(games.id, id)).get()).toMatchObject({
+      expect(await db.select().from(games).where(eq(games.id, id)).get()).toMatchObject({
         id,
         title: "Hollow Knight",
         rawgId: 361,
@@ -83,6 +83,6 @@ describe("createGameFor with RAWG data", () => {
     await expect(createGameFor(db, "u2", values("Two"), { maxGames: 1 })).rejects.toThrow(
       /game limit/,
     );
-    expect(db.select({ total: count() }).from(games).get()?.total).toBe(1);
+    expect((await db.select({ total: count() }).from(games).get())?.total).toBe(1);
   });
 });

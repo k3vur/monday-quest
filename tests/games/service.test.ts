@@ -339,7 +339,7 @@ describe("createGameFor and updateGameFor", () => {
       pitch: "Escape the underworld.",
       trailerYoutubeId: "dQw4w9WgXcQ",
     });
-    const row = db.select().from(games).where(eq(games.id, id)).get();
+    const row = await db.select().from(games).where(eq(games.id, id)).get();
     expect(row).toMatchObject({
       id,
       title: "Hades",
@@ -376,7 +376,7 @@ describe("createGameFor and updateGameFor", () => {
       pitch: "New pitch",
       trailerYoutubeId: null,
     });
-    const row = db.select().from(games).where(eq(games.id, "g1")).get();
+    const row = await db.select().from(games).where(eq(games.id, "g1")).get();
     expect(row).toMatchObject({
       title: "New",
       platform: "Switch",
@@ -407,7 +407,7 @@ describe("startPlayingFor", () => {
     seedGame(db, { id: "g1", status: "chosen" });
 
     await startPlayingFor(db, "g1");
-    const row = db.select().from(games).where(eq(games.id, "g1")).get();
+    const row = await db.select().from(games).where(eq(games.id, "g1")).get();
     expect(row?.status).toBe("playing");
     expect(row?.startedAt).toBeInstanceOf(Date);
   });
@@ -419,11 +419,11 @@ describe("startPlayingFor", () => {
     seedGame(db, { id: "playingGame", status: "playing" });
 
     await expect(startPlayingFor(db, "chosenGame")).rejects.toThrow(/another game is already playing/i);
-    expect(db.select().from(games).where(eq(games.id, "chosenGame")).get()).toMatchObject({
+    expect(await db.select().from(games).where(eq(games.id, "chosenGame")).get()).toMatchObject({
       status: "chosen",
       startedAt: null,
     });
-    expect(db.select().from(games).where(eq(games.id, "playingGame")).get()?.status).toBe(
+    expect((await db.select().from(games).where(eq(games.id, "playingGame")).get())?.status).toBe(
       "playing",
     );
   });
@@ -437,11 +437,11 @@ describe("startPlayingFor", () => {
 
     for (const id of ["backlogGame", "playingGame", "finishedGame"]) {
       await expect(startPlayingFor(db, id)).rejects.toThrow(/only a chosen game can be started/i);
-      const row = db.select().from(games).where(eq(games.id, id)).get();
+      const row = await db.select().from(games).where(eq(games.id, id)).get();
       expect(row?.startedAt).toBeNull();
     }
     await expect(startPlayingFor(db, "missing")).rejects.toThrow(/game not found/i);
-    expect(db.select().from(games).where(eq(games.id, "backlogGame")).get()?.status).toBe("backlog");
+    expect((await db.select().from(games).where(eq(games.id, "backlogGame")).get())?.status).toBe("backlog");
   });
 });
 
@@ -457,16 +457,16 @@ describe("finishGameFor", () => {
     const result = await finishGameFor(db, "u1", "g1", 4);
     expect(result).toEqual({ pickPending: true });
 
-    const row = db.select().from(games).where(eq(games.id, "g1")).get();
+    const row = await db.select().from(games).where(eq(games.id, "g1")).get();
     expect(row?.status).toBe("finished");
     expect(row?.finishedAt).toBeInstanceOf(Date);
 
-    const round = db.select().from(rounds).where(eq(rounds.id, "r1")).get();
+    const round = await db.select().from(rounds).where(eq(rounds.id, "r1")).get();
     expect(round?.status).toBe("picking");
     expect(round?.closedReason).toBe("finish");
     expect(round?.closedAt).toBeInstanceOf(Date);
 
-    const ratings = db.select().from(gameRatings).where(eq(gameRatings.gameId, "g1")).all();
+    const ratings = await db.select().from(gameRatings).where(eq(gameRatings.gameId, "g1")).all();
     expect(ratings).toHaveLength(1);
     expect(ratings[0]).toMatchObject({ gameId: "g1", userId: "u1", stars: 4 });
   });
@@ -484,17 +484,17 @@ describe("finishGameFor", () => {
     `);
 
     await expect(finishGameFor(db, "u1", "g1", 4)).rejects.toThrow();
-    expect(db.select().from(games).where(eq(games.id, "g1")).get()).toMatchObject({
+    expect(await db.select().from(games).where(eq(games.id, "g1")).get()).toMatchObject({
       status: "playing",
       finishedAt: null,
     });
-    expect(db.select().from(rounds).where(eq(rounds.id, "r1")).get()?.status).toBe("open");
-    expect(db.select().from(gameRatings).all()).toHaveLength(0);
+    expect((await db.select().from(rounds).where(eq(rounds.id, "r1")).get())?.status).toBe("open");
+    expect(await db.select().from(gameRatings).all()).toHaveLength(0);
 
     db.run(sql`DROP TRIGGER fail_round_close`);
     expect(await finishGameFor(db, "u1", "g1", 4)).toEqual({ pickPending: true });
-    expect(db.select().from(games).where(eq(games.id, "g1")).get()?.status).toBe("finished");
-    expect(db.select().from(rounds).where(eq(rounds.id, "r1")).get()?.status).toBe("picking");
+    expect((await db.select().from(games).where(eq(games.id, "g1")).get())?.status).toBe("finished");
+    expect((await db.select().from(rounds).where(eq(rounds.id, "r1")).get())?.status).toBe("picking");
   });
 
   it("does not record a rating when stars are omitted", async () => {
@@ -504,8 +504,8 @@ describe("finishGameFor", () => {
 
     const result = await finishGameFor(db, "u1", "g1");
     expect(result).toEqual({ pickPending: false });
-    expect(db.select().from(gameRatings).all()).toHaveLength(0);
-    expect(db.select().from(games).where(eq(games.id, "g1")).get()?.status).toBe("finished");
+    expect(await db.select().from(gameRatings).all()).toHaveLength(0);
+    expect((await db.select().from(games).where(eq(games.id, "g1")).get())?.status).toBe("finished");
   });
 
   it("leaves the open round running when another game is already chosen", async () => {
@@ -520,9 +520,9 @@ describe("finishGameFor", () => {
     const result = await finishGameFor(db, "u1", "playingGame");
     expect(result).toEqual({ pickPending: false });
 
-    expect(db.select().from(games).where(eq(games.id, "playingGame")).get()?.status).toBe("finished");
-    expect(db.select().from(games).where(eq(games.id, "chosenGame")).get()?.status).toBe("chosen");
-    const round = db.select().from(rounds).where(eq(rounds.id, "r1")).get();
+    expect((await db.select().from(games).where(eq(games.id, "playingGame")).get())?.status).toBe("finished");
+    expect((await db.select().from(games).where(eq(games.id, "chosenGame")).get())?.status).toBe("chosen");
+    const round = await db.select().from(rounds).where(eq(rounds.id, "r1")).get();
     expect(round?.status).toBe("open");
     expect(round?.closedAt).toBeNull();
   });
@@ -533,7 +533,7 @@ describe("finishGameFor", () => {
     seedGame(db, { id: "g1", status: "playing" });
 
     expect(await finishGameFor(db, "u1", "g1")).toEqual({ pickPending: false });
-    expect(db.select().from(rounds).all()).toHaveLength(0);
+    expect(await db.select().from(rounds).all()).toHaveLength(0);
   });
 
   it("rejects non-playing games, missing games and invalid stars without changing state", async () => {
@@ -554,9 +554,9 @@ describe("finishGameFor", () => {
     await expect(finishGameFor(db, "u1", "playingGame", 6)).rejects.toThrow(/between 1 and 5 stars/i);
     await expect(finishGameFor(db, "u1", "playingGame", 0)).rejects.toThrow(/between 1 and 5 stars/i);
 
-    expect(db.select().from(games).where(eq(games.id, "playingGame")).get()?.status).toBe("playing");
-    expect(db.select().from(rounds).where(eq(rounds.id, "r1")).get()?.status).toBe("open");
-    expect(db.select().from(gameRatings).all()).toHaveLength(0);
+    expect((await db.select().from(games).where(eq(games.id, "playingGame")).get())?.status).toBe("playing");
+    expect((await db.select().from(rounds).where(eq(rounds.id, "r1")).get())?.status).toBe("open");
+    expect(await db.select().from(gameRatings).all()).toHaveLength(0);
 
     await finishGameFor(db, "u1", "playingGame");
     await expect(finishGameFor(db, "u1", "playingGame")).rejects.toThrow(/only a playing game can be finished/i);
@@ -575,12 +575,12 @@ describe("rateGameFor", () => {
     await rateGameFor(db, "u2", "g1", 3);
     await rateGameFor(db, "u1", "g2", 2);
 
-    const g1Ratings = db.select().from(gameRatings).where(eq(gameRatings.gameId, "g1")).all();
+    const g1Ratings = await db.select().from(gameRatings).where(eq(gameRatings.gameId, "g1")).all();
     expect(g1Ratings).toHaveLength(2);
     expect(g1Ratings.find((row) => row.userId === "u1")?.stars).toBe(5);
     expect(g1Ratings.find((row) => row.userId === "u2")?.stars).toBe(3);
     expect(
-      db.select().from(gameRatings).where(eq(gameRatings.gameId, "g2")).all(),
+      await db.select().from(gameRatings).where(eq(gameRatings.gameId, "g2")).all(),
     ).toHaveLength(1);
 
     const detail = await getGameFor(db, "u1", "g1");
@@ -602,7 +602,7 @@ describe("rateGameFor", () => {
     await expect(rateGameFor(db, "u1", "finishedGame", 0)).rejects.toThrow(/between 1 and 5 stars/i);
     await expect(rateGameFor(db, "u1", "finishedGame", 6)).rejects.toThrow(/between 1 and 5 stars/i);
     await expect(rateGameFor(db, "u1", "finishedGame", 3.5)).rejects.toThrow(/between 1 and 5 stars/i);
-    expect(db.select().from(gameRatings).all()).toHaveLength(0);
+    expect(await db.select().from(gameRatings).all()).toHaveLength(0);
   });
 });
 
@@ -666,26 +666,26 @@ describe("deleteGameFor", () => {
 
     await deleteGameFor(db, "g1");
 
-    expect(db.select().from(games).where(eq(games.id, "g1")).get()).toBeUndefined();
-    expect(db.select().from(casts).where(eq(casts.gameId, "g1")).all()).toHaveLength(0);
-    expect(db.select().from(vetoes).where(eq(vetoes.gameId, "g1")).all()).toHaveLength(0);
-    expect(db.select().from(swipes).where(eq(swipes.gameId, "g1")).all()).toHaveLength(0);
-    expect(db.select().from(gameRatings).where(eq(gameRatings.gameId, "g1")).all()).toHaveLength(0);
-    expect(db.select().from(pitches).where(eq(pitches.gameId, "g1")).all()).toHaveLength(0);
-    expect(db.select().from(screenshots).where(eq(screenshots.gameId, "g1")).all()).toHaveLength(0);
+    expect(await db.select().from(games).where(eq(games.id, "g1")).get()).toBeUndefined();
+    expect(await db.select().from(casts).where(eq(casts.gameId, "g1")).all()).toHaveLength(0);
+    expect(await db.select().from(vetoes).where(eq(vetoes.gameId, "g1")).all()).toHaveLength(0);
+    expect(await db.select().from(swipes).where(eq(swipes.gameId, "g1")).all()).toHaveLength(0);
+    expect(await db.select().from(gameRatings).where(eq(gameRatings.gameId, "g1")).all()).toHaveLength(0);
+    expect(await db.select().from(pitches).where(eq(pitches.gameId, "g1")).all()).toHaveLength(0);
+    expect(await db.select().from(screenshots).where(eq(screenshots.gameId, "g1")).all()).toHaveLength(0);
     expect(existsSync(mediaDir)).toBe(false);
 
-    expect(db.select().from(games).where(eq(games.id, "g2")).get()).toBeDefined();
-    expect(db.select().from(casts).where(eq(casts.gameId, "g2")).all()).toHaveLength(1);
-    expect(db.select().from(vetoes).where(eq(vetoes.gameId, "g2")).all()).toHaveLength(1);
-    expect(db.select().from(swipes).where(eq(swipes.gameId, "g2")).all()).toHaveLength(1);
-    expect(db.select().from(gameRatings).where(eq(gameRatings.gameId, "g2")).all()).toHaveLength(1);
-    expect(db.select().from(pitches).where(eq(pitches.gameId, "g2")).all()).toHaveLength(1);
-    expect(db.select().from(screenshots).where(eq(screenshots.gameId, "g2")).all()).toHaveLength(1);
+    expect(await db.select().from(games).where(eq(games.id, "g2")).get()).toBeDefined();
+    expect(await db.select().from(casts).where(eq(casts.gameId, "g2")).all()).toHaveLength(1);
+    expect(await db.select().from(vetoes).where(eq(vetoes.gameId, "g2")).all()).toHaveLength(1);
+    expect(await db.select().from(swipes).where(eq(swipes.gameId, "g2")).all()).toHaveLength(1);
+    expect(await db.select().from(gameRatings).where(eq(gameRatings.gameId, "g2")).all()).toHaveLength(1);
+    expect(await db.select().from(pitches).where(eq(pitches.gameId, "g2")).all()).toHaveLength(1);
+    expect(await db.select().from(screenshots).where(eq(screenshots.gameId, "g2")).all()).toHaveLength(1);
 
-    const round = db.select().from(rounds).where(eq(rounds.id, "r1")).get();
+    const round = await db.select().from(rounds).where(eq(rounds.id, "r1")).get();
     expect(round?.status).toBe("open");
-    const standingsRound = db.select().from(rounds).where(eq(rounds.id, "rDone")).get();
+    const standingsRound = await db.select().from(rounds).where(eq(rounds.id, "rDone")).get();
     expect(standingsRound?.standingsJson).toContain("g1");
 
     await expect(getGameFor(db, "u1", "g1")).rejects.toThrow(/game not found/i);
@@ -703,10 +703,10 @@ describe("deleteGameFor", () => {
         },
       }),
     ).rejects.toThrow(/media removal failed/);
-    expect(db.select().from(games).where(eq(games.id, "g1")).get()).toBeDefined();
+    expect(await db.select().from(games).where(eq(games.id, "g1")).get()).toBeDefined();
 
     await deleteGameFor(db, "g1");
-    expect(db.select().from(games).where(eq(games.id, "g1")).get()).toBeUndefined();
+    expect(await db.select().from(games).where(eq(games.id, "g1")).get()).toBeUndefined();
   });
 
   it("keeps a retryable row when the DB delete fails after media removal", async () => {
@@ -722,12 +722,12 @@ describe("deleteGameFor", () => {
     `);
 
     await expect(deleteGameFor(db, "g1")).rejects.toThrow();
-    expect(db.select().from(games).where(eq(games.id, "g1")).get()).toBeDefined();
+    expect(await db.select().from(games).where(eq(games.id, "g1")).get()).toBeDefined();
     expect(existsSync(mediaDir)).toBe(false);
 
     db.run(sql`DROP TRIGGER fail_game_delete`);
     await deleteGameFor(db, "g1");
-    expect(db.select().from(games).where(eq(games.id, "g1")).get()).toBeUndefined();
+    expect(await db.select().from(games).where(eq(games.id, "g1")).get()).toBeUndefined();
   });
 
   it("throws for a missing game and leaves media alone", async () => {

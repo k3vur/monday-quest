@@ -40,8 +40,8 @@ function seedGame(db: DB, id: string, createdBy: string, pitch = ""): void {
     .run();
 }
 
-function pitchRows(db: DB, gameId: string) {
-  return db.select().from(pitches).where(eq(pitches.gameId, gameId)).all();
+async function pitchRows(db: DB, gameId: string) {
+  return await db.select().from(pitches).where(eq(pitches.gameId, gameId)).all();
 }
 
 describe("addPitchFor", () => {
@@ -76,7 +76,7 @@ describe("addPitchFor", () => {
     await expect(addPitchFor(db, "u1", "g1", "I made this")).rejects.toThrow(
       /your pitch is the suggester's pitch/i,
     );
-    expect(pitchRows(db, "g1")).toHaveLength(0);
+    expect(await pitchRows(db, "g1")).toHaveLength(0);
   });
 
   it("rejects a second pitch by the same user", async () => {
@@ -88,7 +88,7 @@ describe("addPitchFor", () => {
     await expect(addPitchFor(db, "u2", "g1", "Second pitch")).rejects.toThrow(
       /already added a pitch/i,
     );
-    expect(pitchRows(db, "g1")).toHaveLength(1);
+    expect(await pitchRows(db, "g1")).toHaveLength(1);
   });
 
   it("rejects a missing game", async () => {
@@ -106,7 +106,7 @@ describe("editPitchFor", () => {
     const { id } = await addPitchFor(db, "u2", "g1", "Before");
 
     await editPitchFor(db, "u2", id, "After");
-    const row = db.select().from(pitches).where(eq(pitches.id, id)).get();
+    const row = await db.select().from(pitches).where(eq(pitches.id, id)).get();
     expect(row?.text).toBe("After");
     expect(row?.editedAt).toBeInstanceOf(Date);
   });
@@ -118,7 +118,7 @@ describe("editPitchFor", () => {
     const { id } = await addPitchFor(db, "u2", "g1", "Sam's pitch");
 
     await expect(editPitchFor(db, "u3", id, "Hijack")).rejects.toThrow(/own pitch/i);
-    const row = db.select().from(pitches).where(eq(pitches.id, id)).get();
+    const row = await db.select().from(pitches).where(eq(pitches.id, id)).get();
     expect(row?.text).toBe("Sam's pitch");
     expect(row?.editedAt).toBeNull();
   });
@@ -138,7 +138,7 @@ describe("deletePitchFor", () => {
     const { id } = await addPitchFor(db, "u2", "g1", "Bye");
 
     await deletePitchFor(db, { id: "u2", name: "Sam", isAdmin: false, sessionVersion: 0 }, id);
-    expect(pitchRows(db, "g1")).toHaveLength(0);
+    expect(await pitchRows(db, "g1")).toHaveLength(0);
   });
 
   it("rejects deleting someone else's pitch as a non-admin", async () => {
@@ -150,7 +150,7 @@ describe("deletePitchFor", () => {
     await expect(
       deletePitchFor(db, { id: "u3", name: "Jo", isAdmin: false, sessionVersion: 0 }, id),
     ).rejects.toThrow(/only the person who wrote a pitch or an admin/i);
-    expect(pitchRows(db, "g1")).toHaveLength(1);
+    expect(await pitchRows(db, "g1")).toHaveLength(1);
   });
 
   it("lets an admin delete anyone's pitch", async () => {
@@ -160,7 +160,7 @@ describe("deletePitchFor", () => {
     const { id } = await addPitchFor(db, "u2", "g1", "Admin removes me");
 
     await deletePitchFor(db, { id: "u1", name: "Alex", isAdmin: true, sessionVersion: 0 }, id);
-    expect(pitchRows(db, "g1")).toHaveLength(0);
+    expect(await pitchRows(db, "g1")).toHaveLength(0);
   });
 
   it("rejects a missing pitch", async () => {

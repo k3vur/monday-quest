@@ -90,7 +90,7 @@ describe("media listing and deletion", () => {
         sessionVersion: 0,
       }),
     ).rejects.toThrow(/imported a screenshot or an admin/i);
-    expect(db.select().from(screenshots).get()).toBeDefined();
+    expect(await db.select().from(screenshots).get()).toBeDefined();
     expect(existsSync(fullPath)).toBe(true);
 
     await removeScreenshot(db, "shot-1", {
@@ -99,7 +99,7 @@ describe("media listing and deletion", () => {
       isAdmin: false,
       sessionVersion: 0,
     });
-    expect(db.select().from(screenshots).all()).toHaveLength(0);
+    expect(await db.select().from(screenshots).all()).toHaveLength(0);
     expect(existsSync(fullPath)).toBe(false);
     expect(existsSync(thumbPath)).toBe(false);
   });
@@ -129,11 +129,11 @@ describe("media listing and deletion", () => {
         },
       }),
     ).rejects.toThrow(/unlink failed/);
-    expect(db.select().from(screenshots).all()).toHaveLength(1);
+    expect(await db.select().from(screenshots).all()).toHaveLength(1);
     expect(existsSync(fullPath)).toBe(true);
 
     await removeScreenshot(db, "shot-1", user);
-    expect(db.select().from(screenshots).all()).toHaveLength(0);
+    expect(await db.select().from(screenshots).all()).toHaveLength(0);
     expect(existsSync(fullPath)).toBe(false);
   });
 
@@ -149,12 +149,12 @@ describe("media listing and deletion", () => {
     `);
 
     await expect(removeScreenshot(db, "shot-1", user)).rejects.toThrow();
-    expect(db.select().from(screenshots).all()).toHaveLength(1);
+    expect(await db.select().from(screenshots).all()).toHaveLength(1);
     expect(existsSync(fullPath)).toBe(false);
 
     db.run(sql`DROP TRIGGER fail_screenshot_delete`);
     await removeScreenshot(db, "shot-1", user);
-    expect(db.select().from(screenshots).all()).toHaveLength(0);
+    expect(await db.select().from(screenshots).all()).toHaveLength(0);
   });
 
   it("allows an admin to delete another member's imported screenshot", async () => {
@@ -169,6 +169,6 @@ describe("media listing and deletion", () => {
       sessionVersion: 0,
     });
 
-    expect(db.select().from(screenshots).all()).toHaveLength(0);
+    expect(await db.select().from(screenshots).all()).toHaveLength(0);
   });
 });

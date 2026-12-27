@@ -47,7 +47,7 @@ describe("invite tokens", () => {
     expect(joined.isAdmin).toBe(false);
     expect(joined.inviteTokenId).toBe(invite.id);
 
-    const row = db.select().from(inviteTokens).where(eq(inviteTokens.id, invite.id)).get();
+    const row = await db.select().from(inviteTokens).where(eq(inviteTokens.id, invite.id)).get();
     expect(row?.usedBy).toBe(joined.id);
     expect(await validateInviteToken(db, invite.id, now, {})).toEqual({
       valid: false,
@@ -120,7 +120,7 @@ describe("invite tokens", () => {
     expect(member.isAdmin).toBe(false);
     expect(await countUsers(db)).toBe(2);
 
-    const rows = db.select().from(users).all();
+    const rows = await db.select().from(users).all();
     expect(rows.filter((user) => user.isAdmin)).toHaveLength(1);
   });
   it("marks expected invite rejections as HTTP 400", async () => {
@@ -143,7 +143,7 @@ describe("setup token bootstrap", () => {
 
     const bootstrap = await ensureSetupInviteToken(db, { env, now });
     expect(bootstrap).toEqual({ token: ENV_SETUP_TOKEN, source: "env", created: false });
-    expect(db.select().from(inviteTokens).all()).toHaveLength(0);
+    expect(await db.select().from(inviteTokens).all()).toHaveLength(0);
     expect(await validateInviteToken(db, ENV_SETUP_TOKEN, now, env)).toEqual({
       valid: true,
       message: null,
@@ -154,7 +154,7 @@ describe("setup token bootstrap", () => {
     expect(admin.isAdmin).toBe(true);
     expect(admin.inviteTokenId).toBe(ENV_SETUP_TOKEN);
 
-    const audit = db.select().from(inviteTokens).where(eq(inviteTokens.id, ENV_SETUP_TOKEN)).get();
+    const audit = await db.select().from(inviteTokens).where(eq(inviteTokens.id, ENV_SETUP_TOKEN)).get();
     expect(audit?.usedBy).toBe(admin.id);
 
     expect(await validateInviteToken(db, ENV_SETUP_TOKEN, now, env)).toEqual({
@@ -216,7 +216,7 @@ describe("setup token bootstrap", () => {
     });
 
     expect(configured?.token).toBe(ENV_SETUP_TOKEN);
-    expect(db.select().from(inviteTokens).all()).toHaveLength(0);
+    expect(await db.select().from(inviteTokens).all()).toHaveLength(0);
     expect(await validateInviteToken(db, generated!.token, now, {})).toEqual({
       valid: false,
       message: INVALID_INVITE_MESSAGE,
@@ -235,7 +235,7 @@ describe("setup token bootstrap", () => {
     expect(first?.token).toHaveLength(SETUP_TOKEN_LENGTH);
     expect(SETUP_TOKEN_LENGTH).toBe(48);
 
-    const row = db.select().from(inviteTokens).where(eq(inviteTokens.id, first!.token)).get();
+    const row = await db.select().from(inviteTokens).where(eq(inviteTokens.id, first!.token)).get();
     expect(row?.createdBy).toBe("setup");
     expect(row?.usedBy).toBeNull();
     expect(row?.expiresAt.getTime()).toBe(now.getTime() + DAY_MS);
@@ -281,7 +281,7 @@ describe("setup token bootstrap", () => {
     const replacement = await ensureSetupInviteToken(db, { env: {}, now });
     expect(replacement?.created).toBe(true);
     expect(replacement?.token).toHaveLength(SETUP_TOKEN_LENGTH);
-    expect(db.select().from(inviteTokens).all().map((row) => row.id)).toEqual([replacement!.token]);
+    expect((await db.select().from(inviteTokens).all()).map((row) => row.id)).toEqual([replacement!.token]);
 
     const extra = "y".repeat(SETUP_TOKEN_LENGTH);
     db.insert(inviteTokens)
@@ -296,8 +296,8 @@ describe("setup token bootstrap", () => {
       .run();
     const pruned = await ensureSetupInviteToken(db, { env: {}, now });
     expect(pruned?.created).toBe(false);
-    expect(db.select().from(inviteTokens).all()).toHaveLength(1);
-    expect(db.select().from(inviteTokens).all()[0]?.id).toBe(pruned!.token);
+    expect(await db.select().from(inviteTokens).all()).toHaveLength(1);
+    expect((await db.select().from(inviteTokens).all())[0]?.id).toBe(pruned!.token);
   });
 
   it("rejects and removes an unused setup row once users exist", async () => {
@@ -325,7 +325,7 @@ describe("setup token bootstrap", () => {
       BadRequestError,
     );
     expect(await ensureSetupInviteToken(db, { env: {}, now })).toBeNull();
-    expect(db.select().from(inviteTokens).where(eq(inviteTokens.id, staleToken)).get()).toBeUndefined();
+    expect(await db.select().from(inviteTokens).where(eq(inviteTokens.id, staleToken)).get()).toBeUndefined();
   });
 
   it("removes other unused setup rows when the first user joins", async () => {
@@ -347,9 +347,9 @@ describe("setup token bootstrap", () => {
     const admin = await joinWithInviteToken(db, generated!.token, "Alex", { env: {}, now });
 
     expect(admin.isAdmin).toBe(true);
-    expect(db.select().from(inviteTokens).where(eq(inviteTokens.id, extraToken)).get()).toBeUndefined();
+    expect(await db.select().from(inviteTokens).where(eq(inviteTokens.id, extraToken)).get()).toBeUndefined();
     expect(
-      db.select().from(inviteTokens).where(eq(inviteTokens.id, generated!.token)).get()?.usedBy,
+      (await db.select().from(inviteTokens).where(eq(inviteTokens.id, generated!.token)).get())?.usedBy,
     ).toBe(admin.id);
   });
 
@@ -370,7 +370,7 @@ describe("invite administration", () => {
     const expired = await createInvite(db, admin.id, { now, ttlDays: -1 });
     const used = await createInvite(db, admin.id, { now });
     await joinWithInviteToken(db, used.id, "Sam", { env: {}, now });
-    const member = db.select().from(users).where(eq(users.name, "Sam")).get();
+    const member = await db.select().from(users).where(eq(users.name, "Sam")).get();
     expect(member).toBeDefined();
 
     const list = await listInviteTokenDTOs(db, now);
@@ -424,7 +424,7 @@ describe("re-invite links", () => {
         sessionVersion: again.sessionVersion,
       });
 
-      const row = db.select().from(inviteTokens).where(eq(inviteTokens.id, reInvite.id)).get();
+      const row = await db.select().from(inviteTokens).where(eq(inviteTokens.id, reInvite.id)).get();
       expect(row?.usedBy).toBe(sam.id);
       await expect(joinWithInviteToken(db, reInvite.id, "Sam", { env: {}, now })).rejects.toThrow(
         /not valid or is no longer available/,
@@ -486,7 +486,7 @@ describe("duplicate names on plain invites", () => {
     );
     expect(await countUsers(db)).toBe(2);
 
-    const stillActive = db.select().from(inviteTokens).where(eq(inviteTokens.id, invite2.id)).get();
+    const stillActive = await db.select().from(inviteTokens).where(eq(inviteTokens.id, invite2.id)).get();
     expect(stillActive?.usedBy).toBeNull();
   });
 });

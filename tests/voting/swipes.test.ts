@@ -125,12 +125,12 @@ describe("recordSwipeFor", () => {
 
     await recordSwipeFor(db, "u1", "gNew", true);
     await recordSwipeFor(db, "u1", "gNew", true);
-    let rows = db.select().from(swipes).all();
+    let rows = await db.select().from(swipes).all();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ userId: "u1", gameId: "gNew", liked: true });
 
     await recordSwipeFor(db, "u1", "gNew", false);
-    rows = db.select().from(swipes).all();
+    rows = await db.select().from(swipes).all();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ userId: "u1", gameId: "gNew", liked: false });
     expect((await getSwipeDeckFor(db, "u1")).map((card) => card.id)).toEqual(["gMid", "gOld"]);
@@ -144,7 +144,7 @@ describe("recordSwipeFor", () => {
     await expect(recordSwipeFor(db, "u1", "gPlaying", true)).rejects.toThrow(/Only backlog games/);
     await expect(recordSwipeFor(db, "u1", "gFinished", true)).rejects.toThrow(/Only backlog games/);
     await expect(recordSwipeFor(db, "u1", "missing", true)).rejects.toThrow(/Game not found/);
-    expect(db.select().from(swipes).all()).toHaveLength(0);
+    expect(await db.select().from(swipes).all()).toHaveLength(0);
   });
 
   it("never votes by itself and review casting uses normal budget and cap rules", async () => {
@@ -183,7 +183,7 @@ describe("resetMySwipesFor", () => {
     await recordSwipeFor(db, "u2", "gMid", false);
     await resetMySwipesFor(db, "u1");
 
-    expect(db.select().from(swipes).all().map((row) => [row.userId, row.gameId])).toEqual([
+    expect((await db.select().from(swipes).all()).map((row) => [row.userId, row.gameId])).toEqual([
       ["u2", "gMid"],
     ]);
     expect((await getSwipeDeckFor(db, "u1")).map((card) => card.id)).toEqual(["gNew", "gMid", "gOld"]);

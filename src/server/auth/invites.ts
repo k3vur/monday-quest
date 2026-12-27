@@ -1,5 +1,6 @@
 import { and, count, desc, eq, isNull, lte, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
+import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import {
   INVITE_TTL_DAYS,
   MIN_SETUP_TOKEN_CHARS,
@@ -8,6 +9,7 @@ import {
 import { newId, newSetupToken } from "../../lib/ids.ts";
 import { inviteTokens, users } from "../db/schema.ts";
 import type { DB } from "../db/client.ts";
+import type * as schema from "../db/schema.ts";
 import { getUserById, normalizeName } from "./users.ts";
 import type { UserRow } from "./users.ts";
 import { BadRequestError } from "../errors.ts";
@@ -65,7 +67,7 @@ export async function hasUsers(db: DB): Promise<boolean> {
   return (await countUsers(db)) > 0;
 }
 
-function deleteUnusedSetupTokens(db: DB): void {
+function deleteUnusedSetupTokens(db: DB | BetterSQLite3Database<typeof schema>): void {
   db.delete(inviteTokens)
     .where(and(eq(inviteTokens.createdBy, SETUP_CREATOR), isNull(inviteTokens.usedBy)))
     .run();
@@ -216,7 +218,7 @@ export async function joinWithInviteToken(
 
   if (trimmedToken.length === 0) throw new BadRequestError(INVALID_INVITE_MESSAGE);
 
-  return await db.transaction((tx) => {
+  return await (db as unknown as BetterSQLite3Database<typeof schema>).transaction((tx) => {
     const existing = tx.select().from(inviteTokens).where(eq(inviteTokens.id, trimmedToken)).get();
     const envToken = setupTokenFromEnv(env);
     const userCount = tx.select({ total: count() }).from(users).get()?.total ?? 0;
