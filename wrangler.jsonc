@@ -12,7 +12,7 @@
     {
       "binding": "DB",
       "database_name": "mondayquest",
-      "database_id": "REPLACE_AFTER_WRANGLER_D1_CREATE"
+      "database_id": "e97fe23d-a862-4e25-9889-af02e39229af"
     }
   ],
   "r2_buckets": [
