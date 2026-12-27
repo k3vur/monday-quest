@@ -1,0 +1,72 @@
+diff --git a/sqlite-core/columns/integer.cjs b/sqlite-core/columns/integer.cjs
+index 8de4c11015f9ac9b1dad9b74943f1ab31d35f50a..c7c875a0e5fb6f20d363760ecc9dafe237e82df4 100644
+--- a/sqlite-core/columns/integer.cjs
++++ b/sqlite-core/columns/integer.cjs
+@@ -26,6 +26,7 @@ __export(integer_exports, {
+   SQLiteIntegerBuilder: () => SQLiteIntegerBuilder,
+   SQLiteTimestamp: () => SQLiteTimestamp,
+   SQLiteTimestampBuilder: () => SQLiteTimestampBuilder,
++  boolean: () => boolean,
+   int: () => int,
+   integer: () => integer
+ });
+@@ -141,6 +142,9 @@ function integer(a, b) {
+   }
+   return new SQLiteIntegerBuilder(name);
+ }
++function boolean(name) {
++  return new SQLiteBooleanBuilder(name, "boolean");
++}
+ const int = integer;
+ // Annotate the CommonJS export names for ESM import in node:
+ 0 && (module.exports = {
+@@ -152,6 +156,7 @@ const int = integer;
+   SQLiteIntegerBuilder,
+   SQLiteTimestamp,
+   SQLiteTimestampBuilder,
++  boolean,
+   int,
+   integer
+ });
+diff --git a/sqlite-core/columns/integer.d.cts b/sqlite-core/columns/integer.d.cts
+index d4dbb49e3a5be8dac07cb8edd69e99bf9f048a4e..a80cec21f147813e02c15f90ebd66d2604a941c5 100644
+--- a/sqlite-core/columns/integer.d.cts
++++ b/sqlite-core/columns/integer.d.cts
+@@ -106,3 +106,5 @@ export declare function integer(): SQLiteIntegerBuilderInitial<''>;
+ export declare function integer<TMode extends IntegerConfig['mode']>(config?: IntegerConfig<TMode>): Or<Equal<TMode, 'timestamp'>, Equal<TMode, 'timestamp_ms'>> extends true ? SQLiteTimestampBuilderInitial<''> : Equal<TMode, 'boolean'> extends true ? SQLiteBooleanBuilderInitial<''> : SQLiteIntegerBuilderInitial<''>;
+ export declare function integer<TName extends string, TMode extends IntegerConfig['mode']>(name: TName, config?: IntegerConfig<TMode>): Or<Equal<TMode, 'timestamp'>, Equal<TMode, 'timestamp_ms'>> extends true ? SQLiteTimestampBuilderInitial<TName> : Equal<TMode, 'boolean'> extends true ? SQLiteBooleanBuilderInitial<TName> : SQLiteIntegerBuilderInitial<TName>;
+ export declare const int: typeof integer;
++export declare function boolean<TName extends string>(name: TName): SQLiteBooleanBuilderInitial<TName>;
++
+diff --git a/sqlite-core/columns/integer.d.ts b/sqlite-core/columns/integer.d.ts
+index ebd68571731b68788d1da171baff1c7fd022e131..04a858f6d77fe3cd36a932edff61ccd4d132e610 100644
+--- a/sqlite-core/columns/integer.d.ts
++++ b/sqlite-core/columns/integer.d.ts
+@@ -106,3 +106,5 @@ export declare function integer(): SQLiteIntegerBuilderInitial<''>;
+ export declare function integer<TMode extends IntegerConfig['mode']>(config?: IntegerConfig<TMode>): Or<Equal<TMode, 'timestamp'>, Equal<TMode, 'timestamp_ms'>> extends true ? SQLiteTimestampBuilderInitial<''> : Equal<TMode, 'boolean'> extends true ? SQLiteBooleanBuilderInitial<''> : SQLiteIntegerBuilderInitial<''>;
+ export declare function integer<TName extends string, TMode extends IntegerConfig['mode']>(name: TName, config?: IntegerConfig<TMode>): Or<Equal<TMode, 'timestamp'>, Equal<TMode, 'timestamp_ms'>> extends true ? SQLiteTimestampBuilderInitial<TName> : Equal<TMode, 'boolean'> extends true ? SQLiteBooleanBuilderInitial<TName> : SQLiteIntegerBuilderInitial<TName>;
+ export declare const int: typeof integer;
++export declare function boolean<TName extends string>(name: TName): SQLiteBooleanBuilderInitial<TName>;
++
+diff --git a/sqlite-core/columns/integer.js b/sqlite-core/columns/integer.js
+index 928f3e35ec390fb37ebe80843257ec6a13209100..422519e5ba9e305db1d5be6f8337c35909a3cf76 100644
+--- a/sqlite-core/columns/integer.js
++++ b/sqlite-core/columns/integer.js
+@@ -110,6 +110,9 @@ function integer(a, b) {
+   return new SQLiteIntegerBuilder(name);
+ }
+ const int = integer;
++function boolean(name) {
++  return new SQLiteBooleanBuilder(name, "boolean");
++}
+ export {
+   SQLiteBaseInteger,
+   SQLiteBaseIntegerBuilder,
+@@ -119,6 +122,7 @@ export {
+   SQLiteIntegerBuilder,
+   SQLiteTimestamp,
+   SQLiteTimestampBuilder,
++  boolean,
+   int,
+   integer
+ };

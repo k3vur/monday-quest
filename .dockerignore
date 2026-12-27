@@ -1,0 +1,38 @@
+# Dependencies and build output — regenerated inside the image
+node_modules
+.output
+.nitro
+.tanstack
+.vinxi
+dist
+dist-ssr
+
+# Local state and secrets — never baked into the image
+data
+.env
+.env.*
+.git
+.crush
+.vscode
+
+# Test tooling
+tests
+playwright.config.ts
+vitest.config.ts
+
+# Docs and deployment config — not needed at build or runtime
+docs
+deploy
+
+# Misc
+coverage
+test-results
+playwright-report
+*.log
+.DS_Store
+README.md
+AGENTS.md
+
+# NOTE: drizzle/ is intentionally NOT ignored — migrationsFolder() in
+# src/server/db/migrate.ts reads the SQL migrations from disk at runtime
+# (process.cwd()/drizzle), so the runtime image needs them.
