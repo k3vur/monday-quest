@@ -10,10 +10,17 @@
 #   - Interactive OAuth: `./scripts/cf.sh auth login` (or --no-browser in a
 #     headless shell; run `cf whoami` to check).
 #
+# cf has no project config file: ops commands take explicit identifiers —
+# worker name `--worker mondayquest` and the D1 database uuid from
+# wrangler.jsonc. Deploys use the prebuilt Build Output from
+# scripts/bos-from-nitro.mjs (`.cloudflare/output/v1`); production secrets are
+# supplied by CI via `--secrets-file` from GitHub Actions secrets (see
+# docs/CF-DEPLOY.md).
+#
 # Examples:
-#   ./scripts/cf.sh d1 create --name mondayquest
+#   ./scripts/cf.sh d1 migrations apply e97fe23d-a862-4e25-9889-af02e39229af --dir drizzle
 #   printf '%s' "$SECRET" | ./scripts/cf.sh workers secrets update SESSION_SECRET --worker mondayquest
-#   ./scripts/cf.sh deploy --prebuilt
+#   ./scripts/cf.sh deploy --prebuilt --dry-run
 #   ./scripts/cf.sh dev                 # delegates to the framework dev server
 #   ./scripts/cf.sh observability tail --worker mondayquest
 #

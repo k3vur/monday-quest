@@ -3,9 +3,8 @@
 // `cf deploy --prebuilt` (cf does not read .output or wrangler.json itself).
 //
 // The worker config is derived from .output/server/wrangler.json, which
-// Nitro generates by merging the root wrangler.jsonc — that merge is what
-// keeps one source of truth for bindings/vars (wrangler.jsonc ↔
-// cloudflare.config.ts must be kept in sync by hand).
+// Nitro generates by merging the root wrangler.jsonc — wrangler.jsonc is the
+// single source of truth for bindings, vars, and observability.
 //
 // Layout written (see @cloudflare/build-output-utils):
 //   .cloudflare/output/v1/config.json                      (root config)
@@ -71,10 +70,16 @@ if (!wranglerConfig.main) {
 	process.exit(1);
 }
 
-// cf requires Workers Logs to be enabled for `cf observability tail`.
-// wrangler.jsonc deliberately carries no observability key, so default to on
-// here (matching observability.enabled in cloudflare.config.ts).
-const observability = wranglerConfig.observability ?? { enabled: true };
+// cf requires Workers Logs to be enabled for `cf observability tail`. The
+// setting lives in wrangler.jsonc; fail loudly rather than silently defaulting
+// so a missing key cannot regress production log tailing.
+if (wranglerConfig.observability?.enabled !== true) {
+	console.error(
+		`Missing or disabled \`observability.enabled\` in ${relative(repo, wranglerConfigPath)} — add it to wrangler.jsonc.`,
+	);
+	process.exit(1);
+}
+const observability = wranglerConfig.observability;
 
 const workerConfig = {
 	name: wranglerConfig.name,

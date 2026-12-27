@@ -4,7 +4,7 @@
 //   pnpm d1:migrate:local   -> node scripts/d1-migrate.mjs --local
 //   pnpm d1:migrate:remote  -> node scripts/d1-migrate.mjs --remote
 //
-// The database id is parsed from cloudflare.config.ts (cf d1 commands take
+// The database id is parsed from wrangler.jsonc (cf d1 commands take
 // the database UUID, not the binding name). Local runs write miniflare state
 // under .wrangler/state (same layout wrangler dev reads); remote runs hit
 // the real database. cf d1 has no --file option, so each file is passed via
@@ -20,11 +20,11 @@ import { fileURLToPath } from "node:url";
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const local = process.argv.includes("--local");
 
-const id = readFileSync(join(repo, "cloudflare.config.ts"), "utf8").match(
-	/id:\s*"([^"]+)"/,
+const id = readFileSync(join(repo, "wrangler.jsonc"), "utf8").match(
+	/"database_id"\s*:\s*"([^"]+)"/,
 )?.[1];
 if (!id || !/^[0-9a-f-]{36}$/.test(id)) {
-	console.error("Could not read a D1 database id from cloudflare.config.ts.");
+	console.error("Could not read a D1 database id from wrangler.jsonc.");
 	process.exit(1);
 }
 

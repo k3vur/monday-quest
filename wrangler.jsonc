@@ -1,13 +1,15 @@
 {
-  // Cloudflare Workers config for mondayquest.
-  // Nitro's cloudflare_module preset finds this file at the project root and
-  // merges it into the generated .output/server/wrangler.json at build time.
+  // Cloudflare Workers config for mondayquest — the single workers config.
+  // Nitro's cloudflare_module preset reads this file at build time and merges
+  // it into the generated .output/server/wrangler.json, which is also what
+  // `wrangler dev` (behind `pnpm dev:workers`) reads.
   "name": "mondayquest",
   "compatibility_date": "2026-12-17",
-  // Local `wrangler dev` and `wrangler d1 execute --local` accept the
-  // placeholder id below. After provisioning the database with
-  // `wrangler d1 create mondayquest`, replace database_id with the printed id
-  // and run `pnpm d1:migrate:remote`.
+  // Required for `cf observability tail --worker mondayquest`. Read by
+  // scripts/bos-from-nitro.mjs when converting the Nitro build to the cf
+  // Build Output; the conversion fails if this is missing.
+  "observability": { "enabled": true },
+  // The D1 database id below is a Cloudflare resource id, not a credential.
   "d1_databases": [
     {
       "binding": "DB",
@@ -21,9 +23,10 @@
       "bucket_name": "mondayquest-media"
     }
   ],
-  // Non-secret runtime configuration. SESSION_SECRET and SETUP_INVITE_TOKEN
-  // are SECRETS: set them with `wrangler secret put` (production) or a
-  // gitignored `.dev.vars` file (local `wrangler dev`), never in this file.
+  // Non-secret runtime configuration. Production secrets (SESSION_SECRET,
+  // SETUP_INVITE_TOKEN, optional RAWG_API_KEY) are supplied by CI at deploy
+  // time (`cf deploy --prebuilt --secrets-file` from GitHub Actions
+  // secrets), never in this file; local dev uses a gitignored `.dev.vars`.
   "vars": {
     "COOKIE_SECURE": "true",
     "PUBLIC_URL": ""
