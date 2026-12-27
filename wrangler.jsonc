@@ -1,0 +1,31 @@
+{
+  // Cloudflare Workers config for mondayquest.
+  // Nitro's cloudflare_module preset finds this file at the project root and
+  // merges it into the generated .output/server/wrangler.json at build time.
+  "name": "mondayquest",
+  "compatibility_date": "2026-12-17",
+  // Local `wrangler dev` and `wrangler d1 execute --local` accept the
+  // placeholder id below. After provisioning the database with
+  // `wrangler d1 create mondayquest`, replace database_id with the printed id
+  // and run `pnpm d1:migrate:remote`.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mondayquest",
+      "database_id": "REPLACE_AFTER_WRANGLER_D1_CREATE"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "mondayquest-media"
+    }
+  ],
+  // Non-secret runtime configuration. SESSION_SECRET and SETUP_INVITE_TOKEN
+  // are SECRETS: set them with `wrangler secret put` (production) or a
+  // gitignored `.dev.vars` file (local `wrangler dev`), never in this file.
+  "vars": {
+    "COOKIE_SECURE": "true",
+    "PUBLIC_URL": ""
+  }
+}

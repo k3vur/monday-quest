@@ -1,0 +1,27 @@
+# Copy to `.dev.vars` (gitignored) and fill in values for local Workers dev.
+#
+# Location: wrangler reads `.dev.vars` from the directory containing the
+# wrangler config it uses. The Workers build writes
+# `.output/server/wrangler.json` and a redirect at `.wrangler/deploy/config.json`,
+# so `wrangler dev` is run from the repo root (never from `.output/server`, where
+# wrangler rejects the generated redirect) and the config directory is
+# `.output/server`. Keep the real `.dev.vars` at the repo root: `pnpm dev:workers`
+# copies it to `.output/server/.dev.vars` before starting wrangler, and `.output/`
+# is wiped on every build.
+#
+# Also run `pnpm d1:migrate:local` from the repo root first: wrangler dev stores
+# its local D1 state in `.wrangler/state` (same place the migration script uses).
+#
+# PRODUCTION: these are secrets. Set them with `wrangler secret put
+# SESSION_SECRET` and `wrangler secret put SETUP_INVITE_TOKEN`; never put them
+# in wrangler.jsonc.
+#
+# Required: >= 32 bytes (64 hex characters), same rule as SESSION_SECRET in
+# .env. Generate with: openssl rand -hex 32
+SESSION_SECRET=
+# Optional first-admin setup token, >= 32 characters (48 in production).
+# Generate with: openssl rand -hex 24
+SETUP_INVITE_TOKEN=
+# Local `wrangler dev` serves plain HTTP on http://127.0.0.1:8787, so session
+# cookies must not require the Secure attribute locally.
+COOKIE_SECURE=false
