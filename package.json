@@ -30,7 +30,7 @@
     "drizzle-orm": "0.45.4",
     "jose": "^6.3.1",
     "nanoid": "^6.0.2",
-    "nitro": "3.0.261211-rc",
+    "nitro": "3.0.26122300",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "tailwindcss": "^4.1.18",
@@ -47,7 +47,7 @@
     "@vitejs/plugin-react": "^6.0.1",
     "cf": "^1.4.0",
     "drizzle-kit": "^0.31.11",
-    "typescript": "^6.0.2",
+    "typescript": "^7.1.2",
     "vite": "^8.0.0",
     "vitest": "^5.1.2",
     "wrangler": "^4.177.0"

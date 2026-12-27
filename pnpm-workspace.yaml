@@ -7,3 +7,8 @@ packages:
   - .
 patchedDependencies:
   drizzle-orm@0.45.4: patches/drizzle-orm@0.45.4.patch
+permissions:
+  '@tanstack/react-router':
+    skills: true
+  '@tanstack/react-start':
+    skills: true

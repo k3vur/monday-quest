@@ -4,7 +4,7 @@
   // it into the generated .output/server/wrangler.json, which is also what
   // `wrangler dev` (behind `pnpm dev:workers`) reads.
   "name": "mondayquest",
-  "compatibility_date": "2026-12-17",
+  "compatibility_date": "2026-12-27",
   // Required for `cf observability tail --worker mondayquest`. Read by
   // scripts/bos-from-nitro.mjs when converting the Nitro build to the cf
   // Build Output; the conversion fails if this is missing.
