@@ -1,15 +1,12 @@
 import { describe, expect, it } from "vitest";
-import {
-  isMediaFilename,
-  resolveMediaFile,
-  thumbnailFilename,
-} from "../../src/server/media/images";
+import { isMediaFilename, resolveMediaFile } from "../../src/server/media/images";
 
 const ROOT = "/srv/data/media";
 
 describe("resolveMediaFile", () => {
   it("resolves a normal media file under the media root", () => {
     expect(resolveMediaFile("game-1", "01ABC.webp", ROOT)).toBe("/srv/data/media/game-1/01ABC.webp");
+    expect(resolveMediaFile("game-1", "01ABC.png", ROOT)).toBe("/srv/data/media/game-1/01ABC.png");
     expect(resolveMediaFile("game-1", "01ABC_t.webp", ROOT)).toBe(
       "/srv/data/media/game-1/01ABC_t.webp",
     );
@@ -55,15 +52,20 @@ describe("resolveMediaFile", () => {
 });
 
 describe("media filename helpers", () => {
-  it("derives the thumbnail filename", () => {
-    expect(thumbnailFilename("01ABC.webp")).toBe("01ABC_t.webp");
+  it("accepts stored jpg/png/webp names and legacy thumbnail URL aliases", () => {
+    expect(isMediaFilename("01ABC.webp")).toBe(true);
+    expect(isMediaFilename("01ABC.jpg")).toBe(true);
+    expect(isMediaFilename("01ABC.png")).toBe(true);
+    expect(isMediaFilename("01ABC_t.webp")).toBe(true);
+    expect(isMediaFilename("01ABC.png_t.webp")).toBe(true);
+    expect(isMediaFilename("01ABC.jpg_t.webp")).toBe(true);
   });
 
-  it("only accepts webp media filenames for serving", () => {
-    expect(isMediaFilename("01ABC.webp")).toBe(true);
-    expect(isMediaFilename("01ABC_t.webp")).toBe(true);
+  it("rejects traversal-shaped and unsupported media names", () => {
     expect(isMediaFilename("../01ABC.webp")).toBe(false);
-    expect(isMediaFilename("01ABC.png")).toBe(false);
+    expect(isMediaFilename("01ABC.gif")).toBe(false);
     expect(isMediaFilename("01ABC.webp%00")).toBe(false);
+    expect(isMediaFilename("01ABC.webp_t.webp")).toBe(false);
+    expect(isMediaFilename("01ABC")).toBe(false);
   });
 });

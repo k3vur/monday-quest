@@ -1,5 +1,3 @@
-import { lookup } from "node:dns/promises";
-import { BlockList, isIP } from "node:net";
 import { MAX_IMPORT_BYTES, MAX_RAWG_IMAGES_PER_GAME, MAX_RAWG_RESPONSE_BYTES } from "../../lib/config.ts";
 import { rawgGameDetailSchema, rawgSearchResponseSchema } from "./schemas.ts";
 import type { RawgGameResult } from "./schemas.ts";
@@ -8,44 +6,6 @@ const RAWG_GAMES_URL = "https://api.rawg.io/api/games";
 const RAWG_MEDIA_HOSTNAME = "media.rawg.io";
 const UNAVAILABLE_MESSAGE = "RAWG search is unavailable right now. Try again in a moment.";
 const CONFIGURED_MESSAGE = "RAWG search is not configured. Set RAWG_API_KEY in the server environment.";
-
-const RESERVED_IPV4_CIDRS = [
-  "0.0.0.0/8",
-  "10.0.0.0/8",
-  "100.64.0.0/10",
-  "127.0.0.0/8",
-  "169.254.0.0/16",
-  "172.16.0.0/12",
-  "192.0.0.0/24",
-  "192.0.2.0/24",
-  "192.88.99.0/24",
-  "192.168.0.0/16",
-  "198.18.0.0/15",
-  "198.51.100.0/24",
-  "203.0.113.0/24",
-  "224.0.0.0/4",
-  "240.0.0.0/4",
-] as const;
-
-const RESERVED_IPV6_CIDRS = [
-  "2001::/32",
-  "2001:2::/48",
-  "2001:10::/28",
-  "2001:20::/28",
-  "2001:db8::/32",
-  "2002::/16",
-  "3fff::/20",
-  "5f00::/16",
-] as const;
-const RESERVED_IPV6 = new BlockList();
-for (const cidr of RESERVED_IPV6_CIDRS) {
-  const separator = cidr.lastIndexOf("/");
-  RESERVED_IPV6.addSubnet(
-    cidr.slice(0, separator),
-    Number(cidr.slice(separator + 1)),
-    "ipv6",
-  );
-}
 
 export function rawgApiKey(): string | null {
   const raw = process.env.RAWG_API_KEY;
@@ -74,37 +34,8 @@ export function normalizeRawgImageUrl(value: string | null): string | null {
   }
 }
 
-function ipv4Value(address: string): number {
-  return address.split(".").reduce((value, part) => value * 256 + Number(part), 0) >>> 0;
-}
-
-function inIpv4Cidr(address: number, cidr: string): boolean {
-  const [base, rawBits] = cidr.split("/");
-  const bits = Number(rawBits);
-  const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0;
-  return ((address & mask) >>> 0) === (ipv4Value(base ?? "") & mask) >>> 0;
-}
-
-export function isPublicIpAddress(address: string): boolean {
-  const family = isIP(address);
-  if (family === 4) {
-    const value = ipv4Value(address);
-    return !RESERVED_IPV4_CIDRS.some((cidr) => inIpv4Cidr(value, cidr));
-  }
-  if (family === 6) {
-    const first = Number.parseInt(address.split(":", 1)[0] || "0", 16);
-    return (first & 0xe000) === 0x2000 && !RESERVED_IPV6.check(address, "ipv6");
-  }
-  return false;
-}
-
-export async function assertPublicRawgMediaHost(
-  lookupFn: typeof lookup = lookup,
-): Promise<void> {
-  const addresses = await lookupFn(RAWG_MEDIA_HOSTNAME, { all: true, verbatim: true });
-  if (addresses.length === 0 || addresses.some((entry) => !isPublicIpAddress(entry.address))) {
-    throw new Error("RAWG media host failed network safety validation.");
-  }
+function isRedirectResponse(response: Response): boolean {
+  return response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400);
 }
 
 async function cancelResponse(response: Response): Promise<void> {
@@ -115,7 +46,17 @@ async function cancelResponse(response: Response): Promise<void> {
   }
 }
 
-async function readResponseBytes(response: Response, limit: number): Promise<Buffer | null> {
+function concatChunks(chunks: Uint8Array[], total: number): Uint8Array {
+  const result = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return result;
+}
+
+async function readResponseBytes(response: Response, limit: number): Promise<Uint8Array | null> {
   if (limit <= 0) {
     await cancelResponse(response);
     return null;
@@ -127,7 +68,7 @@ async function readResponseBytes(response: Response, limit: number): Promise<Buf
     return null;
   }
   const reader = response.body.getReader();
-  const chunks: Buffer[] = [];
+  const chunks: Uint8Array[] = [];
   let total = 0;
   try {
     for (;;) {
@@ -139,22 +80,26 @@ async function readResponseBytes(response: Response, limit: number): Promise<Buf
         await reader.cancel().catch(() => undefined);
         return null;
       }
-      chunks.push(Buffer.from(value));
+      chunks.push(value);
     }
   } finally {
     reader.releaseLock();
   }
-  return Buffer.concat(chunks, total);
+  return concatChunks(chunks, total);
 }
 
 async function fetchRawgJson(url: URL): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(url, {
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(8000),
     });
   } catch {
+    throw new Error(UNAVAILABLE_MESSAGE);
+  }
+  if (isRedirectResponse(response)) {
+    await cancelResponse(response);
     throw new Error(UNAVAILABLE_MESSAGE);
   }
   if (!response.ok) {
@@ -164,7 +109,9 @@ async function fetchRawgJson(url: URL): Promise<unknown> {
   try {
     const bytes = await readResponseBytes(response, MAX_RAWG_RESPONSE_BYTES);
     if (!bytes) throw new Error("Invalid response size");
-    return JSON.parse(bytes.toString("utf8")) as unknown;
+    // "fatal" rejects invalid UTF-8 instead of silently replacing it.
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return JSON.parse(text) as unknown;
   } catch {
     throw new Error(UNAVAILABLE_MESSAGE);
   }
@@ -232,31 +179,46 @@ export async function getRawgGameImageUrls(rawgId: number): Promise<string[]> {
   return result;
 }
 
+export interface FetchedRawgImage {
+  bytes: Uint8Array;
+  contentType: string;
+}
+
+// Private/special-use address validation (DNS lookup + CIDR blocklist) was
+// removed for the Cloudflare Workers port: Workers `fetch` cannot reach
+// loopback/private ranges and the Workers runtime has no node:dns API. The
+// https-only fixed-host allowlist (media.rawg.io), credential/port checks,
+// redirect rejection, timeout, and streaming byte cap remain the guardrails.
 export async function fetchRawgImage(
   value: string,
   maxBytes: number = MAX_IMPORT_BYTES,
-  options: { lookupFn?: typeof lookup } = {},
-): Promise<Buffer | null> {
+): Promise<FetchedRawgImage | null> {
   const url = normalizeRawgImageUrl(value);
   const limit = Math.min(maxBytes, MAX_IMPORT_BYTES);
   if (!url || limit <= 0) return null;
   try {
-    await assertPublicRawgMediaHost(options.lookupFn ?? lookup);
     const response = await fetch(url, {
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(10000),
     });
+    if (isRedirectResponse(response)) {
+      await cancelResponse(response);
+      return null;
+    }
     if (!response.ok) {
       await cancelResponse(response);
       return null;
     }
-    const contentType = response.headers.get("content-type") ?? "";
+    const contentType = (response.headers.get("content-type") ?? "")
+      .split(";")[0]!
+      .trim()
+      .toLowerCase();
     if (!contentType.startsWith("image/")) {
       await cancelResponse(response);
       return null;
     }
     const bytes = await readResponseBytes(response, limit);
-    return bytes && bytes.byteLength > 0 ? bytes : null;
+    return bytes && bytes.byteLength > 0 ? { bytes, contentType } : null;
   } catch {
     return null;
   }

@@ -44,7 +44,12 @@ export const games = sqliteTable("games", {
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
-});
+}, (t) => [
+  // At most one game can be playing at a time (guarded writes also enforce it).
+  uniqueIndex("games_single_playing_idx")
+    .on(t.status)
+    .where(sql`${t.status} = 'playing'`),
+]);
 
 export const screenshots = sqliteTable(
   "screenshots",

@@ -1,16 +1,11 @@
-import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
-import { Readable } from "node:stream";
 import { createFileRoute } from "@tanstack/react-router";
 import { requireSession } from "../../../server/auth/session";
 import { getDb } from "../../../server/db/client";
 import { isMediaFilename, resolveMediaFile } from "../../../server/media/images";
-import { hasScreenshotFileRow } from "../../../server/media/service";
+import { findScreenshotFileRow } from "../../../server/media/service";
+import { openMedia } from "../../../server/media/store";
 
-const MEDIA_HEADERS = {
-  "Content-Type": "image/webp",
-  "Cache-Control": "private, max-age=86400",
-};
+const CACHE_CONTROL = "private, max-age=86400";
 
 export const Route = createFileRoute("/media/$gameId/$file")({
   server: {
@@ -32,36 +27,32 @@ export const Route = createFileRoute("/media/$gameId/$file")({
           });
         }
 
-        let filePath: string;
         try {
           if (!isMediaFilename(params.file)) {
             return new Response("Media file not found.", { status: 404 });
           }
-          filePath = resolveMediaFile(params.gameId, params.file);
+          // Path traversal guard (resolve/prefix validation over both path
+          // segments); the store only ever receives the DB row's filename.
+          resolveMediaFile(params.gameId, params.file);
         } catch {
           return new Response("Invalid media path.", { status: 400 });
         }
 
-        if (!(await hasScreenshotFileRow(getDb(), params.gameId, params.file))) {
+        const row = await findScreenshotFileRow(getDb(), params.gameId, params.file);
+        if (!row) {
           return new Response("Media file not found.", { status: 404 });
         }
 
-        let fileStat;
-        try {
-          fileStat = await stat(filePath);
-        } catch {
-          return new Response("Media file not found.", { status: 404 });
-        }
-        if (!fileStat.isFile()) {
+        const media = await openMedia(params.gameId, row.filename);
+        if (!media) {
           return new Response("Media file not found.", { status: 404 });
         }
 
-        const stream = Readable.toWeb(createReadStream(filePath)) as ReadableStream<Uint8Array>;
-        return new Response(stream, {
+        return new Response(media.body, {
           status: 200,
           headers: {
-            ...MEDIA_HEADERS,
-            "Content-Length": String(fileStat.size),
+            "Content-Type": row.contentType,
+            "Cache-Control": CACHE_CONTROL,
           },
         });
       },
