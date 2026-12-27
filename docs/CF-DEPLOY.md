@@ -7,8 +7,11 @@ run a box and funnel at all. The self-hosted Docker/Tailscale path remains
 fully supported — see [DEPLOY.md](DEPLOY.md); both paths share the same code,
 selected by `DB_DRIVER`.
 
-This guide assumes a **fresh Cloudflare account** and a clone of this repo
-with pnpm and Node 22 installed locally.
+This guide assumes a **fresh Cloudflare account**. Every wrangler command
+below runs through `./scripts/wrangler.sh`, which wraps wrangler in a
+Node 22 container — no Node, pnpm, or npx is needed on the host. On a
+machine that does have the toolchain, the same steps work with plain
+`pnpm exec wrangler <args>`.
 
 ---
 
@@ -19,16 +22,28 @@ with pnpm and Node 22 installed locally.
 - A custom domain is optional; the worker is reachable at
   `https://mondayquest.<your-subdomain>.workers.dev` without one.
 
-## 2. Log in to wrangler
+## 2. Authenticate wrangler
+
+Headless (recommended):
+
+1. In the Cloudflare dashboard: My Profile → API Tokens → create a token
+   from the **Edit Cloudflare Workers** template (covers Workers, D1, R2).
+2. `export CLOUDFLARE_API_TOKEN=<token>` — `scripts/wrangler.sh` forwards it
+   into the container automatically.
+
+Alternative (interactive OAuth, no token):
 
 ```bash
-pnpm exec wrangler login
+./scripts/wrangler.sh login
 ```
+
+The container publishes the OAuth callback port; open the printed URL in
+your host browser.
 
 ## 3. Create the D1 database
 
 ```bash
-wrangler d1 create mondayquest
+./scripts/wrangler.sh d1 create mondayquest
 ```
 
 Paste the printed `database_id` into the `d1_databases` block of
@@ -38,7 +53,7 @@ binding name `DB` unchanged.
 ## 4. Create the R2 bucket
 
 ```bash
-wrangler r2 bucket create mondayquest-media
+./scripts/wrangler.sh r2 bucket create mondayquest-media
 ```
 
 The bucket name must match the `r2_buckets` entry in `wrangler.jsonc`.
@@ -46,7 +61,7 @@ The bucket name must match the `r2_buckets` entry in `wrangler.jsonc`.
 ## 5. Apply migrations
 
 ```bash
-pnpm d1:migrate:remote
+./scripts/node.sh pnpm d1:migrate:remote
 ```
 
 This runs every `drizzle/00*.sql` in order against the remote database.
@@ -56,12 +71,15 @@ On the d1 driver there are no auto-migrations at runtime.
 ## 6. Set secrets
 
 ```bash
-openssl rand -hex 32          # paste into the next prompt
-wrangler secret put SESSION_SECRET
+openssl rand -hex 32 \
+  | ./scripts/wrangler.sh secret put SESSION_SECRET
 
-openssl rand -hex 24          # 48 hex characters; or generate 48 random chars
-wrangler secret put SETUP_INVITE_TOKEN
+openssl rand -hex 24 \
+  | ./scripts/wrangler.sh secret put SETUP_INVITE_TOKEN   # 48 hex chars
 ```
+
+(`scripts/wrangler.sh` passes stdin through, so piping the value avoids the
+interactive prompt.)
 
 `SESSION_SECRET` signs session cookies; `SETUP_INVITE_TOKEN` is the
 first-admin bootstrap link. On the d1 driver it is the **only** setup path
@@ -72,7 +90,7 @@ first-admin bootstrap link. On the d1 driver it is the **only** setup path
 ## 7. Build and deploy
 
 ```bash
-pnpm deploy:workers
+./scripts/node.sh pnpm deploy:workers
 ```
 
 This builds with `DB_DRIVER=d1` + the `cloudflare_module` Nitro preset and
@@ -91,7 +109,11 @@ generate it randomly, do not paste it into chats or tickets, and remove the
 `SETUP_INVITE_TOKEN` secret (`wrangler secret delete SETUP_INVITE_TOKEN` +
 redeploy, or overwrite it with a random dead value) once the admin has
 joined. After setup it can never create another user, but keep it out of
-reach anyway.
+reach anyway — and delete it:
+
+```bash
+./scripts/wrangler.sh secret delete SETUP_INVITE_TOKEN
+```
 
 Then invite the rest of the group from `/settings` as usual.
 
@@ -120,18 +142,17 @@ Do this while the old instance still runs, then cut over:
 4. **Import:**
 
    ```bash
-   wrangler d1 execute mondayquest --remote --file=dump-inserts.sql -y
+   ./scripts/wrangler.sh d1 execute mondayquest --remote --file=dump-inserts.sql -y
    ```
 
 5. **Media.** R2 object keys are `<gameId>/<filename>` mirroring
-   `DATA_DIR/media/`. Upload per file:
+   `DATA_DIR/media/`. Upload per file (or loop over the directory, or sync
+   with an rclone R2 remote preserving keys):
 
    ```bash
-   wrangler r2 object put mondayquest-media/<gameId>/<file> --file DATA_DIR/media/<gameId>/<file>
+   ./scripts/wrangler.sh r2 object put mondayquest-media/<gameId>/<file> \
+     --file DATA_DIR/media/<gameId>/<file>
    ```
-
-   or script/loop over the directory, or use an rclone R2 remote to sync
-   `DATA_DIR/media/` into the bucket preserving keys.
 6. Legacy screenshot rows (pre-port) keep `content_type = 'image/webp'`
    (migration 0004's default) and their files were `.webp`, so they serve
    correctly; their `bytes` stay `NULL` and are not backfilled — legacy usage
@@ -146,11 +167,11 @@ Do this while the old instance still runs, then cut over:
   `/join*` in the dashboard. The app's own public join/invite limits are
   durable fixed windows in D1 (keyed by `CF-Connecting-IP`), but an edge rule
   in front of the unauthenticated join surface is cheap extra protection.
-- **Logs:** `wrangler tail` streams worker logs. Setup tokens are never
-  logged.
-- **Rollback:** redeploy the previous build (`pnpm deploy:workers` from the
-  prior commit) — the code is stateless, and the D1 database and R2 objects
-  persist across deploys. Migrations are one-way; pair a code rollback with
-  the matching migration state.
+- **Logs:** `./scripts/wrangler.sh tail` streams worker logs. Setup tokens
+  are never logged.
+- **Rollback:** redeploy the previous build (`./scripts/node.sh pnpm
+  deploy:workers` from the prior commit) — the code is stateless, and the D1
+  database and R2 objects persist across deploys. Migrations are one-way;
+  pair a code rollback with the matching migration state.
 - **Secrets rotation:** changing `SESSION_SECRET` logs everyone out; admins
   re-invite members as described in [DEPLOY.md](DEPLOY.md) §11.
