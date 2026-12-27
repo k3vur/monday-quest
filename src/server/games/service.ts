@@ -1,4 +1,5 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, count, eq, ne } from "drizzle-orm";
+import { MAX_GAMES_TOTAL } from "../../lib/config.ts";
 import { newId } from "../../lib/ids.ts";
 import type { GameDetail, GameStatus, GameSummary } from "../../lib/types.ts";
 import { ForbiddenError } from "../auth/session.ts";
@@ -15,9 +16,13 @@ import {
   vetoes,
 } from "../db/schema.ts";
 import { removeGameMedia } from "../media/images.ts";
-import { importGameScreenshotsFromUrls, listGameScreenshots } from "../media/service.ts";
+import {
+  importRawgScreenshots,
+  listGameScreenshots,
+  runMediaExclusive,
+} from "../media/service.ts";
 import { isBlocked } from "../voting/engine.ts";
-import { closeRound } from "../voting/rounds.ts";
+import { closeRoundInTransaction } from "../voting/rounds.ts";
 import { mediaThumbUrl } from "../voting/service.ts";
 
 export type GameRow = typeof games.$inferSelect;
@@ -30,7 +35,16 @@ export interface GameFormValues {
   pitch: string;
   trailerYoutubeId: string | null;
   rawgId?: number | null;
-  screenshotUrls?: string[];
+}
+
+export interface CreateGameOptions {
+  maxGames?: number;
+  importScreenshots?: (
+    db: DB,
+    gameId: string,
+    userId: string,
+    rawgId: number,
+  ) => Promise<{ added: number }>;
 }
 
 export interface FinishGameResult {
@@ -211,28 +225,43 @@ export async function createGameFor(
   db: DB,
   userId: string,
   values: GameFormValues,
+  options: CreateGameOptions = {},
 ): Promise<{ id: string }> {
   const id = newId();
-  db.insert(games)
-    .values({
-      id,
-      title: values.title,
-      platform: values.platform,
-      minPlayers: values.minPlayers,
-      maxPlayers: values.maxPlayers,
-      status: "backlog",
-      pitch: values.pitch,
-      trailerYoutubeId: values.trailerYoutubeId,
-      rawgId: values.rawgId ?? null,
-      coverUrl: null,
-      createdBy: userId,
-      createdAt: new Date(),
-    })
-    .run();
-  try {
-    await importGameScreenshotsFromUrls(db, id, userId, values.screenshotUrls ?? []);
-  } catch {
-    void 0;
+  const maxGames = options.maxGames ?? MAX_GAMES_TOTAL;
+  db.transaction(
+    (tx) => {
+      const existing = tx.select({ total: count() }).from(games).get()?.total ?? 0;
+      if (existing >= maxGames) throw new Error("The group game limit has been reached.");
+      tx.insert(games)
+        .values({
+          id,
+          title: values.title,
+          platform: values.platform,
+          minPlayers: values.minPlayers,
+          maxPlayers: values.maxPlayers,
+          status: "backlog",
+          pitch: values.pitch,
+          trailerYoutubeId: values.trailerYoutubeId,
+          rawgId: values.rawgId ?? null,
+          coverUrl: null,
+          createdBy: userId,
+          createdAt: new Date(),
+        })
+        .run();
+    },
+    { behavior: "immediate" },
+  );
+
+  if (values.rawgId !== null && values.rawgId !== undefined) {
+    const importScreenshots = options.importScreenshots ?? importRawgScreenshots;
+    try {
+      await importScreenshots(db, id, userId, values.rawgId);
+    } catch {
+      console.error(
+        `[games-backlog] RAWG screenshot import failed for game ${id} (rawgId ${values.rawgId}).`,
+      );
+    }
   }
   return { id };
 }
@@ -253,32 +282,58 @@ export function updateGameFor(db: DB, id: string, values: GameFormValues): void 
     .run();
 }
 
-export async function deleteGameFor(db: DB, id: string): Promise<void> {
-  const existing = db.select({ id: games.id }).from(games).where(eq(games.id, id)).get();
-  if (!existing) throw new Error("Game not found.");
-  db.transaction((tx) => {
-    tx.delete(casts).where(eq(casts.gameId, id)).run();
-    tx.delete(vetoes).where(eq(vetoes.gameId, id)).run();
-    tx.delete(swipes).where(eq(swipes.gameId, id)).run();
-    tx.delete(gameRatings).where(eq(gameRatings.gameId, id)).run();
-    tx.delete(screenshots).where(eq(screenshots.gameId, id)).run();
-    tx.delete(games).where(eq(games.id, id)).run();
+export interface DeleteGameOptions {
+  removeMedia?: (gameId: string) => Promise<void>;
+}
+
+export function deleteGameFor(
+  db: DB,
+  id: string,
+  options: DeleteGameOptions = {},
+): Promise<void> {
+  return runMediaExclusive(async () => {
+    const existing = db.select({ id: games.id }).from(games).where(eq(games.id, id)).get();
+    if (!existing) throw new Error("Game not found.");
+    const removeMedia = options.removeMedia ?? removeGameMedia;
+    await removeMedia(id);
+    db.transaction(
+      (tx) => {
+        tx.delete(casts).where(eq(casts.gameId, id)).run();
+        tx.delete(vetoes).where(eq(vetoes.gameId, id)).run();
+        tx.delete(swipes).where(eq(swipes.gameId, id)).run();
+        tx.delete(gameRatings).where(eq(gameRatings.gameId, id)).run();
+        tx.delete(pitches).where(eq(pitches.gameId, id)).run();
+        tx.delete(screenshots).where(eq(screenshots.gameId, id)).run();
+        tx.delete(games).where(eq(games.id, id)).run();
+      },
+      { behavior: "immediate" },
+    );
   });
-  await removeGameMedia(id);
 }
 
 export function startPlayingFor(db: DB, gameId: string): void {
-  db.transaction((tx) => {
-    const game = tx.select().from(games).where(eq(games.id, gameId)).get();
-    if (!game) throw new Error("Game not found.");
-    if (game.status !== "chosen") {
-      throw new Error("Only a chosen game can be started.");
-    }
-    tx.update(games)
-      .set({ status: "playing", startedAt: new Date() })
-      .where(eq(games.id, gameId))
-      .run();
-  });
+  db.transaction(
+    (tx) => {
+      const game = tx.select().from(games).where(eq(games.id, gameId)).get();
+      if (!game) throw new Error("Game not found.");
+      if (game.status !== "chosen") {
+        throw new Error("Only a chosen game can be started.");
+      }
+      const playing = tx
+        .select({ id: games.id })
+        .from(games)
+        .where(and(eq(games.status, "playing"), ne(games.id, gameId)))
+        .get();
+      if (playing) {
+        throw new Error("Another game is already playing. Finish it before starting this one.");
+      }
+      tx.update(games)
+        .set({ status: "playing", startedAt: new Date() })
+        .where(eq(games.id, gameId))
+        .run();
+    },
+    { behavior: "immediate" },
+  );
 }
 
 function assertValidStars(stars: number): void {
@@ -311,28 +366,29 @@ export function finishGameFor(
 ): FinishGameResult {
   if (stars !== undefined) assertValidStars(stars);
 
-  const chosenExists = db.transaction((tx) => {
-    const game = tx.select().from(games).where(eq(games.id, gameId)).get();
-    if (!game) throw new Error("Game not found.");
-    if (game.status !== "playing") {
-      throw new Error("Only a playing game can be finished.");
-    }
-    tx.update(games)
-      .set({ status: "finished", finishedAt: new Date() })
-      .where(eq(games.id, gameId))
-      .run();
-    if (stars !== undefined) upsertRating(tx, userId, gameId, stars);
-    const chosen = tx
-      .select({ id: games.id })
-      .from(games)
-      .where(eq(games.status, "chosen"))
-      .get();
-    return Boolean(chosen);
-  });
-
-  if (chosenExists) return { pickPending: false };
-  const closed = closeRound(db, "finish");
-  return { pickPending: closed !== null };
+  return db.transaction(
+    (tx) => {
+      const game = tx.select().from(games).where(eq(games.id, gameId)).get();
+      if (!game) throw new Error("Game not found.");
+      if (game.status !== "playing") {
+        throw new Error("Only a playing game can be finished.");
+      }
+      tx.update(games)
+        .set({ status: "finished", finishedAt: new Date() })
+        .where(eq(games.id, gameId))
+        .run();
+      if (stars !== undefined) upsertRating(tx, userId, gameId, stars);
+      const chosen = tx
+        .select({ id: games.id })
+        .from(games)
+        .where(eq(games.status, "chosen"))
+        .get();
+      if (chosen) return { pickPending: false };
+      const closed = closeRoundInTransaction(tx, "finish");
+      return { pickPending: closed !== null };
+    },
+    { behavior: "immediate" },
+  );
 }
 
 export function rateGameFor(

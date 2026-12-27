@@ -13,7 +13,6 @@ export interface RawgGameResult {
   title: string;
   released: string | null;
   coverUrl: string | null;
-  screenshotUrls: string[];
   platforms: string[];
 }
 
@@ -41,3 +40,5 @@ const rawgGameSchema = z.object({
 export const rawgSearchResponseSchema = z.object({
   results: z.array(rawgGameSchema),
 });
+
+export const rawgGameDetailSchema = rawgGameSchema;

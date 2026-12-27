@@ -1,8 +1,8 @@
-import { mkdir, rm, unlink } from "node:fs/promises";
+import { mkdir, rm, stat, unlink } from "node:fs/promises";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import sharp from "sharp";
 import { ulid } from "ulid";
-import { MAX_UPLOAD_BYTES, dataDir } from "../../lib/config.ts";
+import { MAX_IMPORT_BYTES, dataDir } from "../../lib/config.ts";
 
 const YOUTUBE_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
 
@@ -21,13 +21,12 @@ const THUMBNAIL_MAX_DIMENSION = 480;
 const SCREENSHOT_QUALITY = 80;
 const THUMBNAIL_QUALITY = 70;
 
-export const MAX_UPLOAD_FILES = 10;
-
 const MEDIA_FILENAME_PATTERN = /^[A-Za-z0-9_-]+(_t)?\.webp$/;
 
 export interface ProcessedScreenshot {
   filename: string;
   thumbFilename: string;
+  byteSize: number;
 }
 
 export function parseYouTubeId(input: string): string | null {
@@ -123,8 +122,8 @@ export async function processScreenshot(
   gameId: string,
   file: Buffer,
 ): Promise<ProcessedScreenshot> {
-  if (file.byteLength === 0) throw new Error("The uploaded file is empty.");
-  if (file.byteLength > MAX_UPLOAD_BYTES) throw new Error("Each screenshot must be 15 MB or smaller.");
+  if (file.byteLength === 0) throw new Error("The imported image is empty.");
+  if (file.byteLength > MAX_IMPORT_BYTES) throw new Error("Each imported image must be 15 MB or smaller.");
 
   const dir = gameMediaDir(gameId);
   await mkdir(dir, { recursive: true });
@@ -157,6 +156,9 @@ export async function processScreenshot(
       })
       .webp({ quality: THUMBNAIL_QUALITY })
       .toFile(thumbPath);
+
+    const [fullStat, thumbStat] = await Promise.all([stat(fullPath), stat(thumbPath)]);
+    return { filename, thumbFilename, byteSize: fullStat.size + thumbStat.size };
   } catch (error) {
     await removeScreenshotFiles(gameId, filename);
     if (error instanceof Error && /unsupported|input|corrupt|invalid/i.test(error.message)) {
@@ -164,8 +166,6 @@ export async function processScreenshot(
     }
     throw error instanceof Error ? error : new Error("Could not process the screenshot.");
   }
-
-  return { filename, thumbFilename };
 }
 
 export async function removeScreenshotFiles(gameId: string, filename: string): Promise<void> {

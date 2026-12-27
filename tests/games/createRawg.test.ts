@@ -1,105 +1,88 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { eq } from "drizzle-orm";
-import sharp from "sharp";
-import { games, screenshots } from "../../src/server/db/schema";
+import { describe, expect, it, vi } from "vitest";
+import { count, eq } from "drizzle-orm";
+import { games } from "../../src/server/db/schema";
+import type { DB } from "../../src/server/db/client";
 import { createGameFor } from "../../src/server/games/service";
+import type { GameFormValues } from "../../src/server/games/service";
 import { createTestDb } from "../helpers/db";
 
-let tempDir: string;
-let previousDataDir: string | undefined;
-
-beforeEach(async () => {
-  previousDataDir = process.env.DATA_DIR;
-  tempDir = await mkdtemp(join(tmpdir(), "gb-create-rawg-"));
-  process.env.DATA_DIR = tempDir;
-});
-
-afterEach(async () => {
-  vi.unstubAllGlobals();
-  if (previousDataDir === undefined) delete process.env.DATA_DIR;
-  else process.env.DATA_DIR = previousDataDir;
-  await rm(tempDir, { recursive: true, force: true });
-});
-
-async function png(): Promise<Buffer> {
-  return sharp({
-    create: { width: 64, height: 36, channels: 3, background: { r: 90, g: 20, b: 140 } },
-  })
-    .png()
-    .toBuffer();
+function values(title: string, rawgId: number | null = null): GameFormValues {
+  return {
+    title,
+    platform: "PC",
+    minPlayers: null,
+    maxPlayers: null,
+    pitch: "",
+    trailerYoutubeId: null,
+    rawgId,
+  };
 }
 
 describe("createGameFor with RAWG data", () => {
-  it("stores rawgId and imports screenshot urls", async () => {
+  it("stores rawgId and delegates import using only the server-side id", async () => {
     const db = createTestDb();
-    const bytes = await png();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(new Uint8Array(bytes), { headers: { "content-type": "image/png" } }),
-      ),
+    const importScreenshots = vi.fn(
+      async (_db: DB, _gameId: string, _userId: string, _rawgId: number) => ({ added: 2 }),
     );
 
-    const { id } = await createGameFor(db, "u1", {
-      title: "Hades",
-      platform: "PC",
-      minPlayers: null,
-      maxPlayers: null,
-      pitch: "",
-      trailerYoutubeId: null,
-      rawgId: 3498,
-      screenshotUrls: ["https://cdn.example.com/shot.png"],
+    const { id } = await createGameFor(db, "u1", values("Hades", 3498), {
+      importScreenshots,
     });
 
     const row = db.select().from(games).where(eq(games.id, id)).get();
     expect(row?.rawgId).toBe(3498);
-
-    const shots = db.select().from(screenshots).where(eq(screenshots.gameId, id)).all();
-    expect(shots).toHaveLength(1);
-    expect(shots[0]?.uploadedBy).toBe("u1");
+    expect(importScreenshots).toHaveBeenCalledTimes(1);
+    expect(importScreenshots).toHaveBeenCalledWith(db, id, "u1", 3498);
   });
 
-  it("defaults rawgId to null when omitted", async () => {
+  it("does not import when rawgId is omitted", async () => {
     const db = createTestDb();
+    const importScreenshots = vi.fn(
+      async (_db: DB, _gameId: string, _userId: string, _rawgId: number) => ({ added: 1 }),
+    );
 
-    const { id } = await createGameFor(db, "u1", {
-      title: "Celeste",
-      platform: "",
-      minPlayers: null,
-      maxPlayers: null,
-      pitch: "",
-      trailerYoutubeId: null,
-    });
+    const { id } = await createGameFor(db, "u1", values("Celeste"), { importScreenshots });
 
     const row = db.select().from(games).where(eq(games.id, id)).get();
     expect(row?.rawgId).toBeNull();
-    expect(db.select().from(screenshots).where(eq(screenshots.gameId, id)).all()).toHaveLength(0);
+    expect(importScreenshots).not.toHaveBeenCalled();
   });
 
-  it("still creates the game when the import fails", async () => {
+  it("still creates the game and logs a sanitized error when the import fails", async () => {
     const db = createTestDb();
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network down")));
+    const importScreenshots = vi.fn(
+      async (_db: DB, _gameId: string, _userId: string, _rawgId: number) => {
+        throw new Error("network down with a sensitive URL");
+      },
+    );
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-    const { id } = await createGameFor(db, "u1", {
-      title: "Hollow Knight",
-      platform: "Switch",
-      minPlayers: null,
-      maxPlayers: null,
-      pitch: "A pitch",
-      trailerYoutubeId: null,
-      rawgId: 361,
-      screenshotUrls: ["https://cdn.example.com/shot.png"],
-    });
+    try {
+      const { id } = await createGameFor(db, "u1", values("Hollow Knight", 361), {
+        importScreenshots,
+      });
 
-    const row = db.select().from(games).where(eq(games.id, id)).get();
-    expect(row).toMatchObject({
-      id,
-      title: "Hollow Knight",
-      rawgId: 361,
-    });
-    expect(db.select().from(screenshots).where(eq(screenshots.gameId, id)).all()).toHaveLength(0);
+      expect(db.select().from(games).where(eq(games.id, id)).get()).toMatchObject({
+        id,
+        title: "Hollow Knight",
+        rawgId: 361,
+      });
+      expect(log).toHaveBeenCalledWith(
+        `[games-backlog] RAWG screenshot import failed for game ${id} (rawgId 361).`,
+      );
+      expect(log.mock.calls.flat().join(" ")).not.toContain("sensitive URL");
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("enforces the global game cap in the insert transaction", async () => {
+    const db = createTestDb();
+    await createGameFor(db, "u1", values("One"), { maxGames: 1 });
+
+    await expect(createGameFor(db, "u2", values("Two"), { maxGames: 1 })).rejects.toThrow(
+      /game limit/,
+    );
+    expect(db.select({ total: count() }).from(games).get()?.total).toBe(1);
   });
 });

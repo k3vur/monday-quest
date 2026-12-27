@@ -32,7 +32,7 @@ function NewGamePage() {
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Add a game</h1>
         <p className="text-sm text-zinc-400">
-          Anybody in the group can add games. You can attach screenshots after saving.
+          Anybody in the group can add games. Select a RAWG match to import its cover and screenshots.
         </p>
       </header>
 
@@ -44,9 +44,8 @@ function NewGamePage() {
         {selected ? (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-violet-900/60 bg-violet-950/30 px-3 py-2">
             <p className="text-xs text-violet-200">
-              Importing {selected.screenshotUrls.length}{" "}
-              {selected.screenshotUrls.length === 1 ? "screenshot" : "screenshots"} from RAWG — you
-              can still edit everything.
+              Cover and screenshots will be imported from RAWG when you save — you can still edit
+              everything.
             </p>
             <button
               type="button"
@@ -67,10 +66,7 @@ function NewGamePage() {
           onTitleChange={setTitle}
           platformValue={platform}
           onPlatformChange={setPlatform}
-          initialValues={{
-            rawgId: selected?.rawgId ?? null,
-            screenshotUrls: selected?.screenshotUrls ?? [],
-          }}
+          initialValues={{ rawgId: selected?.rawgId ?? null }}
           onSubmit={async (payload) => {
             const result = await createGame({ data: payload });
             await navigate({ to: "/games/$id", params: { id: result.id } });

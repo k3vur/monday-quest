@@ -18,7 +18,6 @@ describe("createGameInputSchema", () => {
       pitch: "",
       trailerYoutubeId: null,
       rawgId: null,
-      screenshotUrls: [],
     });
   });
 
@@ -97,35 +96,16 @@ describe("createGameInputSchema", () => {
     expect(parseCreate({ title: "Game", rawgId: "3498" }).success).toBe(false);
   });
 
-  it("accepts up to 6 https screenshot urls, defaulting to an empty list", () => {
-    const ok = parseCreate({
+  it("strips legacy client screenshot urls instead of accepting them", () => {
+    const result = parseCreate({
       title: "Game",
-      screenshotUrls: ["https://media.rawg.io/media/a.jpg", "https://media.rawg.io/media/b.jpg"],
+      rawgId: 3498,
+      screenshotUrls: ["https://attacker.invalid/internal-image.jpg"],
     });
-    expect(ok.success).toBe(true);
-    if (ok.success) {
-      expect(ok.data.screenshotUrls).toEqual([
-        "https://media.rawg.io/media/a.jpg",
-        "https://media.rawg.io/media/b.jpg",
-      ]);
-    }
-
-    const none = parseCreate({ title: "Game" });
-    expect(none.success).toBe(true);
-    if (none.success) expect(none.data.screenshotUrls).toEqual([]);
-
-    expect(
-      parseCreate({ title: "Game", screenshotUrls: ["http://media.rawg.io/media/a.jpg"] }).success,
-    ).toBe(false);
-    expect(
-      parseCreate({ title: "Game", screenshotUrls: ["not a url"] }).success,
-    ).toBe(false);
-    expect(
-      parseCreate({
-        title: "Game",
-        screenshotUrls: Array.from({ length: 7 }, (_, i) => `https://media.rawg.io/media/${i}.jpg`),
-      }).success,
-    ).toBe(false);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.rawgId).toBe(3498);
+    expect(result.data).not.toHaveProperty("screenshotUrls");
   });
 });
 

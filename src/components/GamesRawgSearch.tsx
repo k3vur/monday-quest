@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { searchGamesExternal } from "../server/rawg/fns";
 import type { RawgGameResult } from "../server/rawg/schemas";
+import { clientErrorMessage } from "../lib/errors";
 
 export interface GamesRawgSearchProps {
   onSelect: (result: RawgGameResult) => void;
@@ -45,7 +46,7 @@ export function GamesRawgSearch({ onSelect, selected }: GamesRawgSearchProps) {
         .catch((err: unknown) => {
           if (seq !== requestSeq.current) return;
           setResults([]);
-          setError(err instanceof Error ? err.message : "Could not search RAWG.");
+          setError(clientErrorMessage(err, "Could not search RAWG."));
           setSearched(true);
         })
         .finally(() => {

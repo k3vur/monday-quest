@@ -3,12 +3,13 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { DB } from "../../src/server/db/client";
 import {
   casts,
   gameRatings,
   games,
+  pitches,
   rounds,
   screenshots,
   swipes,
@@ -411,6 +412,22 @@ describe("startPlayingFor", () => {
     expect(row?.startedAt).toBeInstanceOf(Date);
   });
 
+  it("rejects starting a chosen game while another game is already playing", () => {
+    const db = createTestDb();
+    seedUsers(db);
+    seedGame(db, { id: "chosenGame", status: "chosen" });
+    seedGame(db, { id: "playingGame", status: "playing" });
+
+    expect(() => startPlayingFor(db, "chosenGame")).toThrow(/another game is already playing/i);
+    expect(db.select().from(games).where(eq(games.id, "chosenGame")).get()).toMatchObject({
+      status: "chosen",
+      startedAt: null,
+    });
+    expect(db.select().from(games).where(eq(games.id, "playingGame")).get()?.status).toBe(
+      "playing",
+    );
+  });
+
   it("rejects every other status and missing games", () => {
     const db = createTestDb();
     seedUsers(db);
@@ -452,6 +469,32 @@ describe("finishGameFor", () => {
     const ratings = db.select().from(gameRatings).where(eq(gameRatings.gameId, "g1")).all();
     expect(ratings).toHaveLength(1);
     expect(ratings[0]).toMatchObject({ gameId: "g1", userId: "u1", stars: 4 });
+  });
+
+  it("rolls back the finish and rating when round close fails, then allows retry", () => {
+    const db = createTestDb();
+    seedUsers(db);
+    seedGame(db, { id: "g1", status: "playing" });
+    db.insert(rounds)
+      .values({ id: "r1", status: "open", openedAt: atMinutes(0) })
+      .run();
+    db.run(sql`
+      CREATE TRIGGER fail_round_close BEFORE UPDATE ON rounds
+      BEGIN SELECT RAISE(ABORT, 'close failed'); END
+    `);
+
+    expect(() => finishGameFor(db, "u1", "g1", 4)).toThrow();
+    expect(db.select().from(games).where(eq(games.id, "g1")).get()).toMatchObject({
+      status: "playing",
+      finishedAt: null,
+    });
+    expect(db.select().from(rounds).where(eq(rounds.id, "r1")).get()?.status).toBe("open");
+    expect(db.select().from(gameRatings).all()).toHaveLength(0);
+
+    db.run(sql`DROP TRIGGER fail_round_close`);
+    expect(finishGameFor(db, "u1", "g1", 4)).toEqual({ pickPending: true });
+    expect(db.select().from(games).where(eq(games.id, "g1")).get()?.status).toBe("finished");
+    expect(db.select().from(rounds).where(eq(rounds.id, "r1")).get()?.status).toBe("picking");
   });
 
   it("does not record a rating when stars are omitted", () => {
@@ -603,6 +646,12 @@ describe("deleteGameFor", () => {
         { gameId: "g2", userId: "u1", stars: 3, createdAt: atMinutes(2) },
       ])
       .run();
+    db.insert(pitches)
+      .values([
+        { id: "p1", gameId: "g1", userId: "u2", text: "First pitch", createdAt: atMinutes(1) },
+        { id: "p2", gameId: "g2", userId: "u2", text: "Other pitch", createdAt: atMinutes(1) },
+      ])
+      .run();
     db.insert(screenshots)
       .values([
         { id: "s1", gameId: "g1", filename: "shot.webp", caption: "", uploadedBy: "u1", createdAt: atMinutes(1) },
@@ -622,6 +671,7 @@ describe("deleteGameFor", () => {
     expect(db.select().from(vetoes).where(eq(vetoes.gameId, "g1")).all()).toHaveLength(0);
     expect(db.select().from(swipes).where(eq(swipes.gameId, "g1")).all()).toHaveLength(0);
     expect(db.select().from(gameRatings).where(eq(gameRatings.gameId, "g1")).all()).toHaveLength(0);
+    expect(db.select().from(pitches).where(eq(pitches.gameId, "g1")).all()).toHaveLength(0);
     expect(db.select().from(screenshots).where(eq(screenshots.gameId, "g1")).all()).toHaveLength(0);
     expect(existsSync(mediaDir)).toBe(false);
 
@@ -630,6 +680,7 @@ describe("deleteGameFor", () => {
     expect(db.select().from(vetoes).where(eq(vetoes.gameId, "g2")).all()).toHaveLength(1);
     expect(db.select().from(swipes).where(eq(swipes.gameId, "g2")).all()).toHaveLength(1);
     expect(db.select().from(gameRatings).where(eq(gameRatings.gameId, "g2")).all()).toHaveLength(1);
+    expect(db.select().from(pitches).where(eq(pitches.gameId, "g2")).all()).toHaveLength(1);
     expect(db.select().from(screenshots).where(eq(screenshots.gameId, "g2")).all()).toHaveLength(1);
 
     const round = db.select().from(rounds).where(eq(rounds.id, "r1")).get();
@@ -638,6 +689,45 @@ describe("deleteGameFor", () => {
     expect(standingsRound?.standingsJson).toContain("g1");
 
     expect(() => getGameFor(db, "u1", "g1")).toThrow(/game not found/i);
+  });
+
+  it("leaves the game row intact when media removal fails so deletion can be retried", async () => {
+    const db = createTestDb();
+    seedUsers(db);
+    seedGame(db, { id: "g1" });
+
+    await expect(
+      deleteGameFor(db, "g1", {
+        removeMedia: async () => {
+          throw new Error("media removal failed");
+        },
+      }),
+    ).rejects.toThrow(/media removal failed/);
+    expect(db.select().from(games).where(eq(games.id, "g1")).get()).toBeDefined();
+
+    await deleteGameFor(db, "g1");
+    expect(db.select().from(games).where(eq(games.id, "g1")).get()).toBeUndefined();
+  });
+
+  it("keeps a retryable row when the DB delete fails after media removal", async () => {
+    const db = createTestDb();
+    seedUsers(db);
+    seedGame(db, { id: "g1" });
+    const mediaDir = join(tempDir, "media", "g1");
+    mkdirSync(mediaDir, { recursive: true });
+    writeFileSync(join(mediaDir, "shot.webp"), "bytes");
+    db.run(sql`
+      CREATE TRIGGER fail_game_delete BEFORE DELETE ON games
+      BEGIN SELECT RAISE(ABORT, 'delete failed'); END
+    `);
+
+    await expect(deleteGameFor(db, "g1")).rejects.toThrow();
+    expect(db.select().from(games).where(eq(games.id, "g1")).get()).toBeDefined();
+    expect(existsSync(mediaDir)).toBe(false);
+
+    db.run(sql`DROP TRIGGER fail_game_delete`);
+    await deleteGameFor(db, "g1");
+    expect(db.select().from(games).where(eq(games.id, "g1")).get()).toBeUndefined();
   });
 
   it("throws for a missing game and leaves media alone", async () => {

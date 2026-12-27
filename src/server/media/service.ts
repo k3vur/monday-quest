@@ -1,28 +1,63 @@
-import { asc, count, eq } from "drizzle-orm";
-import { MAX_SCREENSHOTS_PER_GAME, MAX_UPLOAD_BYTES } from "../../lib/config.ts";
+import type { Dirent } from "node:fs";
+import { readdir, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { and, asc, count, eq } from "drizzle-orm";
+import {
+  MAX_IMPORT_BYTES,
+  MAX_MEDIA_BYTES_TOTAL,
+  MAX_SCREENSHOTS_PER_GAME,
+} from "../../lib/config.ts";
 import { newId } from "../../lib/ids.ts";
 import { ForbiddenError } from "../auth/session.ts";
 import type { SessionUser } from "../auth/session.ts";
 import type { DB } from "../db/client.ts";
 import { games, screenshots } from "../db/schema.ts";
+import { fetchRawgImage, getRawgGameImageUrls } from "../rawg/service.ts";
 import {
-  MAX_UPLOAD_FILES,
+  mediaRoot,
   processScreenshot,
   removeScreenshotFiles,
   thumbnailFilename,
 } from "./images.ts";
+import type { ProcessedScreenshot } from "./images.ts";
 import type { ScreenshotDTO } from "./schemas.ts";
 
-export interface UploadFileInput {
-  name: string;
-  type: string;
-  bytes: Buffer;
+export interface ImportRawgScreenshotsOptions {
+  quotaBytes?: number;
+  getImageUrls?: (rawgId: number) => Promise<string[]>;
+  fetchImage?: (url: string, maxBytes: number) => Promise<Buffer | null>;
 }
 
-export interface AddScreenshotsInput {
-  gameId: string;
-  uploadedBy: string;
-  files: UploadFileInput[];
+let mediaQueue: Promise<void> = Promise.resolve();
+
+export function runMediaExclusive<T>(operation: () => Promise<T>): Promise<T> {
+  const result = mediaQueue.then(operation);
+  mediaQueue = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return result;
+}
+
+async function directoryBytes(path: string): Promise<number> {
+  let entries: Dirent[];
+  try {
+    entries = await readdir(path, { withFileTypes: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
+    throw error;
+  }
+  let total = 0;
+  for (const entry of entries) {
+    const child = join(path, entry.name);
+    if (entry.isDirectory()) total += await directoryBytes(child);
+    else if (entry.isFile()) total += (await stat(child)).size;
+  }
+  return total;
+}
+
+export async function mediaUsageBytes(): Promise<number> {
+  return directoryBytes(mediaRoot());
 }
 
 export function listGameScreenshots(db: DB, gameId: string): ScreenshotDTO[] {
@@ -44,100 +79,19 @@ export function listGameScreenshots(db: DB, gameId: string): ScreenshotDTO[] {
   }));
 }
 
-export async function addGameScreenshots(
-  db: DB,
-  input: AddScreenshotsInput,
-): Promise<{ added: number }> {
-  const { gameId, uploadedBy, files } = input;
-
-  const game = db.select({ id: games.id }).from(games).where(eq(games.id, gameId)).get();
-  if (!game) throw new Error("Game not found.");
-
-  if (files.length === 0) throw new Error("Choose at least one screenshot to upload.");
-  if (files.length > MAX_UPLOAD_FILES) {
-    throw new Error(`You can upload up to ${MAX_UPLOAD_FILES} screenshots at once.`);
-  }
-
-  for (const file of files) {
-    if (!file.type.startsWith("image/")) {
-      throw new Error("Only image files can be uploaded.");
-    }
-    if (file.bytes.byteLength === 0) {
-      throw new Error(`"${file.name}" is empty.`);
-    }
-    if (file.bytes.byteLength > MAX_UPLOAD_BYTES) {
-      throw new Error("Each screenshot must be 15 MB or smaller.");
-    }
-  }
-
-  const existing =
-    db
-      .select({ total: count() })
-      .from(screenshots)
-      .where(eq(screenshots.gameId, gameId))
-      .get()?.total ?? 0;
-
-  if (existing + files.length > MAX_SCREENSHOTS_PER_GAME) {
-    throw new Error(`This game can have at most ${MAX_SCREENSHOTS_PER_GAME} screenshots.`);
-  }
-
-  const processed: string[] = [];
-  try {
-    for (const file of files) {
-      const result = await processScreenshot(gameId, file.bytes);
-      processed.push(result.filename);
-    }
-  } catch (error) {
-    await Promise.all(processed.map((filename) => removeScreenshotFiles(gameId, filename)));
-    throw error;
-  }
-
-  try {
-    db.transaction((tx) => {
-      for (const filename of processed) {
-        tx.insert(screenshots)
-          .values({
-            id: newId(),
-            gameId,
-            filename,
-            caption: "",
-            uploadedBy,
-            createdAt: new Date(),
-          })
-          .run();
-      }
-    });
-  } catch (error) {
-    await Promise.all(processed.map((filename) => removeScreenshotFiles(gameId, filename)));
-    throw error;
-  }
-
-  return { added: processed.length };
-}
-
-async function fetchImageFromUrl(url: string): Promise<Buffer | null> {
-  try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
-    if (!response.ok) return null;
-    const contentType = response.headers.get("content-type") ?? "";
-    if (!contentType.startsWith("image/")) return null;
-    const body = Buffer.from(await response.arrayBuffer());
-    if (body.byteLength === 0) return null;
-    if (body.byteLength > MAX_UPLOAD_BYTES) return null;
-    return body;
-  } catch {
-    return null;
-  }
-}
-
-export async function importGameScreenshotsFromUrls(
+async function importRawgScreenshotsLocked(
   db: DB,
   gameId: string,
   uploadedBy: string,
-  urls: string[],
+  rawgId: number,
+  options: ImportRawgScreenshotsOptions,
 ): Promise<{ added: number }> {
   const game = db.select({ id: games.id }).from(games).where(eq(games.id, gameId)).get();
   if (!game) throw new Error("Game not found.");
+
+  const getImageUrls = options.getImageUrls ?? getRawgGameImageUrls;
+  const fetchImage = options.fetchImage ?? fetchRawgImage;
+  const urls = await getImageUrls(rawgId);
   if (urls.length === 0) return { added: 0 };
 
   const existing =
@@ -149,55 +103,125 @@ export async function importGameScreenshotsFromUrls(
   let remaining = MAX_SCREENSHOTS_PER_GAME - existing;
   if (remaining <= 0) return { added: 0 };
 
-  const processed: string[] = [];
+  const quotaBytes = Math.max(0, options.quotaBytes ?? MAX_MEDIA_BYTES_TOTAL);
+  let usage = await mediaUsageBytes();
+  if (usage >= quotaBytes) {
+    throw new Error("Media storage quota reached. Ask an admin to free some space.");
+  }
+
+  const processed: ProcessedScreenshot[] = [];
   for (const url of urls) {
-    if (remaining <= 0) break;
-    if (!url.startsWith("https://")) continue;
-    const bytes = await fetchImageFromUrl(url);
-    if (bytes === null) continue;
-    let filename: string;
+    if (remaining <= 0 || usage >= quotaBytes) break;
+    const bytes = await fetchImage(url, Math.min(MAX_IMPORT_BYTES, quotaBytes - usage));
+    if (!bytes) continue;
+    let result: ProcessedScreenshot;
     try {
-      filename = (await processScreenshot(gameId, bytes)).filename;
+      result = await processScreenshot(gameId, bytes);
     } catch {
       continue;
     }
-    processed.push(filename);
+    if (usage + result.byteSize > quotaBytes) {
+      await removeScreenshotFiles(gameId, result.filename);
+      break;
+    }
+    processed.push(result);
+    usage += result.byteSize;
     remaining -= 1;
   }
 
   if (processed.length === 0) return { added: 0 };
-
+  let inserted: ProcessedScreenshot[] = [];
   try {
-    db.transaction((tx) => {
-      for (const filename of processed) {
-        tx.insert(screenshots)
-          .values({
-            id: newId(),
-            gameId,
-            filename,
-            caption: "",
-            uploadedBy,
-            createdAt: new Date(),
-          })
-          .run();
-      }
-    });
+    db.transaction(
+      (tx) => {
+        const game = tx.select({ id: games.id }).from(games).where(eq(games.id, gameId)).get();
+        if (!game) throw new Error("Game not found.");
+        const current =
+          tx
+            .select({ total: count() })
+            .from(screenshots)
+            .where(eq(screenshots.gameId, gameId))
+            .get()?.total ?? 0;
+        const allowed = Math.max(
+          0,
+          Math.min(processed.length, MAX_SCREENSHOTS_PER_GAME - current),
+        );
+        inserted = processed.slice(0, allowed);
+        for (const result of inserted) {
+          tx.insert(screenshots)
+            .values({
+              id: newId(),
+              gameId,
+              filename: result.filename,
+              caption: "",
+              uploadedBy,
+              createdAt: new Date(),
+            })
+            .run();
+        }
+      },
+      { behavior: "immediate" },
+    );
   } catch (error) {
-    await Promise.all(processed.map((filename) => removeScreenshotFiles(gameId, filename)));
+    await Promise.all(processed.map((result) => removeScreenshotFiles(gameId, result.filename)));
     throw error;
   }
 
-  return { added: processed.length };
+  await Promise.all(
+    processed
+      .filter((result) => !inserted.includes(result))
+      .map((result) => removeScreenshotFiles(gameId, result.filename)),
+  );
+  return { added: inserted.length };
 }
 
-export async function removeScreenshot(db: DB, id: string, user: SessionUser): Promise<void> {
-  const row = db.select().from(screenshots).where(eq(screenshots.id, id)).get();
-  if (!row) throw new Error("Screenshot not found.");
-  if (row.uploadedBy !== user.id && !user.isAdmin) {
-    throw new ForbiddenError(
-      "Only the person who uploaded a screenshot or an admin can delete it.",
-    );
-  }
-  db.delete(screenshots).where(eq(screenshots.id, id)).run();
-  await removeScreenshotFiles(row.gameId, row.filename);
+export function importRawgScreenshots(
+  db: DB,
+  gameId: string,
+  uploadedBy: string,
+  rawgId: number,
+  options: ImportRawgScreenshotsOptions = {},
+): Promise<{ added: number }> {
+  return runMediaExclusive(() =>
+    importRawgScreenshotsLocked(db, gameId, uploadedBy, rawgId, options),
+  );
+}
+
+export interface RemoveScreenshotOptions {
+  removeFiles?: (gameId: string, filename: string) => Promise<void>;
+}
+
+export function removeScreenshot(
+  db: DB,
+  id: string,
+  user: SessionUser,
+  options: RemoveScreenshotOptions = {},
+): Promise<void> {
+  return runMediaExclusive(async () => {
+    const row = db.select().from(screenshots).where(eq(screenshots.id, id)).get();
+    if (!row) throw new Error("Screenshot not found.");
+    if (row.uploadedBy !== user.id && !user.isAdmin) {
+      throw new ForbiddenError(
+        "Only the person who imported a screenshot or an admin can delete it.",
+      );
+    }
+    const removeFiles = options.removeFiles ?? removeScreenshotFiles;
+    await removeFiles(row.gameId, row.filename);
+    db.delete(screenshots).where(eq(screenshots.id, id)).run();
+  });
+}
+
+export function hasScreenshotFileRow(db: DB, gameId: string, filename: string): boolean {
+  const fullFilename = filename.endsWith("_t.webp")
+    ? `${filename.slice(0, -"_t.webp".length)}.webp`
+    : filename;
+  return (
+    db
+      .select({ id: screenshots.id })
+      .from(screenshots)
+      .where(
+        and(eq(screenshots.gameId, gameId), eq(screenshots.filename, fullFilename)),
+      )
+      .get() !== undefined
+  );
 }

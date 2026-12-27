@@ -3,7 +3,9 @@ import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { createFileRoute } from "@tanstack/react-router";
 import { requireSession } from "../../../server/auth/session";
+import { getDb } from "../../../server/db/client";
 import { isMediaFilename, resolveMediaFile } from "../../../server/media/images";
+import { hasScreenshotFileRow } from "../../../server/media/service";
 
 const MEDIA_HEADERS = {
   "Content-Type": "image/webp",
@@ -38,6 +40,10 @@ export const Route = createFileRoute("/media/$gameId/$file")({
           filePath = resolveMediaFile(params.gameId, params.file);
         } catch {
           return new Response("Invalid media path.", { status: 400 });
+        }
+
+        if (!hasScreenshotFileRow(getDb(), params.gameId, params.file)) {
+          return new Response("Media file not found.", { status: 404 });
         }
 
         let fileStat;

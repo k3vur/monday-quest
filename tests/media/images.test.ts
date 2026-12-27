@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { MAX_UPLOAD_BYTES } from "../../src/lib/config";
+import { MAX_IMPORT_BYTES } from "../../src/lib/config";
 import {
   processScreenshot,
   resolveMediaFile,
@@ -65,6 +65,7 @@ describe("processScreenshot", () => {
 
     const entries = await readdir(join(tempDir, "media", "game-1"));
     expect(entries.sort()).toEqual([result.filename, result.thumbFilename].sort());
+    expect(result.byteSize).toBe((await stat(fullPath)).size + (await stat(thumbPath)).size);
   });
 
   it("does not upscale small images", async () => {
@@ -111,7 +112,7 @@ describe("processScreenshot", () => {
   it("rejects empty, oversized and non-image buffers without leaving files behind", async () => {
     await expect(processScreenshot("game-1", Buffer.alloc(0))).rejects.toThrow(/empty/i);
     await expect(
-      processScreenshot("game-1", Buffer.alloc(MAX_UPLOAD_BYTES + 1)),
+      processScreenshot("game-1", Buffer.alloc(MAX_IMPORT_BYTES + 1)),
     ).rejects.toThrow(/15 MB/);
     await expect(
       processScreenshot("game-1", Buffer.from("definitely not an image")),

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
+import { clientErrorMessage } from "../lib/errors";
 
 export interface GamesGameFormValues {
   title?: string;
@@ -9,7 +10,6 @@ export interface GamesGameFormValues {
   pitch?: string;
   trailer?: string;
   rawgId?: number | null;
-  screenshotUrls?: string[];
 }
 
 export interface GamesGameFormPayload {
@@ -20,7 +20,6 @@ export interface GamesGameFormPayload {
   pitch: string;
   trailer: string;
   rawgId: number | null;
-  screenshotUrls: string[];
 }
 
 export interface GamesGameFormProps {
@@ -147,11 +146,10 @@ export function GamesGameForm({
         pitch,
         trailer: trailer.trim(),
         rawgId: initialValues?.rawgId ?? null,
-        screenshotUrls: initialValues?.screenshotUrls ?? [],
       });
       setPending(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save the game. Please try again.");
+      setError(clientErrorMessage(err, "Could not save the game. Please try again."));
       setPending(false);
     }
   }

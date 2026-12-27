@@ -6,7 +6,11 @@ export const NOPE_BLOCK_THRESHOLD = 2; // flags at/beyond this block a win
 export const INVITE_TTL_DAYS = 7;
 export const SESSION_TTL_DAYS = 90;
 export const MAX_SCREENSHOTS_PER_GAME = 30;
-export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+export const MAX_IMPORT_BYTES = 15 * 1024 * 1024;
+export const MAX_RAWG_IMAGES_PER_GAME = 6;
+export const MAX_RAWG_RESPONSE_BYTES = 1024 * 1024;
+export const MAX_MEDIA_BYTES_TOTAL = 1024 * 1024 * 1024;
+export const MAX_GAMES_TOTAL = 1000;
 
 export function dataDir(): string {
   return process.env.DATA_DIR ?? "./data";

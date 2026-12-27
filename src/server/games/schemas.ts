@@ -45,16 +45,6 @@ const rawgIdSchema = z
   .optional()
   .default(null);
 
-const rawgScreenshotUrlSchema = z
-  .url("Screenshot URLs must be valid.")
-  .refine((value) => value.startsWith("https://"), "Screenshot URLs must use https.");
-
-const screenshotUrlsSchema = z
-  .array(rawgScreenshotUrlSchema)
-  .max(6, "You can import up to 6 RAWG screenshots.")
-  .optional()
-  .default([]);
-
 const gameFormObjectSchema = z.object({
   title: z
     .string()
@@ -91,7 +81,7 @@ function playerRangeCheck(
 }
 
 export const createGameInputSchema = gameFormObjectSchema
-  .extend({ rawgId: rawgIdSchema, screenshotUrls: screenshotUrlsSchema })
+  .extend({ rawgId: rawgIdSchema })
   .superRefine(playerRangeCheck)
   .transform(({ trailer, ...rest }) => ({ ...rest, trailerYoutubeId: trailer }));
 

@@ -91,59 +91,68 @@ export function ensureOpenRound(db: DB): RoundRow {
   });
 }
 
+export function closeRoundInTransaction(
+  db: DB,
+  reason: "finish" | "forced",
+  triggeredBy?: string,
+): CloseRoundResult | null {
+  const openRound = db
+    .select()
+    .from(rounds)
+    .where(eq(rounds.status, "open"))
+    .orderBy(desc(rounds.openedAt))
+    .get();
+  if (!openRound) return null;
+
+  const backlogGames = db
+    .select()
+    .from(games)
+    .where(eq(games.status, "backlog"))
+    .all();
+  const activeCasts = db
+    .select()
+    .from(casts)
+    .where(eq(casts.status, "active"))
+    .all();
+  const allVetoes = db.select().from(vetoes).all();
+
+  const flagCounts = new Map<string, number>();
+  for (const veto of allVetoes) {
+    flagCounts.set(veto.gameId, (flagCounts.get(veto.gameId) ?? 0) + 1);
+  }
+
+  const standings = buildStandings(
+    backlogGames.map((game) => ({
+      gameId: game.id,
+      score: score(game.id, activeCasts),
+      flagCount: flagCounts.get(game.id) ?? 0,
+      createdAt: game.createdAt,
+    })),
+  );
+
+  db.update(rounds)
+    .set({
+      status: "picking",
+      standingsJson: JSON.stringify(standings),
+      closedAt: new Date(),
+      closedReason: reason,
+      triggeredBy: triggeredBy ?? null,
+    })
+    .where(eq(rounds.id, openRound.id))
+    .run();
+
+  return { roundId: openRound.id, standings };
+}
+
 export function closeRound(
   db: DB,
   reason: "finish" | "forced",
   triggeredBy?: string,
 ): CloseRoundResult | null {
-  return db.transaction((tx) => {
-    const openRound = tx
-      .select()
-      .from(rounds)
-      .where(eq(rounds.status, "open"))
-      .orderBy(desc(rounds.openedAt))
-      .get();
-    if (!openRound) return null;
-
-    const backlogGames = tx
-      .select()
-      .from(games)
-      .where(eq(games.status, "backlog"))
-      .all();
-    const activeCasts = tx
-      .select()
-      .from(casts)
-      .where(eq(casts.status, "active"))
-      .all();
-    const allVetoes = tx.select().from(vetoes).all();
-
-    const flagCounts = new Map<string, number>();
-    for (const veto of allVetoes) {
-      flagCounts.set(veto.gameId, (flagCounts.get(veto.gameId) ?? 0) + 1);
-    }
-
-    const standings = buildStandings(
-      backlogGames.map((game) => ({
-        gameId: game.id,
-        score: score(game.id, activeCasts),
-        flagCount: flagCounts.get(game.id) ?? 0,
-        createdAt: game.createdAt,
-      })),
-    );
-
-    tx.update(rounds)
-      .set({
-        status: "picking",
-        standingsJson: JSON.stringify(standings),
-        closedAt: new Date(),
-        closedReason: reason,
-        triggeredBy: triggeredBy ?? null,
-      })
-      .where(eq(rounds.id, openRound.id))
-      .run();
-
-    return { roundId: openRound.id, standings };
-  });
+  return db.transaction(
+    (tx) => closeRoundInTransaction(tx, reason, triggeredBy),
+    { behavior: "immediate" },
+  );
 }
 
 export function confirmPick(db: DB, gameId: string): ConfirmPickResult {
