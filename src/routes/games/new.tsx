@@ -23,27 +23,28 @@ function NewGamePage() {
 
       <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5 sm:p-6">
         <h2 className="mb-3 text-sm font-medium text-zinc-300">Find the game on RAWG</h2>
-        <GamesRawgSearch onSelect={setSelected} selected={selected} />
+        <GamesRawgSearch
+          onSelect={setSelected}
+          selected={selected}
+          resultsHidden={selected !== null}
+          onQueryChange={() => setSelected(null)}
+        />
+        {selected ? (
+          <div className="mt-4 border-t border-zinc-800 pt-4">
+            <GamesRawgAddForm
+              key={selected.rawgId}
+              result={selected}
+              onChangeSelection={() => setSelected(null)}
+              onSubmit={async (pitch) => {
+                const created = await createGame({
+                  data: { title: selected.title, pitch, rawgId: selected.rawgId },
+                });
+                await navigate({ to: "/games/$id", params: { id: created.id } });
+              }}
+            />
+          </div>
+        ) : null}
       </div>
-
-      {selected ? (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5 sm:p-6">
-          <GamesRawgAddForm
-            result={selected}
-            onClear={() => setSelected(null)}
-            onSubmit={async (pitch) => {
-              const created = await createGame({
-                data: { title: selected.title, pitch, rawgId: selected.rawgId },
-              });
-              await navigate({ to: "/games/$id", params: { id: created.id } });
-            }}
-          />
-        </div>
-      ) : (
-        <p className="text-sm text-zinc-500">
-          Pick a match above — games can only be added through RAWG.
-        </p>
-      )}
     </section>
   );
 }

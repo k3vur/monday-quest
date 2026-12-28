@@ -5,7 +5,7 @@ import { clientErrorMessage } from "../lib/errors";
 
 export interface GamesRawgAddFormProps {
   result: RawgGameResult;
-  onClear: () => void;
+  onChangeSelection: () => void;
   onSubmit: (pitch: string) => Promise<void>;
 }
 
@@ -14,7 +14,7 @@ const INPUT_CLASS =
 const LABEL_CLASS = "block space-y-1.5";
 const LABEL_TEXT_CLASS = "text-sm font-medium text-zinc-300";
 
-export function GamesRawgAddForm({ result, onClear, onSubmit }: GamesRawgAddFormProps) {
+export function GamesRawgAddForm({ result, onChangeSelection, onSubmit }: GamesRawgAddFormProps) {
   const [pitch, setPitch] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,20 +34,33 @@ export function GamesRawgAddForm({ result, onClear, onSubmit }: GamesRawgAddForm
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-violet-900/60 bg-violet-950/30 px-3 py-2">
-        <p className="text-xs text-violet-200">
-          Adding “{result.title}” — its cover and screenshots are imported from RAWG when you
-          save.
+    <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      {result.coverUrl ? (
+        <img
+          src={result.coverUrl}
+          alt=""
+          className="aspect-video w-full rounded-lg border border-zinc-800 bg-zinc-800 object-cover"
+        />
+      ) : null}
+
+      <div className="space-y-1">
+        <p className="text-lg font-semibold leading-snug text-zinc-100">{result.title}</p>
+        <p className="text-xs text-zinc-500">
+          {result.released ? `${result.released.slice(0, 4)} · ` : ""}
+          {result.platforms.join(", ") || "No platform info"}
         </p>
-        <button
-          type="button"
-          onClick={onClear}
-          className="text-xs font-medium text-violet-300 underline-offset-2 hover:underline"
-        >
-          Clear selection
-        </button>
+        <p className="text-xs text-zinc-500">
+          Cover and screenshots are imported from RAWG when you save.
+        </p>
       </div>
+
+      <button
+        type="button"
+        onClick={onChangeSelection}
+        className="text-xs font-medium text-violet-300 underline-offset-2 hover:underline"
+      >
+        ← Change selection
+      </button>
 
       <label className={LABEL_CLASS}>
         <span className={LABEL_TEXT_CLASS}>
@@ -57,7 +70,7 @@ export function GamesRawgAddForm({ result, onClear, onSubmit }: GamesRawgAddForm
           name="pitch"
           value={pitch}
           onChange={(event) => setPitch(event.target.value)}
-          rows={5}
+          rows={4}
           maxLength={5000}
           placeholder="Why should the group play this next?"
           className={`${INPUT_CLASS} resize-y`}

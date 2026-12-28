@@ -6,6 +6,8 @@ import { clientErrorMessage } from "../lib/errors";
 export interface GamesRawgSearchProps {
   onSelect: (result: RawgGameResult) => void;
   selected: RawgGameResult | null;
+  resultsHidden?: boolean;
+  onQueryChange?: (query: string) => void;
 }
 
 const INPUT_CLASS =
@@ -15,7 +17,12 @@ function isNotConfigured(message: string): boolean {
   return message.includes("RAWG_API_KEY") || message.toLowerCase().includes("not configured");
 }
 
-export function GamesRawgSearch({ onSelect, selected }: GamesRawgSearchProps) {
+export function GamesRawgSearch({
+  onSelect,
+  selected,
+  resultsHidden = false,
+  onQueryChange,
+}: GamesRawgSearchProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<RawgGameResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -61,77 +68,90 @@ export function GamesRawgSearch({ onSelect, selected }: GamesRawgSearchProps) {
       <input
         type="search"
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          onQueryChange?.(event.target.value);
+        }}
         placeholder="Search RAWG (e.g. Hades)"
         aria-label="Search RAWG"
         className={INPUT_CLASS}
       />
 
-      {loading ? <p className="text-sm text-zinc-500">Searching RAWG...</p> : null}
+      {resultsHidden ? null : (
+        <>
+          {query.trim().length < 2 ? (
+            <p className="text-sm text-zinc-500">
+              Type at least 2 characters to search RAWG — games can only be added through RAWG.
+            </p>
+          ) : null}
 
-      {error ? (
-        isNotConfigured(error) ? (
-          <p className="rounded-lg border border-amber-900/60 bg-amber-950/30 px-3 py-2 text-sm text-amber-200">
-            RAWG search is disabled — ask your admin to set RAWG_API_KEY. Games can only be added
-            through RAWG.
-          </p>
-        ) : (
-          <p
-            role="alert"
-            className="rounded-lg border border-red-900/60 bg-red-950/40 px-3 py-2 text-sm text-red-300"
-          >
-            {error}
-          </p>
-        )
-      ) : null}
+          {loading ? <p className="text-sm text-zinc-500">Searching RAWG...</p> : null}
 
-      {!loading && !error && searched && results.length === 0 ? (
-        <p className="text-sm text-zinc-500">No games found. Try a different search.</p>
-      ) : null}
+          {error ? (
+            isNotConfigured(error) ? (
+              <p className="rounded-lg border border-amber-900/60 bg-amber-950/30 px-3 py-2 text-sm text-amber-200">
+                RAWG search is disabled — ask your admin to set RAWG_API_KEY. Games can only be
+                added through RAWG.
+              </p>
+            ) : (
+              <p
+                role="alert"
+                className="rounded-lg border border-red-900/60 bg-red-950/40 px-3 py-2 text-sm text-red-300"
+              >
+                {error}
+              </p>
+            )
+          ) : null}
 
-      {results.length > 0 ? (
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {results.map((result) => {
-            const isSelected = selected !== null && selected.rawgId === result.rawgId;
-            return (
-              <li key={result.rawgId}>
-                <button
-                  type="button"
-                  onClick={() => onSelect(result)}
-                  aria-pressed={isSelected}
-                  className={`flex w-full items-center gap-3 rounded-lg border p-2 text-left transition-colors ${
-                    isSelected
-                      ? "border-violet-500 bg-violet-500/10"
-                      : "border-zinc-800 bg-zinc-900/60 hover:border-zinc-600"
-                  }`}
-                >
-                  {result.coverUrl ? (
-                    <img
-                      src={result.coverUrl}
-                      alt=""
-                      loading="lazy"
-                      className="h-16 w-12 shrink-0 rounded bg-zinc-800 object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-16 w-12 shrink-0 items-center justify-center rounded bg-zinc-800 text-xs text-zinc-600">
-                      N/A
-                    </div>
-                  )}
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium text-zinc-100">
-                      {result.title}
-                    </span>
-                    <span className="block text-xs text-zinc-500">
-                      {result.released ? `${result.released.slice(0, 4)} · ` : ""}
-                      {result.platforms.join(", ") || "No platform info"}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
+          {!loading && !error && searched && results.length === 0 ? (
+            <p className="text-sm text-zinc-500">No games found. Try a different search.</p>
+          ) : null}
+
+          {results.length > 0 ? (
+            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {results.map((result) => {
+                const isSelected = selected !== null && selected.rawgId === result.rawgId;
+                return (
+                  <li key={result.rawgId}>
+                    <button
+                      type="button"
+                      onClick={() => onSelect(result)}
+                      aria-pressed={isSelected}
+                      className={`flex w-full items-center gap-3 rounded-lg border p-2 text-left transition-colors ${
+                        isSelected
+                          ? "border-violet-500 bg-violet-500/10"
+                          : "border-zinc-800 bg-zinc-900/60 hover:border-zinc-600"
+                      }`}
+                    >
+                      {result.coverUrl ? (
+                        <img
+                          src={result.coverUrl}
+                          alt=""
+                          loading="lazy"
+                          className="h-16 w-12 shrink-0 rounded bg-zinc-800 object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-16 w-12 shrink-0 items-center justify-center rounded bg-zinc-800 text-xs text-zinc-600">
+                          N/A
+                        </div>
+                      )}
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium text-zinc-100">
+                          {result.title}
+                        </span>
+                        <span className="block text-xs text-zinc-500">
+                          {result.released ? `${result.released.slice(0, 4)} · ` : ""}
+                          {result.platforms.join(", ") || "No platform info"}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

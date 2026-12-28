@@ -50,9 +50,12 @@ async function joinViaToken(page: Page, token: string, name: string): Promise<vo
 
 let rawgIdCounter = 900001;
 
+const DECOY = "Placeholder Quest";
+
 // The e2e server runs without RAWG_API_KEY, so the search server function is
-// mocked at the network layer: it echoes the query back as a single match.
-// Requests and responses use the seroval wire format TanStack Start speaks.
+// mocked at the network layer: it echoes the query back as a match alongside a
+// decoy result. Requests and responses use the seroval wire format TanStack
+// Start speaks.
 async function mockRawgSearch(page: Page): Promise<void> {
   const searchId = serverFnId("searchGamesExternal");
   await page.route(new RegExp(`/_serverFn/${searchId}(\\?|$)`), async (route) => {
@@ -63,6 +66,7 @@ async function mockRawgSearch(page: Page): Promise<void> {
     const query = payload.data?.query ?? "Game";
     const results: RawgGameResult[] = [
       { rawgId: rawgIdCounter++, title: query, released: null, coverUrl: null, platforms: [] },
+      { rawgId: rawgIdCounter++, title: DECOY, released: null, coverUrl: null, platforms: [] },
     ];
     await route.fulfill({
       status: 200,
@@ -77,6 +81,19 @@ async function createGame(page: Page, title: string, pitch: string): Promise<str
   await page.goto("/games/new");
   await page.getByLabel("Search RAWG").fill(title);
   await page.getByRole("button", { name: title }).click();
+
+  // Selecting a match replaces the results list with the confirm panel.
+  await expect(page.getByRole("button", { name: DECOY })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "← Change selection" })).toBeVisible();
+  await expect(page.locator('input[name="title"]')).toHaveCount(0);
+  await expect(page.locator('input[name="trailer"]')).toHaveCount(0);
+
+  // Changing the selection brings the results list back.
+  await page.getByRole("button", { name: "← Change selection" }).click();
+  await expect(page.getByRole("button", { name: DECOY })).toBeVisible();
+  await page.getByRole("button", { name: title }).click();
+  await expect(page.getByRole("button", { name: DECOY })).toHaveCount(0);
+
   await page.fill('textarea[name="pitch"]', pitch);
   await page.getByRole("button", { name: "Add to backlog" }).click();
   await page.waitForURL(
@@ -164,7 +181,7 @@ test.describe.serial("mondayquest smoke", () => {
     await expect(admin.locator("textarea")).toHaveCount(0);
     await expect(admin.getByRole("button", { name: "Add to backlog" })).toHaveCount(0);
     await expect(
-      admin.getByText("Pick a match above — games can only be added through RAWG."),
+      admin.getByText(/Type at least 2 characters to search RAWG/),
     ).toBeVisible();
 
     await admin.getByLabel("Search RAWG").fill("had");
