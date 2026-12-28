@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="mq-logo-m-title">
+  <title id="mq-logo-m-title">MondayQuest</title>
+  <defs>
+    <radialGradient id="mq-m-bg" cx="48%" cy="48%" r="75%">
+      <stop offset="0%" stop-color="#1d1b2e"/>
+      <stop offset="60%" stop-color="#101018"/>
+      <stop offset="100%" stop-color="#09090b"/>
+    </radialGradient>
+    <radialGradient id="mq-m-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#8b5cf6" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="mq-m-rim" x1="80" y1="80" x2="420" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#b8a5fd"/>
+      <stop offset="45%" stop-color="#8b5cf6"/>
+      <stop offset="100%" stop-color="#6d28d9"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#mq-m-bg)"/>
+  <circle cx="256" cy="258" r="238" fill="url(#mq-m-glow)"/>
+
+  <g fill="#e9d5ff">
+    <path d="M 452 98 Q 454.6 107.4 464 110 Q 454.6 112.6 452 122 Q 449.4 112.6 440 110 Q 449.4 107.4 452 98 Z" opacity="0.9"/>
+    <path d="M 68 348 Q 70 355 77 357 Q 70 359 68 366 Q 66 359 59 357 Q 66 355 68 348 Z" opacity="0.7"/>
+    <path d="M 396 442 Q 397.6 447.8 403 449 Q 397.6 450.2 396 456 Q 394.4 450.2 389 449 Q 394.4 447.8 396 442 Z" opacity="0.55"/>
+  </g>
+
+  <path d="M 110 400 L 110 112 L 256 300 L 402 112 L 402 400" fill="none" stroke="#5b21b6" stroke-width="72" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 110 400 L 110 112 L 256 300 L 402 112 L 402 400" fill="none" stroke="url(#mq-m-rim)" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 131 160 H 173 M 152 139 V 181" stroke="#18181b" stroke-width="15" stroke-linecap="round"/>
+
+  <g fill="#18181b">
+    <circle cx="360" cy="146" r="8.5"/>
+    <circle cx="382" cy="168" r="8.5"/>
+    <circle cx="338" cy="168" r="8.5"/>
+  </g>
+  <circle cx="360" cy="190" r="8.5" fill="#77e0a8"/>
+  <circle cx="357" cy="187" r="2.5" fill="#eafff3"/>
+
+  <g>
+    <circle cx="110" cy="300" r="19" fill="#0a0a0c" opacity="0.85"/>
+    <circle cx="110" cy="300" r="11" fill="#1d1b2e" stroke="#6d28d9" stroke-width="2"/>
+    <circle cx="402" cy="300" r="19" fill="#0a0a0c" opacity="0.85"/>
+    <circle cx="402" cy="300" r="11" fill="#1d1b2e" stroke="#6d28d9" stroke-width="2"/>
+  </g>
+
+  <path d="M 256 270 L 272 288 L 256 306 L 240 288 Z" fill="#6d28d9" stroke="#b8a5fd" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M 256 270 L 240 288 L 256 306 Z" fill="#a78bfa"/>
+  <circle cx="250" cy="282" r="3" fill="#f3e8ff"/>
+</svg>

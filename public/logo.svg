@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="mq-logo-title">
+  <title id="mq-logo-title">MondayQuest</title>
+  <defs>
+    <radialGradient id="mq-bg" cx="48%" cy="48%" r="75%">
+      <stop offset="0%" stop-color="#1d1b2e"/>
+      <stop offset="60%" stop-color="#101018"/>
+      <stop offset="100%" stop-color="#09090b"/>
+    </radialGradient>
+    <radialGradient id="mq-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#8b5cf6" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="mq-ring" x1="90" y1="90" x2="410" y2="410" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#b8a5fd"/>
+      <stop offset="45%" stop-color="#8b5cf6"/>
+      <stop offset="100%" stop-color="#6d28d9"/>
+    </linearGradient>
+    <linearGradient id="mq-rim-light" x1="75" y1="200" x2="231" y2="70" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ddd6fe" stop-opacity="0"/>
+      <stop offset="25%" stop-color="#ddd6fe" stop-opacity="0.8"/>
+      <stop offset="75%" stop-color="#ddd6fe" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#ddd6fe" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="mq-rim-dark" x1="367" y1="267" x2="267" y2="367" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4c1d95" stop-opacity="0"/>
+      <stop offset="25%" stop-color="#4c1d95" stop-opacity="0.85"/>
+      <stop offset="75%" stop-color="#4c1d95" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#4c1d95" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="mq-band">
+      <path d="M 246 69 A 177 177 0 1 0 246 423 A 177 177 0 1 0 246 69 Z M 246 123 A 123 123 0 1 0 246 369 A 123 123 0 1 0 246 123 Z" clip-rule="evenodd"/>
+    </clipPath>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#mq-bg)"/>
+  <circle cx="246" cy="246" r="240" fill="url(#mq-glow)"/>
+
+  <g fill="#e9d5ff">
+    <path d="M 424 128 Q 426.6 137.4 436 140 Q 426.6 142.6 424 152 Q 421.4 142.6 412 140 Q 421.4 137.4 424 128 Z" opacity="0.9"/>
+    <path d="M 386 65 Q 388 72 395 74 Q 388 76 386 83 Q 384 76 377 74 Q 384 72 386 65 Z" opacity="0.6"/>
+    <path d="M 132 389 Q 134 396 141 398 Q 134 400 132 407 Q 130 400 123 398 Q 130 396 132 389 Z" opacity="0.7"/>
+  </g>
+
+  <circle cx="246" cy="246" r="150" fill="none" stroke="url(#mq-ring)" stroke-width="54"/>
+  <g clip-path="url(#mq-band)">
+    <line x1="371" y1="371" x2="333" y2="333" stroke="#2e1065" stroke-width="60" stroke-linecap="round" opacity="0.45"/>
+  </g>
+  <path d="M 367.2 267.4 A 123 123 0 0 1 267.4 367.2" fill="none" stroke="url(#mq-rim-dark)" stroke-width="3.5"/>
+
+  <g transform="translate(444 444) rotate(135)">
+    <rect x="-13" y="6" width="26" height="138" rx="7" fill="#4a3b9b"/>
+    <g stroke="#367a58" stroke-width="4.5" stroke-linecap="round">
+      <line x1="-12" y1="40" x2="12" y2="34"/>
+      <line x1="-12" y1="60" x2="12" y2="54"/>
+      <line x1="-12" y1="80" x2="12" y2="74"/>
+      <line x1="-12" y1="100" x2="12" y2="94"/>
+      <line x1="-12" y1="120" x2="12" y2="114"/>
+    </g>
+    <line x1="-6" y1="14" x2="-6" y2="136" stroke="#8d71ff" stroke-width="3" stroke-linecap="round" opacity="0.6"/>
+
+    <circle cx="0" cy="12" r="21" fill="#4a3b9b" stroke="#1e1850" stroke-width="2"/>
+    <ellipse cx="-7" cy="7" rx="8" ry="5" fill="#8d71ff" opacity="0.8"/>
+
+    <path d="M -11 158 L -17 174 L -17 238 L -13.5 256 L -13.5 445 Q -7 530 0 558 Q 7 530 13.5 445 L 13.5 256 L 17 238 L 17 174 L 11 158 Z" fill="#8c9fb0"/>
+    <path d="M 0 158 L -11 158 L -17 174 L -17 238 L -13.5 256 L -13.5 445 Q -7 530 0 558 Z" fill="#e2f5f9"/>
+    <path d="M 0 158 L 11 158 L 17 174 L 17 238 L 13.5 256 L 13.5 445 Q 7 530 0 558 Z" fill="#5f6770"/>
+    <path d="M 0 262 L 0 440" stroke="#cde5f6" stroke-width="2" opacity="0.6"/>
+
+    <rect x="-30" y="92" width="60" height="22" rx="9" fill="#4a3b9b" stroke="#1e1850" stroke-width="2"/>
+
+    <path d="M 0 92 L 17 104 L 13 168 L 0 204 L -13 168 L -17 104 Z" fill="#3a2f88" stroke="#1e1850" stroke-width="2" stroke-linejoin="round"/>
+
+    <path d="M 12 98 Q 54 102 66 130 Q 76 156 64 190 Q 55 162 45 140 Q 31 114 12 98 Z" fill="#5d4dce" stroke="#1e1850" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M -12 98 Q -54 102 -66 130 Q -76 156 -64 190 Q -55 162 -45 140 Q -31 114 -12 98 Z" fill="#5d4dce" stroke="#1e1850" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M 18 106 Q 50 112 62 136" fill="none" stroke="#a382ff" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+    <path d="M -18 106 Q -50 112 -62 136" fill="none" stroke="#a382ff" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+
+    <path d="M 0 116 L 9 141 L 0 166 L -9 141 Z" fill="#d9a21b" stroke="#262064" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M 0 116 L -9 141 L 0 166 Z" fill="#f5c231"/>
+    <path d="M 0 116 L 9 141 L 0 166 Z" fill="#b47c0c"/>
+  </g>
+
+  <path d="M 116.1 171 A 150 150 0 0 1 171 116.1" fill="none" stroke="url(#mq-ring)" stroke-width="54"/>
+  <path d="M 75 200.2 A 177 177 0 0 1 230.6 69.6" fill="none" stroke="url(#mq-rim-light)" stroke-width="3.5"/>
+</svg>

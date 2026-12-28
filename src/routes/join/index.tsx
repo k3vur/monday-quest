@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getJoinStatus } from "../../server/auth/fns";
+import logoUrl from "../../../public/logo.svg?url";
 
 export const Route = createFileRoute("/join/")({
   loader: () => getJoinStatus({ data: {} }),
@@ -7,17 +8,7 @@ export const Route = createFileRoute("/join/")({
 });
 
 function Logo({ className = "h-24 w-24" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-      <rect width="64" height="64" rx="14" fill="#09090b" />
-      <rect x="14" y="14" width="36" height="36" rx="8" fill="#8b5cf6" />
-      <circle cx="23" cy="23" r="3.5" fill="#09090b" />
-      <circle cx="41" cy="23" r="3.5" fill="#09090b" />
-      <circle cx="32" cy="32" r="3.5" fill="#09090b" />
-      <circle cx="23" cy="41" r="3.5" fill="#09090b" />
-      <circle cx="41" cy="41" r="3.5" fill="#09090b" />
-    </svg>
-  );
+  return <img src={logoUrl} alt="" width={96} height={96} className={className} />;
 }
 
 function JoinIndexPage() {

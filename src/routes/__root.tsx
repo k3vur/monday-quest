@@ -17,13 +17,23 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "theme-color", content: "#09090b" },
       { title: "MondayQuest" },
     ],
     links: [
       {
         rel: "icon",
         type: "image/svg+xml",
-        href: "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='14'%20fill='%2309090b'/%3E%3Crect%20x='14'%20y='14'%20width='36'%20height='36'%20rx='8'%20fill='%238b5cf6'/%3E%3Ccircle%20cx='23'%20cy='23'%20r='3.5'%20fill='%2309090b'/%3E%3Ccircle%20cx='41'%20cy='23'%20r='3.5'%20fill='%2309090b'/%3E%3Ccircle%20cx='32'%20cy='32'%20r='3.5'%20fill='%2309090b'/%3E%3Ccircle%20cx='23'%20cy='41'%20r='3.5'%20fill='%2309090b'/%3E%3Ccircle%20cx='41'%20cy='41'%20r='3.5'%20fill='%2309090b'/%3E%3C/svg%3E",
+        href: "/logo.svg",
+      },
+      {
+        rel: "apple-touch-icon",
+        sizes: "180x180",
+        href: "/apple-touch-icon.png",
+      },
+      {
+        rel: "manifest",
+        href: "/manifest.webmanifest",
       },
       { rel: "stylesheet", href: appCss },
     ],
