@@ -236,7 +236,7 @@ Code: `src/server/entry.ts`, `src/server/rateLimit.ts`, `src/lib/rateLimit.ts`,
 | Cookie issuance can fail after join is committed | The consumed link is not reusable and the join is not rolled back. Admin joins receive a new reserved recovery link plus a best-effort protected-file copy (sqlite only); other members need an admin re-invite. If both the admin response and file copy are unavailable, operator intervention is required. |
 | Legacy-cookie grace is explicit and temporary | Remove it after all users verify new cookies. Never leave it as an indefinite compatibility setting. |
 | Old-image rollback removes session-version enforcement | Rolling back can make old unexpired cookies valid again. After a security incident, rotate `SESSION_SECRET` and re-invite everyone. |
-| Web recovery requires an admin session or reserved link | Keep an offline reserved admin re-invite. If none remains, the web UI has no account-recovery path. |
+| Web recovery requires an admin session or reserved link | Keep an offline reserved admin re-invite. If none remains, the web UI has no account-recovery path. A Telegram self-service re-login is designed, not implemented (`docs/TELEGRAM-RELOGIN.md`). |
 
 ## 4. Change checklist for agents
 

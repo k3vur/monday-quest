@@ -537,7 +537,9 @@ D1). Claim-before-insert ordering is documented in
 No password reset, no email, no OAuth. Signed-out members get back in via an
 admin-issued reserved re-invite; if `SESSION_SECRET` rotates, everyone needs a
 new re-invite. Keep an offline reserved admin link: if no admin session or
-reserved link remains, the web UI has no recovery path.
+reserved link remains, the web UI has no recovery path. A Telegram-based
+self-service re-login is designed but deliberately not implemented — see
+[TELEGRAM-RELOGIN.md](TELEGRAM-RELOGIN.md).
 
 ---
 
