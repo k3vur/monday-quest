@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { GameSummary } from "../lib/types";
+import { GamesCopyCoverButton } from "./GamesCopyCoverButton";
 import { GamesLifecycleActions } from "./GamesLifecycleActions";
 import { GamesStatusBadge } from "./GamesStatusBadge";
 
@@ -48,6 +49,7 @@ export function DashboardPlayingCard({ game }: DashboardPlayingCardProps) {
           </div>
         </div>
       </article>
+      {game.coverThumb ? <GamesCopyCoverButton coverUrl={game.coverThumb} /> : null}
       <GamesLifecycleActions gameId={game.id} status={game.status} />
     </section>
   );

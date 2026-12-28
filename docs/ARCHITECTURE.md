@@ -627,7 +627,7 @@ my own flag state shows as a toggleable "Nope" button on game cards.
 
 | Route | Purpose |
 |-------|---------|
-| `/` | **Dashboard**: current `playing` game card (with Finish + rating UI); `chosen` game card (Start playing); when a pick is pending, a banner "vote closed — waiting for the admin to confirm the next game" (admins get a link to `/next`); my unspent points with quick-cast into the top-5 scored backlog games; link to `/next`. |
+| `/` | **Dashboard**: current `playing` game card (with Finish + rating UI and a "copy cover image" button that puts the cover on the clipboard as an image, e.g. for the Telegram group photo); `chosen` game card (Start playing); when a pick is pending, a banner "vote closed — waiting for the admin to confirm the next game" (admins get a link to `/next`); my unspent points with quick-cast into the top-5 scored backlog games; link to `/next`. |
 | `/backlog` | Full ranked list of `backlog` games: rank, cover/thumb, title, score bar, my points on it, cast/revoke stepper (±1, with a "cast 3" shortcut), nope toggle, add-game button. Sortable by score (default) and recently added. |
 | `/games/new`, `/games/$id/edit` | Create/edit form: title*, pitch (textarea), trailer URL. Create also offers RAWG search; edit has no manual upload zone. |
 | `/games/$id` | **Pitch page**: title, status badge, trailer embed, screenshot gallery (lightbox optional, thumbs → full file), pitch text, cast/revoke stepper, nope toggle, score, "who cast points here" list (name + points), ratings if finished. |
