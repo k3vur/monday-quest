@@ -20,10 +20,11 @@ points to what you liked at the end.
 
 - **Persistent backlog** — any member can add, edit, and browse games with
   trailer embeds and resized WebP screenshots; nothing gets lost between rounds.
-- **RAWG autofill and images** — search a title on the add-game page and import
-  its cover art and screenshots server-side (set `RAWG_API_KEY` to enable;
-  manual game entry always works). Manual image uploads and browser-supplied
-  screenshot URLs are not supported.
+- **RAWG-only game entry** — games are added by searching RAWG on the add-game
+  page and picking a match; cover art and screenshots import server-side
+  (requires `RAWG_API_KEY`). The only other input at add time is an optional
+  pitch. Manual image uploads and browser-supplied screenshot URLs are not
+  supported.
 - **Pitches** — the suggester pitches their game, and every other member can
   add their own pitch; all pitches show on the game page with names attached.
 - **One always-open vote** — 10-point budget per round, 5-point cap per game,
@@ -86,9 +87,10 @@ Environment variables (see `.env.example`):
 
 - `SESSION_SECRET` — required; cookie signing key, at least 32 bytes. Generate
   32 random bytes with `openssl rand -hex 32`.
-- `RAWG_API_KEY` — optional; free key from https://rawg.io/apidocs that enables
-  title search and server-side cover/screenshot imports. The key never goes to
-  the browser. Without it, games can still be added manually without images.
+- `RAWG_API_KEY` — required for adding games; free key from
+  https://rawg.io/apidocs that enables title search and server-side
+  cover/screenshot imports. The key never goes to the browser. Without it the
+  add screen explains that games can only be added through RAWG.
 - `SETUP_INVITE_TOKEN` — optional first-admin bootstrap token, at least 32
   random characters; remove it after setup.
 - `LEGACY_SESSION_GRACE_UNTIL` — temporary ISO timestamp used only while

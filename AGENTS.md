@@ -141,7 +141,7 @@ src/
                       #   globalThis.__env__), platform.ts (driver + Workers
                       #   bindings), batch.ts (runBatch), migrate.ts, seed.ts
     rawg/           # RAWG search client + searchGamesExternal fn — no DB;
-                     #   needs optional env RAWG_API_KEY (see README)
+                     #   needs env RAWG_API_KEY (required to add games; see README)
     rateLimit.ts     # public limits: per-process token buckets on sqlite,
                      #   durable fixed windows in rate_windows on d1; member
                      #   limits stay in-memory per-isolate; constants in
@@ -191,8 +191,9 @@ tests/               # mirrors src structure by domain
   re-encode, no thumbnails: full images serve both roles and legacy `_t.webp`
   URLs alias to the full-image row. Content types are limited to
   jpeg/png/webp with magic-signature checks. Manual uploads, multipart
-  screenshot RPCs, and browser-supplied screenshot URLs are removed; browser
-  input contains only a numeric `rawgId`. Caps live in `src/lib/config.ts`:
+  screenshot RPCs, and browser-supplied screenshot URLs are removed; games are
+  created only from a RAWG match (createGame input: title + optional pitch +
+  required numeric `rawgId`). Caps live in `src/lib/config.ts`:
   the total-media quota is the transactional `app_counters.media_bytes`
   counter (guarded reservation before save, decrement on delete), not a
   filesystem check.

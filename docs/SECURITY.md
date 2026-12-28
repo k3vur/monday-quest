@@ -144,7 +144,8 @@ Code: `src/server/games/service.ts`, `src/server/media/service.ts`,
 ### Media imports and serving
 
 The import pipeline's shape — no manual uploads, no multipart screenshot RPCs,
-no browser-supplied `screenshotUrls`, `rawgId`-only browser input, fixed RAWG
+no browser-supplied `screenshotUrls`, create input limited to title + optional
+pitch + numeric `rawgId` (RAWG match only), fixed RAWG
 endpoints, the `media.rawg.io` image allowlist, redirect/timeout/byte limits,
 original-bytes storage, image caps, best-effort failure — is a **feature
 decision set specified in `ARCHITECTURE.md` §6.2 and §14, not a security
@@ -248,7 +249,8 @@ Code: `src/server/entry.ts`, `src/server/rateLimit.ts`, `src/lib/rateLimit.ts`,
    rate limits to new **public** endpoints (Tier 1) and test their real HTTP
    behavior; rate limits on authenticated endpoints are Tier 2, lower priority.
 4. Media import restrictions (no browser-selected import URLs, no multipart
-   files, fixed RAWG endpoints, `rawgId`-only input) are **feature decisions
+   files, fixed RAWG endpoints, create input limited to title + pitch +
+   `rawgId`) are **feature decisions
    specified in `ARCHITECTURE.md` §6.2/§14** — preserve them there; they are
    not security invariants.
 5. Preserve media-route authentication (Tier 1, part of the auth gate) and

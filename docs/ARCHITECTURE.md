@@ -21,11 +21,12 @@ games is silently lost while new releases dominate by hype.
 
 - Games live in a persistent backlog. **Any member** can add games, edit them,
   and attach a YouTube trailer and screenshots — no gatekeeping, no approval.
-  The add form can use the **RAWG** database (https://rawg.io): search a title,
-  pick the match, and the server imports cover art plus screenshots through its
-  WebP pipeline using only the numeric `rawgId` (`RAWG_API_KEY` env, optional —
-  manual game entry always works without it). Manual image uploads, multipart
-  screenshot RPCs, and browser-supplied screenshot URLs are not supported.
+  Games are added **only through the RAWG database** (https://rawg.io): search a
+  title, pick the match, and the server imports cover art plus screenshots
+  through its WebP pipeline using only the numeric `rawgId` (`RAWG_API_KEY` env
+  required — without it no games can be added). The only other user input at
+  add time is an optional pitch. Manual image uploads, multipart screenshot
+  RPCs, and browser-supplied screenshot URLs are not supported.
 - There is exactly **one vote, always running**: the vote for the *next* game.
   A voting round opens fresh as soon as a pick is made, and everyone gets a
   points budget to distribute over backlog games, changeable anytime.
@@ -554,10 +555,11 @@ self-service re-login is designed but deliberately not implemented — see
 ### 6.2 Screenshots
 
 - There is **no upload UI, multipart screenshot RPC, or `screenshotUrls`
-  input**. The create-game schema accepts only an optional numeric `rawgId`;
-  unknown legacy URL fields are stripped and cannot trigger fetching. Manual
-  game entry remains available and simply has no imported images.
-- When `rawgId` is present, the server fetches the fixed RAWG detail endpoint
+  input**. The create-game schema accepts only the match's `title`, an optional
+  `pitch`, and a **required** numeric `rawgId` — games can only be added through
+  a RAWG match; unknown legacy fields (screenshot URLs, trailer) are stripped
+  and cannot trigger fetching. Trailers are added later on the edit screen.
+- On create, the server fetches the fixed RAWG detail endpoint
   itself. It considers `background_image` plus `short_screenshots`, deduplicated
   and capped at 6, cover first. Only HTTPS `media.rawg.io` URLs without
   credentials/custom ports are accepted; redirects are rejected
@@ -629,7 +631,7 @@ my own flag state shows as a toggleable "Nope" button on game cards.
 |-------|---------|
 | `/` | **Dashboard**: current `playing` game card (with Finish + rating UI and a "copy cover image" button that puts the cover on the clipboard as an image, e.g. for the Telegram group photo); `chosen` game card (Start playing); when a pick is pending, a banner "vote closed — waiting for the admin to confirm the next game" (admins get a link to `/next`); my unspent points with quick-cast into the top-5 scored backlog games; link to `/next`. |
 | `/backlog` | Full ranked list of `backlog` games: rank, cover/thumb, title, score bar, my points on it, cast/revoke stepper (±1, with a "cast 3" shortcut), nope toggle, add-game button. Sortable by score (default) and recently added. |
-| `/games/new`, `/games/$id/edit` | Create/edit form: title*, pitch (textarea), trailer URL. Create also offers RAWG search: picking a match hides the title field (the match's title is submitted with the `rawgId`) and imports cover + screenshots; without a match the empty title field stays for manual entry. Edit has no manual upload zone. |
+| `/games/new`, `/games/$id/edit` | Create is **RAWG-only**: search, pick a match, add an optional pitch — the match's title and `rawgId` are submitted and cover + screenshots are imported; no title/trailer fields at add time. Edit form: title*, pitch (textarea), trailer URL; no manual upload zone. |
 | `/games/$id` | **Pitch page**: title, status badge, trailer embed, screenshot gallery (lightbox optional, thumbs → full file), pitch text, cast/revoke stepper, nope toggle, score, "who cast points here" list (name + points), ratings if finished. |
 | `/next` | **The vote for the next game** (the always-open round): ranked voted backlog games with score bars and cast steppers; blocked games with badge; header "closes when we finish `<playing game>`" or, when idle, "we're between games — points count toward the next pick"; admin-only "Pick now" button (with confirm). **Picking state** (after close): everyone sees the frozen standings with scores and flags; admins see a selectable list with the top eligible game pre-selected (blocked games selectable but warned) and a "Confirm next game" button. |
 | `/swipe` | **Tinder mode**: full-screen card per unswiped backlog game — cover/screenshots (tap-through gallery), trailer embed (click-to-play), title, pitch, current score. Right swipe (or → / like button) = like, left = pass; mobile touch-drag and arrow keys. Progress counter ("7 / 23"). **End of deck — or "Done" anytime — shows a review screen of liked games** with a cast stepper each and my remaining budget; assigning points uses the normal cast rules. Liking alone never votes. Empty deck → "you've seen every backlog game" + "Start over" (clears my swipes). |
@@ -675,7 +677,7 @@ per-process token buckets on sqlite and durable fixed windows in the
 | `clearExpiredTokens` | auth | `{}` (admin) → `{}` |
 | `listGames` | games | `{ status }` → `GameSummary[]` (with score + my points + flag state) |
 | `getGame` | games | `{ id }` → full detail incl. screenshots, casters, my casts, flags, ratings |
-| `createGame` | games | game form + optional numeric `rawgId` → `{ id }` (server-side RAWG import is best-effort; no client image URLs) |
+| `createGame` | games | `{ title, pitch?, rawgId }` (rawgId required — RAWG match) → `{ id }` (server-side RAWG import is best-effort; no client image URLs) |
 | `updateGame` | games | `{ id, ...form }` → `{}` |
 | `searchGamesExternal` | rawg | `{ query }` → RAWG match list (id, title, cover, platforms); requires `RAWG_API_KEY` |
 | `addPitch` | games | `{ gameId, text }` → `{ id }` (non-creators, one per member per game) |
@@ -1050,8 +1052,9 @@ The following decisions are current and supersede the historical plan in §12:
 **RAWG-only media**
 
 - Manual screenshot upload, multipart parsing, upload RPCs, and all client
-  `screenshotUrls` inputs are removed. Create-game input carries only
-  `rawgId`; legacy unknown fields are stripped by Zod.
+  `screenshotUrls` inputs are removed. Create-game input carries only the
+  match's title, an optional pitch, and a required `rawgId` (games are added
+  only through a RAWG match); legacy unknown fields are stripped by Zod.
 - RAWG detail metadata and images are fetched server-side from fixed endpoints.
   Image URLs are restricted to HTTPS `media.rawg.io`, with redirect rejection,
   timeouts, and streaming byte limits (node DNS checks were removed in the

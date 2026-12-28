@@ -72,8 +72,8 @@ export function GamesRawgSearch({ onSelect, selected }: GamesRawgSearchProps) {
       {error ? (
         isNotConfigured(error) ? (
           <p className="rounded-lg border border-amber-900/60 bg-amber-950/30 px-3 py-2 text-sm text-amber-200">
-            RAWG search is disabled — ask your admin to set RAWG_API_KEY. You can still add the
-            game manually below.
+            RAWG search is disabled — ask your admin to set RAWG_API_KEY. Games can only be added
+            through RAWG.
           </p>
         ) : (
           <p
@@ -86,7 +86,7 @@ export function GamesRawgSearch({ onSelect, selected }: GamesRawgSearchProps) {
       ) : null}
 
       {!loading && !error && searched && results.length === 0 ? (
-        <p className="text-sm text-zinc-500">No games found. Add it manually below.</p>
+        <p className="text-sm text-zinc-500">No games found. Try a different search.</p>
       ) : null}
 
       {results.length > 0 ? (

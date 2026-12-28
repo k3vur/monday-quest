@@ -29,11 +29,16 @@ import { mediaThumbUrl } from "../voting/service.ts";
 
 export type GameRow = typeof games.$inferSelect;
 
-export interface GameFormValues {
+export interface CreateGameValues {
+  title: string;
+  pitch: string;
+  rawgId: number;
+}
+
+export interface UpdateGameValues {
   title: string;
   pitch: string;
   trailerYoutubeId: string | null;
-  rawgId?: number | null;
 }
 
 export interface CreateGameOptions {
@@ -220,7 +225,7 @@ export async function getGameFor(db: DB, userId: string, id: string): Promise<Ga
 export async function createGameFor(
   db: DB,
   userId: string,
-  values: GameFormValues,
+  values: CreateGameValues,
   options: CreateGameOptions = {},
 ): Promise<{ id: string }> {
   const id = newId();
@@ -235,8 +240,7 @@ export async function createGameFor(
     )
     SELECT
       ${id}, ${values.title}, 'backlog', ${values.pitch},
-      ${values.trailerYoutubeId},
-      ${values.rawgId ?? null}, NULL, ${userId}, ${now.getTime()}
+      NULL, ${values.rawgId}, NULL, ${userId}, ${now.getTime()}
     WHERE (SELECT COUNT(*) FROM games) < ${maxGames}
     RETURNING id
   `);
@@ -244,20 +248,18 @@ export async function createGameFor(
     throw new Error("The group game limit has been reached.");
   }
 
-  if (values.rawgId !== null && values.rawgId !== undefined) {
-    const importScreenshots = options.importScreenshots ?? importRawgScreenshots;
-    try {
-      await importScreenshots(db, id, userId, values.rawgId);
-    } catch {
-      console.error(
-        `[mondayquest] RAWG screenshot import failed for game ${id} (rawgId ${values.rawgId}).`,
-      );
-    }
+  const importScreenshots = options.importScreenshots ?? importRawgScreenshots;
+  try {
+    await importScreenshots(db, id, userId, values.rawgId);
+  } catch {
+    console.error(
+      `[mondayquest] RAWG screenshot import failed for game ${id} (rawgId ${values.rawgId}).`,
+    );
   }
   return { id };
 }
 
-export async function updateGameFor(db: DB, id: string, values: GameFormValues): Promise<void> {
+export async function updateGameFor(db: DB, id: string, values: UpdateGameValues): Promise<void> {
   const existing = await db.select({ id: games.id }).from(games).where(eq(games.id, id)).get();
   if (!existing) throw new Error("Game not found.");
   await db.update(games)

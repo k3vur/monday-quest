@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { GamesGameForm } from "../../components/GamesGameForm";
+import { GamesRawgAddForm } from "../../components/GamesRawgAddForm";
 import { GamesRawgSearch } from "../../components/GamesRawgSearch";
 import { createGame } from "../../server/games/fns";
 import type { RawgGameResult } from "../../server/rawg/schemas";
@@ -10,63 +10,40 @@ export const Route = createFileRoute("/games/new")({ component: NewGamePage });
 function NewGamePage() {
   const navigate = useNavigate();
   const [selected, setSelected] = useState<RawgGameResult | null>(null);
-  const [title, setTitle] = useState("");
-
-  function handleSelect(result: RawgGameResult) {
-    setSelected(result);
-    setTitle(result.title);
-  }
-
-  function handleClear() {
-    setSelected(null);
-    setTitle("");
-  }
 
   return (
     <section className="mx-auto max-w-2xl space-y-6">
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Add a game</h1>
         <p className="text-sm text-zinc-400">
-          Anybody in the group can add games. Select a RAWG match to import its cover and screenshots.
+          Games are added through RAWG: search for a title and pick the match — its cover and
+          screenshots are imported automatically. You can add an optional pitch.
         </p>
       </header>
 
       <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5 sm:p-6">
-        <h2 className="mb-3 text-sm font-medium text-zinc-300">
-          Find it on RAWG to import its cover and screenshots, or add manually below
-        </h2>
-        <GamesRawgSearch onSelect={handleSelect} selected={selected} />
-        {selected ? (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-violet-900/60 bg-violet-950/30 px-3 py-2">
-            <p className="text-xs text-violet-200">
-              Adding “{selected.title}” — the title comes from this match, and its cover and
-              screenshots are imported from RAWG when you save.
-            </p>
-            <button
-              type="button"
-              onClick={handleClear}
-              className="text-xs font-medium text-violet-300 underline-offset-2 hover:underline"
-            >
-              Clear selection
-            </button>
-          </div>
-        ) : null}
+        <h2 className="mb-3 text-sm font-medium text-zinc-300">Find the game on RAWG</h2>
+        <GamesRawgSearch onSelect={setSelected} selected={selected} />
       </div>
 
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5 sm:p-6">
-        <GamesGameForm
-          submitLabel="Add to backlog"
-          pendingLabel="Adding..."
-          titleValue={title}
-          onTitleChange={setTitle}
-          hideTitleField={selected !== null}
-          initialValues={{ rawgId: selected?.rawgId ?? null }}
-          onSubmit={async (payload) => {
-            const result = await createGame({ data: payload });
-            await navigate({ to: "/games/$id", params: { id: result.id } });
-          }}
-        />
-      </div>
+      {selected ? (
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5 sm:p-6">
+          <GamesRawgAddForm
+            result={selected}
+            onClear={() => setSelected(null)}
+            onSubmit={async (pitch) => {
+              const created = await createGame({
+                data: { title: selected.title, pitch, rawgId: selected.rawgId },
+              });
+              await navigate({ to: "/games/$id", params: { id: created.id } });
+            }}
+          />
+        </div>
+      ) : (
+        <p className="text-sm text-zinc-500">
+          Pick a match above — games can only be added through RAWG.
+        </p>
+      )}
     </section>
   );
 }

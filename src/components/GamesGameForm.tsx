@@ -6,14 +6,12 @@ export interface GamesGameFormValues {
   title?: string;
   pitch?: string;
   trailer?: string;
-  rawgId?: number | null;
 }
 
 export interface GamesGameFormPayload {
   title: string;
   pitch: string;
   trailer: string;
-  rawgId: number | null;
 }
 
 export interface GamesGameFormProps {
@@ -21,9 +19,6 @@ export interface GamesGameFormProps {
   submitLabel: string;
   pendingLabel?: string;
   onSubmit: (payload: GamesGameFormPayload) => Promise<void>;
-  titleValue?: string;
-  onTitleChange?: (value: string) => void;
-  hideTitleField?: boolean;
 }
 
 const INPUT_CLASS =
@@ -57,21 +52,12 @@ export function GamesGameForm({
   submitLabel,
   pendingLabel = "Saving...",
   onSubmit,
-  titleValue,
-  onTitleChange,
-  hideTitleField = false,
 }: GamesGameFormProps) {
-  const [internalTitle, setInternalTitle] = useState(initialValues?.title ?? "");
+  const [title, setTitle] = useState(initialValues?.title ?? "");
   const [pitch, setPitch] = useState(initialValues?.pitch ?? "");
   const [trailer, setTrailer] = useState(initialValues?.trailer ?? "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const title = titleValue ?? internalTitle;
-  const setTitle = (value: string) => {
-    if (onTitleChange) onTitleChange(value);
-    else setInternalTitle(value);
-  };
 
   const hint = trailerHint(trailer);
 
@@ -92,7 +78,6 @@ export function GamesGameForm({
         title: trimmedTitle,
         pitch,
         trailer: trailer.trim(),
-        rawgId: initialValues?.rawgId ?? null,
       });
       setPending(false);
     } catch (err) {
@@ -103,24 +88,22 @@ export function GamesGameForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-      {hideTitleField ? null : (
-        <label className={LABEL_CLASS}>
-          <span className={LABEL_TEXT_CLASS}>
-            Title <span className="text-violet-400">*</span>
-          </span>
-          <input
-            type="text"
-            name="title"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            maxLength={120}
-            required
-            autoFocus
-            placeholder="e.g. Hades"
-            className={INPUT_CLASS}
-          />
-        </label>
-      )}
+      <label className={LABEL_CLASS}>
+        <span className={LABEL_TEXT_CLASS}>
+          Title <span className="text-violet-400">*</span>
+        </span>
+        <input
+          type="text"
+          name="title"
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          maxLength={120}
+          required
+          autoFocus
+          placeholder="e.g. Hades"
+          className={INPUT_CLASS}
+        />
+      </label>
 
       <label className={LABEL_CLASS}>
         <span className={LABEL_TEXT_CLASS}>Pitch</span>

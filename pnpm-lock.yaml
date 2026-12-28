@@ -255,6 +255,9 @@ importers:
       drizzle-kit:
         specifier: ^0.31.11
         version: 0.31.11
+      seroval:
+        specifier: 1.9.9
+        version: 1.9.9
       typescript:
         specifier: ^7.1.2
         version: 7.1.2

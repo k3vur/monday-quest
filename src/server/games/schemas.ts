@@ -29,24 +29,31 @@ const rawgIdSchema = z
   .number()
   .int("RAWG id must be a whole number.")
   .positive("RAWG id must be positive.")
-  .safe("RAWG id is too large.")
-  .nullable()
-  .optional()
-  .default(null);
+  .safe("RAWG id is too large.");
 
-const gameFormObjectSchema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(1, "Title is required.")
-    .max(120, "Title must be 120 characters or fewer."),
-  pitch: z.string().max(5000, "Pitch must be 5000 characters or fewer.").optional().default(""),
-  trailer: trailerSchema,
+const titleSchema = z
+  .string()
+  .trim()
+  .min(1, "Title is required.")
+  .max(120, "Title must be 120 characters or fewer.");
+
+const pitchSchema = z
+  .string()
+  .max(5000, "Pitch must be 5000 characters or fewer.")
+  .optional()
+  .default("");
+
+export const createGameInputSchema = z.object({
+  title: titleSchema,
+  pitch: pitchSchema,
+  rawgId: rawgIdSchema,
 });
 
-export const createGameInputSchema = gameFormObjectSchema
-  .extend({ rawgId: rawgIdSchema })
-  .transform(({ trailer, ...rest }) => ({ ...rest, trailerYoutubeId: trailer }));
+const gameFormObjectSchema = z.object({
+  title: titleSchema,
+  pitch: pitchSchema,
+  trailer: trailerSchema,
+});
 
 export const updateGameInputSchema = gameFormObjectSchema
   .extend({ id: gameIdSchema })

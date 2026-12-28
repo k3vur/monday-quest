@@ -319,18 +319,24 @@ describe("createGameFor and updateGameFor", () => {
   it("creates a backlog game owned by the creator", async () => {
     const db = createTestDb();
     seedUsers(db);
-    const { id } = await createGameFor(db, "u2", {
-      title: "Hades",
-      pitch: "Escape the underworld.",
-      trailerYoutubeId: "dQw4w9WgXcQ",
-    });
+    const { id } = await createGameFor(
+      db,
+      "u2",
+      {
+        title: "Hades",
+        pitch: "Escape the underworld.",
+        rawgId: 3498,
+      },
+      { importScreenshots: async () => ({ added: 0 }) },
+    );
     const row = await db.select().from(games).where(eq(games.id, id)).get();
     expect(row).toMatchObject({
       id,
       title: "Hades",
       status: "backlog",
       pitch: "Escape the underworld.",
-      trailerYoutubeId: "dQw4w9WgXcQ",
+      trailerYoutubeId: null,
+      rawgId: 3498,
       createdBy: "u2",
     });
     expect(row?.createdAt).toBeInstanceOf(Date);

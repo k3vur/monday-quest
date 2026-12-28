@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { BrowserContext, Page } from "@playwright/test";
+import { fromJSON, toCrossJSON } from "seroval";
+import type { RawgGameResult } from "../../src/server/rawg/schemas";
 
 interface E2eState {
   baseUrl: string;
@@ -46,13 +48,40 @@ async function joinViaToken(page: Page, token: string, name: string): Promise<vo
   await expect(page.getByText(`Signed in as ${name}`)).toBeVisible();
 }
 
+let rawgIdCounter = 900001;
+
+// The e2e server runs without RAWG_API_KEY, so the search server function is
+// mocked at the network layer: it echoes the query back as a single match.
+// Requests and responses use the seroval wire format TanStack Start speaks.
+async function mockRawgSearch(page: Page): Promise<void> {
+  const searchId = serverFnId("searchGamesExternal");
+  await page.route(new RegExp(`/_serverFn/${searchId}(\\?|$)`), async (route) => {
+    const payloadParam = new URL(route.request().url()).searchParams.get("payload");
+    const payload = payloadParam
+      ? fromJSON<{ data?: { query?: string } }>(JSON.parse(payloadParam))
+      : {};
+    const query = payload.data?.query ?? "Game";
+    const results: RawgGameResult[] = [
+      { rawgId: rawgIdCounter++, title: query, released: null, coverUrl: null, platforms: [] },
+    ];
+    await route.fulfill({
+      status: 200,
+      headers: { "content-type": "application/json", "x-tss-serialized": "true" },
+      body: JSON.stringify(toCrossJSON({ result: results })),
+    });
+  });
+}
+
 async function createGame(page: Page, title: string, pitch: string): Promise<string> {
+  await mockRawgSearch(page);
   await page.goto("/games/new");
-  await page.fill('input[name="title"]', title);
+  await page.getByLabel("Search RAWG").fill(title);
+  await page.getByRole("button", { name: title }).click();
   await page.fill('textarea[name="pitch"]', pitch);
-  await page.fill('input[name="trailer"]', "https://youtu.be/dQw4w9WgXcQ");
   await page.getByRole("button", { name: "Add to backlog" }).click();
-  await page.waitForURL(/\/games\/[^/]+$/);
+  await page.waitForURL(
+    (url) => url.pathname.startsWith("/games/") && url.pathname !== "/games/new",
+  );
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   return page.url().split("/").pop() as string;
 }
@@ -127,7 +156,23 @@ test.describe.serial("mondayquest smoke", () => {
     await joinViaToken(member, token, "Sam");
   });
 
-  test("both members add games with trailers and edit details without manual uploads", async () => {
+  test("the add screen offers only the RAWG search", async () => {
+    await admin.goto("/games/new");
+    await expect(admin.getByLabel("Search RAWG")).toBeVisible();
+    await expect(admin.locator('input[name="title"]')).toHaveCount(0);
+    await expect(admin.locator('input[name="trailer"]')).toHaveCount(0);
+    await expect(admin.locator("textarea")).toHaveCount(0);
+    await expect(admin.getByRole("button", { name: "Add to backlog" })).toHaveCount(0);
+    await expect(
+      admin.getByText("Pick a match above — games can only be added through RAWG."),
+    ).toBeVisible();
+
+    await admin.getByLabel("Search RAWG").fill("had");
+    await expect(admin.getByText(/RAWG search is disabled/)).toBeVisible();
+    await expect(admin.locator("textarea")).toHaveCount(0);
+  });
+
+  test("both members add games through RAWG and edit details without manual uploads", async () => {
     const doomId = await createGame(
       admin,
       DOOM,
@@ -139,7 +184,6 @@ test.describe.serial("mondayquest smoke", () => {
       AURORA,
       "Chill exploration platformer with a synth soundtrack.",
     );
-    await expect(admin.getByRole("button", { name: "Play trailer" })).toBeVisible();
     const pixelId = await createGame(
       member,
       PIXEL,
@@ -149,12 +193,13 @@ test.describe.serial("mondayquest smoke", () => {
 
     await admin.goto(`/games/${auroraId}/edit`);
     await expect(admin.locator('input[name="title"]')).toHaveValue(AURORA);
-    await expect(admin.locator('input[name="trailer"]')).toHaveValue("dQw4w9WgXcQ");
     await expect(admin.locator('input[type="file"]')).toHaveCount(0);
+    await expect(admin.getByRole("heading", { name: "Screenshots" })).toBeVisible();
 
+    await admin.fill('input[name="trailer"]', "https://youtu.be/dQw4w9WgXcQ");
     await admin.getByRole("button", { name: "Save changes" }).click();
     await admin.waitForURL(new RegExp(`/games/${auroraId}$`));
-    await expect(admin.getByRole("heading", { name: "Screenshots" })).toBeVisible();
+    await expect(admin.getByRole("button", { name: "Play trailer" })).toBeVisible();
     await expect(admin.locator('img[alt="Game screenshot"]')).toHaveCount(0);
 
     await admin.goto("/backlog");
