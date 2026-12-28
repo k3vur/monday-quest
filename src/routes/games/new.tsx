@@ -37,7 +37,7 @@ function NewGamePage() {
               onChangeSelection={() => setSelected(null)}
               onSubmit={async (pitch) => {
                 const created = await createGame({
-                  data: { title: selected.title, pitch, rawgId: selected.rawgId },
+                  data: { title: selected.title, pitch, rawgId: selected.rawgId, rawgSlug: selected.slug },
                 });
                 await navigate({ to: "/games/$id", params: { id: created.id } });
               }}

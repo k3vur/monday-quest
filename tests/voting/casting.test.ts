@@ -74,6 +74,7 @@ describe("castPointsFor", () => {
     expect(state.round).toEqual({
       id: "r1",
       status: "picking",
+      openedAt: "2026-01-10T12:00:00.000Z",
       unspentPoints: 10,
       standings: [{ gameId: "g1", score: 0, flagCount: 0 }],
     });
@@ -269,7 +270,12 @@ describe("getRoundStateFor", () => {
     insertScreenshot(db, { id: "s2", gameId: "gHigh", filename: "02B.webp", caption: "Two", createdAt: atMinutes(2) });
 
     const state = await getRoundStateFor(db, "u1");
-    expect(state.round).toEqual({ id: "r1", status: "open", unspentPoints: 8 });
+    expect(state.round).toEqual({
+      id: "r1",
+      status: "open",
+      openedAt: "2026-01-10T12:00:00.000Z",
+      unspentPoints: 8,
+    });
     expect("standings" in state.round).toBe(false);
     expect(state.ranked).toEqual([
       {
@@ -278,6 +284,8 @@ describe("getRoundStateFor", () => {
         status: "backlog",
         pitch: "Great pitch",
         trailerYoutubeId: "abcdefghijk",
+        createdAt: "2026-01-10T12:02:00.000Z",
+        rawgSlug: null,
         score: 6,
         myPoints: 2,
         myFlag: true,
@@ -292,6 +300,8 @@ describe("getRoundStateFor", () => {
         status: "backlog",
         pitch: "",
         trailerYoutubeId: null,
+        createdAt: "2026-01-10T12:01:00.000Z",
+        rawgSlug: null,
         score: 1,
         myPoints: 0,
         myFlag: true,

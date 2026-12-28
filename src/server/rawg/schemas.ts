@@ -11,6 +11,7 @@ export const rawgSearchInputSchema = z.object({
 export interface RawgGameResult {
   rawgId: number;
   title: string;
+  slug: string | null;
   released: string | null;
   coverUrl: string | null;
   platforms: string[];
@@ -31,6 +32,7 @@ const rawgPlatformSchema = z.object({
 const rawgGameSchema = z.object({
   id: z.number(),
   name: z.string(),
+  slug: z.string().catch(""),
   released: z.string().nullable().catch(null),
   background_image: z.string().nullable().catch(null),
   short_screenshots: z.array(rawgScreenshotSchema).catch([]),

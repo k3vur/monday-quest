@@ -34,6 +34,7 @@ export const games = sqliteTable("games", {
   trailerYoutubeId: text("trailer_youtube_id"),
   coverUrl: text("cover_url"),
   rawgId: integer("rawg_id"),
+  rawgSlug: text("rawg_slug"), // RAWG web page slug (https://rawg.io/games/<slug>)
   startedAt: integer("started_at", { mode: "timestamp_ms" }),
   finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
   decidedAt: integer("decided_at", { mode: "timestamp_ms" }),

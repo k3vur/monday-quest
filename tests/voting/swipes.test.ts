@@ -72,6 +72,8 @@ describe("getSwipeDeckFor", () => {
       status: "backlog",
       pitch: "Fresh",
       trailerYoutubeId: null,
+      createdAt: "2026-01-10T12:03:00.000Z",
+      rawgSlug: null,
       score: 5,
       myPoints: 2,
       myFlag: false,
@@ -111,6 +113,28 @@ describe("getSwipeDeckFor", () => {
     await recordSwipeFor(db, "u1", "gNew", true);
     expect((await getSwipeDeckFor(db, "u1")).map((card) => card.id)).toEqual(["gMid", "gOld"]);
     expect((await getSwipeDeckFor(db, "u2")).map((card) => card.id)).toEqual(["gNew", "gMid", "gOld"]);
+  });
+
+  it("shows games added since the round opened first, then the older backlog by score", async () => {
+    const db = createTestDb();
+    createUser(db, "u1", "Alex");
+    createRound(db, "r1", "open", { openedAt: atMinutes(0) });
+    createGame(db, "gOldHigh", { createdAt: atMinutes(-30) });
+    createGame(db, "gOldLow", { createdAt: atMinutes(-10) });
+    createGame(db, "gOldTie", { createdAt: atMinutes(-20) });
+    createGame(db, "gFresh", { createdAt: atMinutes(5) });
+    createGame(db, "gFresher", { createdAt: atMinutes(9) });
+    insertCast(db, { id: "c1", userId: "u1", gameId: "gOldHigh", roundId: "r1", points: 5 });
+    insertCast(db, { id: "c2", userId: "u1", gameId: "gOldTie", roundId: "r1", points: 5 });
+    insertCast(db, { id: "c3", userId: "u1", gameId: "gOldLow", roundId: "r1", points: 1 });
+
+    expect((await getSwipeDeckFor(db, "u1")).map((card) => card.id)).toEqual([
+      "gFresher",
+      "gFresh",
+      "gOldHigh",
+      "gOldTie",
+      "gOldLow",
+    ]);
   });
 });
 

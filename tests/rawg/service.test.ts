@@ -59,6 +59,7 @@ describe("searchRawgGames", () => {
           {
             id: 3498,
             name: "Grand Theft Auto V",
+            slug: "grand-theft-auto-v",
             released: "2013-09-17",
             background_image: "https://media.rawg.io/media/games/20a/cover.jpg",
             short_screenshots: [
@@ -92,6 +93,7 @@ describe("searchRawgGames", () => {
       {
         rawgId: 3498,
         title: "Grand Theft Auto V",
+        slug: "grand-theft-auto-v",
         released: "2013-09-17",
         coverUrl: "https://media.rawg.io/media/games/20a/cover.jpg",
         platforms: ["PC", "PlayStation 4", "Xbox One", "Nintendo Switch"],
@@ -99,6 +101,7 @@ describe("searchRawgGames", () => {
       {
         rawgId: 32,
         title: "The Witcher 3: Wild Hunt",
+        slug: null,
         released: null,
         coverUrl: null,
         platforms: [],

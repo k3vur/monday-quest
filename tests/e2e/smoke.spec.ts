@@ -65,8 +65,8 @@ async function mockRawgSearch(page: Page): Promise<void> {
       : {};
     const query = payload.data?.query ?? "Game";
     const results: RawgGameResult[] = [
-      { rawgId: rawgIdCounter++, title: query, released: null, coverUrl: null, platforms: [] },
-      { rawgId: rawgIdCounter++, title: DECOY, released: null, coverUrl: null, platforms: [] },
+      { rawgId: rawgIdCounter++, title: query, slug: null, released: null, coverUrl: null, platforms: [] },
+      { rawgId: rawgIdCounter++, title: DECOY, slug: null, released: null, coverUrl: null, platforms: [] },
     ];
     await route.fulfill({
       status: 200,

@@ -238,6 +238,7 @@ describe("confirmPick", () => {
     expect(state.round).toEqual({
       id: result.newRoundId,
       status: "open",
+      openedAt: expect.any(String),
       unspentPoints: 10,
     });
     expect(state.ranked.map((game) => [game.id, game.score])).toEqual([

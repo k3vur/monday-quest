@@ -171,6 +171,8 @@ describe("listGamesFor", () => {
       status: "backlog",
       pitch: "",
       trailerYoutubeId: null,
+      createdAt: "2026-01-10T12:00:00.000Z",
+      rawgSlug: null,
       score: 5,
       myPoints: 3,
       myFlag: false,

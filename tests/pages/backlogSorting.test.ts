@@ -13,6 +13,8 @@ function game(id: string, score: number, title = id): GameSummary {
     status: "backlog",
     pitch: "",
     trailerYoutubeId: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    rawgSlug: null,
     score,
     myPoints: 0,
     myFlag: false,

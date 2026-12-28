@@ -18,7 +18,24 @@ describe("createGameInputSchema", () => {
       title: "Hades",
       pitch: "",
       rawgId: 3498,
+      rawgSlug: null,
     });
+  });
+
+  it("accepts a valid slug and rejects junk", () => {
+    const ok = parseCreate({ title: "Hades", rawgId: 3498, rawgSlug: "hades" });
+    expect(ok.success).toBe(true);
+    if (ok.success) expect(ok.data.rawgSlug).toBe("hades");
+
+    const blank = parseCreate({ title: "Hades", rawgId: 3498, rawgSlug: "" });
+    expect(blank.success).toBe(true);
+    if (blank.success) expect(blank.data.rawgSlug).toBeNull();
+
+    const nullSlug = parseCreate({ title: "Hades", rawgId: 3498, rawgSlug: null });
+    expect(nullSlug.success).toBe(true);
+    if (nullSlug.success) expect(nullSlug.data.rawgSlug).toBeNull();
+
+    expect(parseCreate({ title: "Hades", rawgId: 3498, rawgSlug: "Not A Slug!" }).success).toBe(false);
   });
 
   it("rejects a missing or blank title", () => {

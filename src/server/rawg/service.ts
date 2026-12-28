@@ -149,6 +149,7 @@ export async function searchRawgGames(query: string): Promise<RawgGameResult[]> 
   return parsed.data.results.map((game) => ({
     rawgId: game.id,
     title: game.name,
+    slug: game.slug.length > 0 ? game.slug : null,
     released: game.released ?? null,
     coverUrl: normalizeRawgImageUrl(game.background_image),
     platforms: normalizePlatforms(game.platforms),

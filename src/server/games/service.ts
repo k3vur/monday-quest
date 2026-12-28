@@ -33,6 +33,7 @@ export interface CreateGameValues {
   title: string;
   pitch: string;
   rawgId: number;
+  rawgSlug?: string | null;
 }
 
 export interface UpdateGameValues {
@@ -88,6 +89,8 @@ async function buildSummaries(
       status: game.status as GameStatus,
       pitch: game.pitch,
       trailerYoutubeId: game.trailerYoutubeId,
+      createdAt: game.createdAt.toISOString(),
+      rawgSlug: game.rawgSlug,
       score: gameCasts.reduce((total, cast) => total + cast.points, 0),
       myPoints,
       myFlag: gameFlags.some((veto) => veto.userId === userId),
@@ -208,7 +211,6 @@ export async function getGameFor(db: DB, userId: string, id: string): Promise<Ga
 
   return {
     ...summary,
-    createdAt: game.createdAt.toISOString(),
     startedAt: game.startedAt ? game.startedAt.toISOString() : null,
     finishedAt: game.finishedAt ? game.finishedAt.toISOString() : null,
     createdBy: nameById.get(game.createdBy) ?? "Unknown",
@@ -236,11 +238,11 @@ export async function createGameFor(
   const inserted = await db.all<{ id: string }>(sql`
     INSERT INTO games (
       id, title, status, pitch,
-      trailer_youtube_id, rawg_id, cover_url, created_by, created_at
+      trailer_youtube_id, rawg_id, rawg_slug, cover_url, created_by, created_at
     )
     SELECT
       ${id}, ${values.title}, 'backlog', ${values.pitch},
-      NULL, ${values.rawgId}, NULL, ${userId}, ${now.getTime()}
+      NULL, ${values.rawgId}, ${values.rawgSlug ?? null}, NULL, ${userId}, ${now.getTime()}
     WHERE (SELECT COUNT(*) FROM games) < ${maxGames}
     RETURNING id
   `);

@@ -43,10 +43,18 @@ const pitchSchema = z
   .optional()
   .default("");
 
+const rawgSlugSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-z0-9-]{0,128}$/, "Invalid RAWG slug.")
+  .nullish()
+  .transform((value) => (value && value.length > 0 ? value : null));
+
 export const createGameInputSchema = z.object({
   title: titleSchema,
   pitch: pitchSchema,
   rawgId: rawgIdSchema,
+  rawgSlug: rawgSlugSchema,
 });
 
 const gameFormObjectSchema = z.object({

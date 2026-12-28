@@ -6,6 +6,7 @@ import {
 } from "../../lib/config.ts";
 import { newId } from "../../lib/ids.ts";
 import type { GameStatus, GameSummary, SwipeCard } from "../../lib/types.ts";
+import { splitVotingTiers, votingTiersOrdered } from "../../components/VotingOrder.ts";
 import type { DB } from "../db/client.ts";
 import { casts, games, rounds, screenshots, swipes, vetoes } from "../db/schema.ts";
 import {
@@ -16,7 +17,7 @@ import {
   unspentBudget,
   type StandingEntry,
 } from "./engine.ts";
-import { ensureOpenRound, parseStandings, type RoundRow } from "./rounds.ts";
+import { ensureOpenRound, currentRound, parseStandings, type RoundRow } from "./rounds.ts";
 
 export type GameRow = typeof games.$inferSelect;
 
@@ -28,6 +29,7 @@ export interface RoundState {
   round: {
     id: string;
     status: "open" | "picking";
+    openedAt: string; // ISO — cutoff for "recently added" ordering
     unspentPoints: number;
     standings?: StandingEntry[];
   };
@@ -78,6 +80,8 @@ async function buildSummaries(
       status: game.status as GameStatus,
       pitch: game.pitch,
       trailerYoutubeId: game.trailerYoutubeId,
+      createdAt: game.createdAt.toISOString(),
+      rawgSlug: game.rawgSlug,
       score: gameCasts.reduce((total, cast) => total + cast.points, 0),
       myPoints,
       myFlag: gameFlags.some((veto) => veto.userId === userId),
@@ -128,6 +132,7 @@ export async function getRoundStateFor(
       round: {
         id: current.id,
         status: "picking",
+        openedAt: current.openedAt.toISOString(),
         unspentPoints,
         standings: parseStandings(current.standingsJson),
       },
@@ -135,7 +140,7 @@ export async function getRoundStateFor(
     };
   }
   return {
-    round: { id: current.id, status: "open", unspentPoints },
+    round: { id: current.id, status: "open", openedAt: current.openedAt.toISOString(), unspentPoints },
     ranked,
   };
 }
@@ -452,6 +457,8 @@ export async function getSwipeDeckFor(
   ).filter((game) => !swipedIds.has(game.id));
   if (deckGames.length === 0) return [];
 
+  const round = (await currentRound(db)) ?? (await ensureOpenRound(db));
+
   const summaryById = new Map(
     (await buildSummaries(db, userId, deckGames)).map((summary) => [
       summary.id,
@@ -464,7 +471,7 @@ export async function getSwipeDeckFor(
     .orderBy(asc(screenshots.createdAt), asc(screenshots.id))
     .all();
 
-  return deckGames.map((game) => {
+  const cards = deckGames.map((game) => {
     const summary = summaryById.get(game.id);
     if (!summary) throw new Error("Could not build swipe card.");
     return {
@@ -479,6 +486,9 @@ export async function getSwipeDeckFor(
         })),
     };
   });
+  // Same canonical order as the vote page: fresh additions first, then the
+  // older backlog by score.
+  return votingTiersOrdered(splitVotingTiers(cards, round.openedAt.getTime()));
 }
 
 export async function recordSwipeFor(

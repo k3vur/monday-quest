@@ -3,6 +3,8 @@ export type GameStatus = "backlog" | "chosen" | "playing" | "finished";
 export interface GameSummary {
   id: string; title: string;
   status: GameStatus; pitch: string; trailerYoutubeId: string | null;
+  createdAt: string;          // ISO — when the game was added
+  rawgSlug: string | null;    // RAWG web page slug, for external links
   score: number;            // active cast points summed
   myPoints: number;         // my active cast points on it
   myFlag: boolean;          // I flagged this game
@@ -13,7 +15,7 @@ export interface GameSummary {
 }
 
 export interface GameDetail extends GameSummary {
-  createdAt: string; startedAt: string | null; finishedAt: string | null;
+  startedAt: string | null; finishedAt: string | null;
   createdBy: string; createdById: string;
   screenshots: { id: string; url: string; thumbUrl: string; caption: string }[];
   casters: { userId: string; name: string; points: number }[];
