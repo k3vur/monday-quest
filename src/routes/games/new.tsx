@@ -33,14 +33,14 @@ function NewGamePage() {
 
       <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5 sm:p-6">
         <h2 className="mb-3 text-sm font-medium text-zinc-300">
-          Find it on RAWG to autofill details, or add manually below
+          Find it on RAWG to import its cover and screenshots, or add manually below
         </h2>
         <GamesRawgSearch onSelect={handleSelect} selected={selected} />
         {selected ? (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-violet-900/60 bg-violet-950/30 px-3 py-2">
             <p className="text-xs text-violet-200">
-              Cover and screenshots will be imported from RAWG when you save — you can still edit
-              everything.
+              Adding “{selected.title}” — the title comes from this match, and its cover and
+              screenshots are imported from RAWG when you save.
             </p>
             <button
               type="button"
@@ -59,6 +59,7 @@ function NewGamePage() {
           pendingLabel="Adding..."
           titleValue={title}
           onTitleChange={setTitle}
+          hideTitleField={selected !== null}
           initialValues={{ rawgId: selected?.rawgId ?? null }}
           onSubmit={async (payload) => {
             const result = await createGame({ data: payload });

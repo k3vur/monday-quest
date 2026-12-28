@@ -23,6 +23,7 @@ export interface GamesGameFormProps {
   onSubmit: (payload: GamesGameFormPayload) => Promise<void>;
   titleValue?: string;
   onTitleChange?: (value: string) => void;
+  hideTitleField?: boolean;
 }
 
 const INPUT_CLASS =
@@ -58,6 +59,7 @@ export function GamesGameForm({
   onSubmit,
   titleValue,
   onTitleChange,
+  hideTitleField = false,
 }: GamesGameFormProps) {
   const [internalTitle, setInternalTitle] = useState(initialValues?.title ?? "");
   const [pitch, setPitch] = useState(initialValues?.pitch ?? "");
@@ -101,22 +103,24 @@ export function GamesGameForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-      <label className={LABEL_CLASS}>
-        <span className={LABEL_TEXT_CLASS}>
-          Title <span className="text-violet-400">*</span>
-        </span>
-        <input
-          type="text"
-          name="title"
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          maxLength={120}
-          required
-          autoFocus
-          placeholder="e.g. Hades"
-          className={INPUT_CLASS}
-        />
-      </label>
+      {hideTitleField ? null : (
+        <label className={LABEL_CLASS}>
+          <span className={LABEL_TEXT_CLASS}>
+            Title <span className="text-violet-400">*</span>
+          </span>
+          <input
+            type="text"
+            name="title"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            maxLength={120}
+            required
+            autoFocus
+            placeholder="e.g. Hades"
+            className={INPUT_CLASS}
+          />
+        </label>
+      )}
 
       <label className={LABEL_CLASS}>
         <span className={LABEL_TEXT_CLASS}>Pitch</span>
