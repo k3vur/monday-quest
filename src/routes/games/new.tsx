@@ -11,20 +11,15 @@ function NewGamePage() {
   const navigate = useNavigate();
   const [selected, setSelected] = useState<RawgGameResult | null>(null);
   const [title, setTitle] = useState("");
-  const [platform, setPlatform] = useState("");
 
   function handleSelect(result: RawgGameResult) {
     setSelected(result);
     setTitle(result.title);
-    if (platform.trim() === "") {
-      setPlatform(result.platforms[0] ?? "");
-    }
   }
 
   function handleClear() {
     setSelected(null);
     setTitle("");
-    setPlatform("");
   }
 
   return (
@@ -64,8 +59,6 @@ function NewGamePage() {
           pendingLabel="Adding..."
           titleValue={title}
           onTitleChange={setTitle}
-          platformValue={platform}
-          onPlatformChange={setPlatform}
           initialValues={{ rawgId: selected?.rawgId ?? null }}
           onSubmit={async (payload) => {
             const result = await createGame({ data: payload });

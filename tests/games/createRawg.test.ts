@@ -9,7 +9,6 @@ import { createTestDb } from "../helpers/db";
 function values(title: string, rawgId: number | null = null): GameFormValues {
   return {
     title,
-    platform: "PC",
     pitch: "",
     trailerYoutubeId: null,
     rawgId,

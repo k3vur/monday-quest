@@ -32,7 +32,6 @@ export function createGame(
     title?: string;
     status?: "backlog" | "chosen" | "playing" | "finished";
     createdAt?: Date;
-    platform?: string;
     pitch?: string;
     trailerYoutubeId?: string | null;
   } = {},
@@ -41,7 +40,6 @@ export function createGame(
     .values({
       id,
       title: options.title ?? id,
-      platform: options.platform ?? "",
       status: options.status ?? "backlog",
       pitch: options.pitch ?? "",
       trailerYoutubeId: options.trailerYoutubeId ?? null,

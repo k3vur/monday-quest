@@ -4,7 +4,6 @@ import { clientErrorMessage } from "../lib/errors";
 
 export interface GamesGameFormValues {
   title?: string;
-  platform?: string;
   pitch?: string;
   trailer?: string;
   rawgId?: number | null;
@@ -12,7 +11,6 @@ export interface GamesGameFormValues {
 
 export interface GamesGameFormPayload {
   title: string;
-  platform: string;
   pitch: string;
   trailer: string;
   rawgId: number | null;
@@ -25,8 +23,6 @@ export interface GamesGameFormProps {
   onSubmit: (payload: GamesGameFormPayload) => Promise<void>;
   titleValue?: string;
   onTitleChange?: (value: string) => void;
-  platformValue?: string;
-  onPlatformChange?: (value: string) => void;
 }
 
 const INPUT_CLASS =
@@ -62,25 +58,17 @@ export function GamesGameForm({
   onSubmit,
   titleValue,
   onTitleChange,
-  platformValue,
-  onPlatformChange,
 }: GamesGameFormProps) {
   const [internalTitle, setInternalTitle] = useState(initialValues?.title ?? "");
-  const [internalPlatform, setInternalPlatform] = useState(initialValues?.platform ?? "");
   const [pitch, setPitch] = useState(initialValues?.pitch ?? "");
   const [trailer, setTrailer] = useState(initialValues?.trailer ?? "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const title = titleValue ?? internalTitle;
-  const platform = platformValue ?? internalPlatform;
   const setTitle = (value: string) => {
     if (onTitleChange) onTitleChange(value);
     else setInternalTitle(value);
-  };
-  const setPlatform = (value: string) => {
-    if (onPlatformChange) onPlatformChange(value);
-    else setInternalPlatform(value);
   };
 
   const hint = trailerHint(trailer);
@@ -100,7 +88,6 @@ export function GamesGameForm({
     try {
       await onSubmit({
         title: trimmedTitle,
-        platform: platform.trim(),
         pitch,
         trailer: trailer.trim(),
         rawgId: initialValues?.rawgId ?? null,
@@ -127,19 +114,6 @@ export function GamesGameForm({
           required
           autoFocus
           placeholder="e.g. Hades"
-          className={INPUT_CLASS}
-        />
-      </label>
-
-      <label className={LABEL_CLASS}>
-        <span className={LABEL_TEXT_CLASS}>Platform</span>
-        <input
-          type="text"
-          name="platform"
-          value={platform}
-          onChange={(event) => setPlatform(event.target.value)}
-          maxLength={80}
-          placeholder="PC / Switch / PS5"
           className={INPUT_CLASS}
         />
       </label>

@@ -10,7 +10,6 @@ function game(id: string, score: number, title = id): GameSummary {
   return {
     id,
     title,
-    platform: "PC",
     status: "backlog",
     pitch: "",
     trailerYoutubeId: null,

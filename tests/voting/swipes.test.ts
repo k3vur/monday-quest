@@ -26,7 +26,6 @@ function seedDeck(db: ReturnType<typeof createTestDb>) {
   createGame(db, "gMid", { title: "Mid", createdAt: atMinutes(2) });
   createGame(db, "gNew", {
     title: "New",
-    platform: "PC",
     pitch: "Fresh",
     createdAt: atMinutes(3),
   });
@@ -70,7 +69,6 @@ describe("getSwipeDeckFor", () => {
     expect(deck[0]).toEqual({
       id: "gNew",
       title: "New",
-      platform: "PC",
       status: "backlog",
       pitch: "Fresh",
       trailerYoutubeId: null,

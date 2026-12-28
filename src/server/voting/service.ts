@@ -75,7 +75,6 @@ async function buildSummaries(
     return {
       id: game.id,
       title: game.title,
-      platform: game.platform,
       status: game.status as GameStatus,
       pitch: game.pitch,
       trailerYoutubeId: game.trailerYoutubeId,

@@ -249,12 +249,10 @@ describe("getRoundStateFor", () => {
     createUser(db, "u2", "Sam");
     createGame(db, "gLow", {
       title: "Low",
-      platform: "PC",
       createdAt: atMinutes(1),
     });
     createGame(db, "gHigh", {
       title: "High",
-      platform: "Switch",
       pitch: "Great pitch",
       trailerYoutubeId: "abcdefghijk",
       createdAt: atMinutes(2),
@@ -277,7 +275,6 @@ describe("getRoundStateFor", () => {
       {
         id: "gHigh",
         title: "High",
-        platform: "Switch",
         status: "backlog",
         pitch: "Great pitch",
         trailerYoutubeId: "abcdefghijk",
@@ -292,7 +289,6 @@ describe("getRoundStateFor", () => {
       {
         id: "gLow",
         title: "Low",
-        platform: "PC",
         status: "backlog",
         pitch: "",
         trailerYoutubeId: null,

@@ -40,12 +40,6 @@ const gameFormObjectSchema = z.object({
     .trim()
     .min(1, "Title is required.")
     .max(120, "Title must be 120 characters or fewer."),
-  platform: z
-    .string()
-    .trim()
-    .max(80, "Platform must be 80 characters or fewer.")
-    .optional()
-    .default(""),
   pitch: z.string().max(5000, "Pitch must be 5000 characters or fewer.").optional().default(""),
   trailer: trailerSchema,
 });

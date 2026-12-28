@@ -74,8 +74,7 @@ export function SwipeReview({
                     {card.title}
                   </Link>
                   <p className="mt-0.5 text-xs text-zinc-500">
-                    {card.platform || "Platform TBD"} · {card.score}{" "}
-                    {card.score === 1 ? "point" : "points"} from the group
+                    {card.score} {card.score === 1 ? "point" : "points"} from the group
                   </p>
                   {card.blocked ? (
                     <span className="mt-1 inline-flex rounded-full border border-red-700 bg-red-950/70 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-red-300">

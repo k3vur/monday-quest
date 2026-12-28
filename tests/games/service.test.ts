@@ -53,7 +53,6 @@ interface GameSeed {
   status?: "backlog" | "chosen" | "playing" | "finished";
   createdBy?: string;
   createdAt?: Date;
-  platform?: string;
   pitch?: string;
   trailerYoutubeId?: string | null;
   startedAt?: Date | null;
@@ -75,7 +74,6 @@ function seedGame(db: DB, input: GameSeed): void {
     .values({
       id: input.id,
       title: input.title ?? input.id,
-      platform: input.platform ?? "",
       status: input.status ?? "backlog",
       pitch: input.pitch ?? "",
       trailerYoutubeId: input.trailerYoutubeId ?? null,
@@ -118,7 +116,7 @@ describe("listGamesFor", () => {
   it("builds summaries with scores, my points, flags, thumbs and score ordering", async () => {
     const db = createTestDb();
     seedUsers(db);
-    seedGame(db, { id: "g1", title: "Alpha", createdAt: atMinutes(0), platform: "PC" });
+    seedGame(db, { id: "g1", title: "Alpha", createdAt: atMinutes(0) });
     seedGame(db, { id: "g2", title: "Beta", createdAt: atMinutes(1) });
     seedGame(db, { id: "g3", title: "Gamma", status: "finished", createdAt: atMinutes(2) });
 
@@ -170,7 +168,6 @@ describe("listGamesFor", () => {
     expect(byId.get("g1")).toEqual({
       id: "g1",
       title: "Alpha",
-      platform: "PC",
       status: "backlog",
       pitch: "",
       trailerYoutubeId: null,
@@ -216,7 +213,6 @@ describe("getGameFor", () => {
       title: "Alpha",
       createdBy: "u1",
       createdAt: atMinutes(5),
-      platform: "PC",
       pitch: "Pitch text",
       trailerYoutubeId: "dQw4w9WgXcQ",
     });
@@ -256,7 +252,6 @@ describe("getGameFor", () => {
     expect(detail).toMatchObject({
       id: "g1",
       title: "Alpha",
-      platform: "PC",
       status: "backlog",
       pitch: "Pitch text",
       trailerYoutubeId: "dQw4w9WgXcQ",
@@ -326,7 +321,6 @@ describe("createGameFor and updateGameFor", () => {
     seedUsers(db);
     const { id } = await createGameFor(db, "u2", {
       title: "Hades",
-      platform: "PC",
       pitch: "Escape the underworld.",
       trailerYoutubeId: "dQw4w9WgXcQ",
     });
@@ -334,7 +328,6 @@ describe("createGameFor and updateGameFor", () => {
     expect(row).toMatchObject({
       id,
       title: "Hades",
-      platform: "PC",
       status: "backlog",
       pitch: "Escape the underworld.",
       trailerYoutubeId: "dQw4w9WgXcQ",
@@ -351,7 +344,6 @@ describe("createGameFor and updateGameFor", () => {
       id: "g1",
       status: "playing",
       title: "Old",
-      platform: "PC",
       pitch: "Old pitch",
       trailerYoutubeId: "dQw4w9WgXcQ",
       createdAt: atMinutes(0),
@@ -359,14 +351,12 @@ describe("createGameFor and updateGameFor", () => {
 
     await updateGameFor(db, "g1", {
       title: "New",
-      platform: "Switch",
       pitch: "New pitch",
       trailerYoutubeId: null,
     });
     const row = await db.select().from(games).where(eq(games.id, "g1")).get();
     expect(row).toMatchObject({
       title: "New",
-      platform: "Switch",
       pitch: "New pitch",
       trailerYoutubeId: null,
       status: "playing",
@@ -375,7 +365,6 @@ describe("createGameFor and updateGameFor", () => {
     await expect(
       updateGameFor(db, "missing", {
         title: "X",
-        platform: "",
         pitch: "",
         trailerYoutubeId: null,
       }),

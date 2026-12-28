@@ -57,6 +57,13 @@
       "when": 1798465485006,
       "tag": "0007_curly_ken_ellis",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798465639479,
+      "tag": "0008_steady_morbius",
+      "breakpoints": true
     }
   ]
 }

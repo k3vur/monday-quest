@@ -50,9 +50,6 @@ export function GamesGameCard({ game, unspentPoints, maxScore }: GamesGameCardPr
           <h3 className="line-clamp-2 text-base font-semibold leading-snug text-zinc-100 group-hover:text-violet-300">
             {game.title}
           </h3>
-          <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-zinc-400">
-            <span className="truncate">{game.platform || "Platform TBD"}</span>
-          </p>
         </div>
       </Link>
 

@@ -64,7 +64,6 @@ export async function seed(
         {
           id: finishedId,
           title: "Hollow Knight",
-          platform: "PC / Switch",
           status: "finished",
           pitch: "A hand-drawn metroidvania with tight combat and a huge, melancholy world to get lost in.",
           trailerYoutubeId: null,
@@ -78,7 +77,6 @@ export async function seed(
         {
           id: playingId,
           title: "Elden Ring",
-          platform: "PC / PS5",
           status: "playing",
           pitch: "Open-world Souls game. We are currently dying repeatedly in the Lands Between.",
           trailerYoutubeId: null,
@@ -92,7 +90,6 @@ export async function seed(
         {
           id: hadesId,
           title: "Hades II",
-          platform: "PC",
           status: "backlog",
           pitch: "Fast roguelike action with a great cast and a soundtrack that slaps.",
           trailerYoutubeId: null,
@@ -103,7 +100,6 @@ export async function seed(
         {
           id: balatroId,
           title: "Balatro",
-          platform: "PC / Switch",
           status: "backlog",
           pitch: "Poker roguelike deckbuilder. Dangerously easy to lose an evening to.",
           trailerYoutubeId: null,
@@ -114,7 +110,6 @@ export async function seed(
         {
           id: splitId,
           title: "Split Fiction",
-          platform: "PC / PS5 / Xbox",
           status: "backlog",
           pitch: "Co-op only adventure from the It Takes Two studio. Perfect couch game.",
           trailerYoutubeId: null,
@@ -125,7 +120,6 @@ export async function seed(
         {
           id: bluePrinceId,
           title: "Blue Prince",
-          platform: "PC",
           status: "backlog",
           pitch: "A shifting mansion puzzle game that lives in your notebook.",
           trailerYoutubeId: null,
@@ -136,7 +130,6 @@ export async function seed(
         {
           id: liesOfPId,
           title: "Lies of P",
-          platform: "PC / PS5 / Xbox",
           status: "backlog",
           pitch: "Dark Pinocchio Soulslike. Currently blocked by popular demand.",
           trailerYoutubeId: null,

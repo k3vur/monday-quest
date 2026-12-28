@@ -27,7 +27,6 @@ export const inviteTokens = sqliteTable("invite_tokens", {
 export const games = sqliteTable("games", {
   id: text("id").primaryKey(), // nanoid
   title: text("title").notNull(),
-  platform: text("platform").notNull().default(""),
   status: text("status", { enum: ["backlog", "chosen", "playing", "finished"] })
     .notNull()
     .default("backlog"),

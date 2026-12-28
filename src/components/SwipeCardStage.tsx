@@ -203,9 +203,6 @@ export function SwipeCardStage({ card, pending, flying, onSwipe }: SwipeCardStag
                 {card.title}
               </Link>
             </h2>
-            <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-zinc-400">
-              <span>{card.platform || "Platform TBD"}</span>
-            </p>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1">
             {card.blocked ? (

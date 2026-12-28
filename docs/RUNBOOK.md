@@ -127,7 +127,7 @@ cookies for that member.
 | `/backlog` | Backlog list with casting and nope toggles |
 | `/games/new` | Add a game (RAWG search + manual form) |
 | `/games/$id` | Game detail: pitches, trailer, screenshots, voting, ratings |
-| `/games/$id/edit` | Edit game fields (title, platform, pitch, trailer) |
+| `/games/$id/edit` | Edit game fields (title, pitch, trailer) |
 | `/finished` | Played history and group stats |
 | `/swipe` | Tinder-style deck over the backlog |
 | `/settings` | Name, invites + re-invites (admin), logout |

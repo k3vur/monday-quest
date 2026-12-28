@@ -12,7 +12,6 @@ describe("createGameInputSchema", () => {
     if (!result.success) return;
     expect(result.data).toEqual({
       title: "Hades",
-      platform: "",
       pitch: "",
       trailerYoutubeId: null,
       rawgId: null,
@@ -49,15 +48,13 @@ describe("createGameInputSchema", () => {
     expect(parseCreate({ title: "Game", trailer: "https://youtu.be/too-short" }).success).toBe(false);
   });
 
-  it("keeps platform and pitch", () => {
+  it("keeps the pitch", () => {
     const result = parseCreate({
       title: "Game",
-      platform: "  PC / Switch ",
       pitch: "A pitch",
     });
     expect(result.success).toBe(true);
     if (!result.success) return;
-    expect(result.data.platform).toBe("PC / Switch");
     expect(result.data.pitch).toBe("A pitch");
   });
 
@@ -102,7 +99,6 @@ describe("updateGameInputSchema", () => {
     expect(result.data).toEqual({
       id: "g1",
       title: "Updated",
-      platform: "",
       pitch: "",
       trailerYoutubeId: null,
     });

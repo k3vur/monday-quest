@@ -45,9 +45,6 @@ export function DashboardPlayingCard({ game }: DashboardPlayingCardProps) {
                 {game.title}
               </Link>
             </h2>
-            <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-zinc-400">
-              <span className="truncate">{game.platform || "Platform TBD"}</span>
-            </p>
           </div>
         </div>
       </article>

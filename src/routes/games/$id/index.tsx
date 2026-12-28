@@ -55,8 +55,6 @@ function GameDetailPage() {
           <GamesStatusBadge status={game.status} />
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-400">
-          <span>{game.platform || "Platform TBD"}</span>
-          <span aria-hidden="true">·</span>
           <span>
             Added by {game.createdBy} on {formatDate(game.createdAt)}
           </span>

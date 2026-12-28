@@ -26,7 +26,6 @@ function seedGame(db: DB, id: string, createdBy: string, pitch = ""): void {
     .values({
       id,
       title: id,
-      platform: "",
       status: "backlog",
       pitch,
       trailerYoutubeId: null,

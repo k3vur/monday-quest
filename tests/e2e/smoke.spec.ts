@@ -49,7 +49,6 @@ async function joinViaToken(page: Page, token: string, name: string): Promise<vo
 async function createGame(page: Page, title: string, pitch: string): Promise<string> {
   await page.goto("/games/new");
   await page.fill('input[name="title"]', title);
-  await page.fill('input[name="platform"]', "PC");
   await page.fill('textarea[name="pitch"]', pitch);
   await page.fill('input[name="trailer"]', "https://youtu.be/dQw4w9WgXcQ");
   await page.getByRole("button", { name: "Add to backlog" }).click();

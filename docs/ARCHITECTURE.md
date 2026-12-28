@@ -244,7 +244,6 @@ export const inviteTokens = sqliteTable("invite_tokens", {
 export const games = sqliteTable("games", {
   id: text("id").primaryKey(), // nanoid
   title: text("title").notNull(),
-  platform: text("platform").notNull().default(""),
   status: text("status", { enum: ["backlog", "chosen", "playing", "finished"] })
     .notNull()
     .default("backlog"),
@@ -629,11 +628,11 @@ my own flag state shows as a toggleable "Nope" button on game cards.
 | Route | Purpose |
 |-------|---------|
 | `/` | **Dashboard**: current `playing` game card (with Finish + rating UI); `chosen` game card (Start playing); when a pick is pending, a banner "vote closed — waiting for the admin to confirm the next game" (admins get a link to `/next`); my unspent points with quick-cast into the top-5 scored backlog games; link to `/next`. |
-| `/backlog` | Full ranked list of `backlog` games: rank, cover/thumb, title, platform, score bar, my points on it, cast/revoke stepper (±1, with a "cast 3" shortcut), nope toggle, add-game button. Sortable by score (default) and recently added. |
-| `/games/new`, `/games/$id/edit` | Create/edit form: title*, platform, pitch (textarea), trailer URL. Create also offers RAWG search; edit has no manual upload zone. |
-| `/games/$id` | **Pitch page**: title, status badge, platform, trailer embed, screenshot gallery (lightbox optional, thumbs → full file), pitch text, cast/revoke stepper, nope toggle, score, "who cast points here" list (name + points), ratings if finished. |
+| `/backlog` | Full ranked list of `backlog` games: rank, cover/thumb, title, score bar, my points on it, cast/revoke stepper (±1, with a "cast 3" shortcut), nope toggle, add-game button. Sortable by score (default) and recently added. |
+| `/games/new`, `/games/$id/edit` | Create/edit form: title*, pitch (textarea), trailer URL. Create also offers RAWG search; edit has no manual upload zone. |
+| `/games/$id` | **Pitch page**: title, status badge, trailer embed, screenshot gallery (lightbox optional, thumbs → full file), pitch text, cast/revoke stepper, nope toggle, score, "who cast points here" list (name + points), ratings if finished. |
 | `/next` | **The vote for the next game** (the always-open round): ranked voted backlog games with score bars and cast steppers; blocked games with badge; header "closes when we finish `<playing game>`" or, when idle, "we're between games — points count toward the next pick"; admin-only "Pick now" button (with confirm). **Picking state** (after close): everyone sees the frozen standings with scores and flags; admins see a selectable list with the top eligible game pre-selected (blocked games selectable but warned) and a "Confirm next game" button. |
-| `/swipe` | **Tinder mode**: full-screen card per unswiped backlog game — cover/screenshots (tap-through gallery), trailer embed (click-to-play), title, platform, pitch, current score. Right swipe (or → / like button) = like, left = pass; mobile touch-drag and arrow keys. Progress counter ("7 / 23"). **End of deck — or "Done" anytime — shows a review screen of liked games** with a cast stepper each and my remaining budget; assigning points uses the normal cast rules. Liking alone never votes. Empty deck → "you've seen every backlog game" + "Start over" (clears my swipes). |
+| `/swipe` | **Tinder mode**: full-screen card per unswiped backlog game — cover/screenshots (tap-through gallery), trailer embed (click-to-play), title, pitch, current score. Right swipe (or → / like button) = like, left = pass; mobile touch-drag and arrow keys. Progress counter ("7 / 23"). **End of deck — or "Done" anytime — shows a review screen of liked games** with a cast stepper each and my remaining budget; assigning points uses the normal cast rules. Liking alone never votes. Empty deck → "you've seen every backlog game" + "Start over" (clears my swipes). |
 | `/finished` | List of finished games with dates played, per-game average stars, my rating control. Header stats: games finished, avg rating, total playing days (Σ finished−started). |
 | `/settings` | My name (editable), logout. Admin: member list, invite + reserved re-invite management (create → copyable link, used/expired state, clear expired). |
 | `/join/$token` | Name picker (see §5.1). |
@@ -785,7 +784,7 @@ do not duplicate or hardcode their values elsewhere. It currently defines:
 export type GameStatus = "backlog" | "chosen" | "playing" | "finished";
 
 export interface GameSummary {
-  id: string; title: string; platform: string;
+  id: string; title: string;
   status: GameStatus; pitch: string; trailerYoutubeId: string | null;
   score: number;            // active cast points summed
   myPoints: number;         // my active cast points on it

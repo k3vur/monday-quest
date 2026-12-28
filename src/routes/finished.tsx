@@ -131,8 +131,6 @@ function FinishedPage() {
                           </Link>
                         </h2>
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-400">
-                          <span>{game.platform || "Platform TBD"}</span>
-                          <span aria-hidden="true">·</span>
                           <span>{formatPlayedRange(game.startedAt, game.finishedAt)}</span>
                           {days !== null ? (
                             <>

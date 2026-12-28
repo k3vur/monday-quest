@@ -23,7 +23,6 @@ function EditGamePage() {
         <GamesGameForm
           initialValues={{
             title: game.title,
-            platform: game.platform,
             pitch: game.pitch,
             trailer: game.trailerYoutubeId ?? "",
           }}
