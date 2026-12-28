@@ -16,10 +16,10 @@ only for the local dev runtime behind `pnpm dev:workers` and for bulk D1
 imports (the cf CLI has no `d1 execute --file`).
 
 This guide assumes a **fresh Cloudflare account**. Every cf command below runs
-through `./scripts/cf.sh`, which wraps the `cf` CLI in a Node 22 container —
-no Node, pnpm, or npx is needed on the host. On a machine that does have the
-toolchain, the same steps work with plain `pnpm exec cf <args>`. Likewise
-`./scripts/node.sh pnpm <script>` runs pnpm scripts in the same container.
+as `pnpm exec cf <args>` on the host — Node + pnpm installed via e.g. nvm,
+pnpm pinned at 12.31.0 to match CI. Export `CLOUDFLARE_API_TOKEN` (and
+optionally `CLOUDFLARE_ACCOUNT_ID`) beforehand for headless auth; pnpm scripts
+like `pnpm d1:migrate:remote` run directly the same way.
 
 ## How deployment works
 
@@ -160,8 +160,8 @@ Local workers dev works without Cloudflare credentials. The flow is unchanged:
 
 ```bash
 cp .dev.vars.example .dev.vars      # fill in SESSION_SECRET (>= 64 hex chars)
-./scripts/node.sh pnpm d1:migrate:local  # apply migrations to local D1 state (idempotent)
-./scripts/node.sh pnpm dev:workers       # local wrangler dev on :8787
+pnpm d1:migrate:local  # apply migrations to local D1 state (idempotent)
+pnpm dev:workers       # local wrangler dev on :8787
 ```
 
 - `.dev.vars` is gitignored and read by the local `wrangler dev` runtime; see
@@ -170,24 +170,17 @@ cp .dev.vars.example .dev.vars      # fill in SESSION_SECRET (>= 64 hex chars)
 - `pnpm d1:migrate:local` runs `cf d1 migrations apply --local --persist-to
   .wrangler/state`, tracked in `d1_migrations`: fresh state applies all
   migrations, and a second run is a no-op.
-- **Root-owned state:** the Docker wrappers run as root, so `.wrangler/state`
-  (and `.cloudflare/state`) is created root-owned and the host user cannot
-  remove it. Clean local D1 state with:
-
-  ```bash
-  docker run --rm -v "$PWD":/app -w /app node:22-slim rm -rf .wrangler/state
-  ```
-
-  then re-run `pnpm d1:migrate:local`.
+- To rebuild local D1 state from scratch: stop `dev:workers`, delete
+  `.wrangler/state`, then re-run `pnpm d1:migrate:local`.
 
 ## 6. Operations
 
 - **Deploy** — push to `main`. For manual ops from a workstation,
-  `./scripts/node.sh pnpm deploy:workers` builds, converts to the cf Build
-  Output, and runs `cf deploy --prebuilt` with `CLOUDFLARE_API_TOKEN` exported
-  (`./scripts/node.sh` forwards it into the container). The manual script does
-  not pass a secrets file — use push-to-`main` when deploying secret changes.
-- **Logs** — `./scripts/cf.sh observability tail --worker mondayquest` streams
+  `pnpm deploy:workers` builds, converts to the cf Build Output, and runs
+  `cf deploy --prebuilt` with `CLOUDFLARE_API_TOKEN` exported. The manual
+  script does not pass a secrets file — use push-to-`main` when deploying
+  secret changes.
+- **Logs** — `pnpm exec cf observability tail --worker mondayquest` streams
   Worker logs. Observability is enabled via `wrangler.jsonc` (the BOS
   conversion fails if it is missing), so no extra setup is needed. Setup tokens
   are never logged.
@@ -234,7 +227,7 @@ cp .dev.vars.example .dev.vars      # fill in SESSION_SECRET (>= 64 hex chars)
   `wrangler.jsonc`):
 
   ```bash
-  ./scripts/cf.sh d1 query <uuid> --sql "
+  pnpm exec cf d1 query <uuid> --sql "
   CREATE TABLE IF NOT EXISTS d1_migrations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT UNIQUE,
@@ -248,7 +241,7 @@ cp .dev.vars.example .dev.vars      # fill in SESSION_SECRET (>= 64 hex chars)
     ('0004_unknown_nova.sql'),
     ('0005_fresh_butterfly.sql'),
     ('0006_serious_nightmare.sql');"
-  ./scripts/node.sh pnpm d1:migrate:remote   # applies only what is still unapplied
+  pnpm d1:migrate:remote   # applies only what is still unapplied
   ```
 
   (`cf d1 query` is remote-only; it has no `--local` equivalent.)
@@ -269,7 +262,7 @@ Do this while the old instance still runs, then cut over:
    migration window.
 2. **Migrations first** so the D1 tables exist before the dump is imported:
    either let the first CI deploy apply them (push to `main` first), or run
-   `./scripts/node.sh pnpm d1:migrate:remote` (tracked in `d1_migrations`,
+   `pnpm d1:migrate:remote` (tracked in `d1_migrations`,
    re-runnable).
 3. **Dump and extract INSERTs** (on the host running the old instance):
 
@@ -287,15 +280,10 @@ Do this while the old instance still runs, then cut over:
    reason.
 4. **Import.** This stays on wrangler: `cf d1 query` has no `--file` option,
    and Cloudflare recommends wrangler for bulk imports of large SQL files.
-   Run it in the same Node container the other scripts use (with
-   `CLOUDFLARE_API_TOKEN` exported and `-e CLOUDFLARE_API_TOKEN=...` added to
-   the docker flags):
+   Run it on the host with `CLOUDFLARE_API_TOKEN` exported:
 
    ```bash
-   docker run --rm -i -v "$PWD":/app -v "$PWD/node_modules":/app/node_modules \
-     -v /etc/ssl/certs:/etc/ssl/certs:ro -w /app node:22-slim \
-     bash -lc 'corepack enable; corepack prepare pnpm@12.31.0 --activate; \
-       pnpm exec wrangler d1 execute mondayquest --remote --file=dump-inserts.sql -y'
+   pnpm exec wrangler d1 execute mondayquest --remote --file=dump-inserts.sql -y
    ```
 
 5. **Media.** R2 object keys are `<gameId>/<filename>` mirroring
@@ -304,7 +292,7 @@ Do this while the old instance still runs, then cut over:
 
    ```bash
    (cd data/media && find . -type f | sed 's|^\./||') | while IFS= read -r key; do
-     ./scripts/cf.sh r2 objects put "$key" \
+     pnpm exec cf r2 objects put "$key" \
        --bucket-name mondayquest-media --file "data/media/$key"
    done
    ```

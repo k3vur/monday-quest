@@ -77,8 +77,19 @@ pnpm d1:migrate:remote # cf d1 migrations apply (tracked in d1_migrations, re-ru
 
 Standard check: `pnpm typecheck && pnpm test`.
 
-Workers tooling is Cloudflare's `cf` CLI (`scripts/cf.sh` wraps it for hosts
-without Node); `wrangler.jsonc` is the single workers config. wrangler remains
+**Host toolchain:** Node + pnpm run directly on the host (e.g. Node via nvm,
+pnpm pinned at **12.31.0** to match CI). Run every command plainly —
+`pnpm typecheck && pnpm test`, and `pnpm exec cf <args>` for Cloudflare ops
+(export `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` for headless auth).
+CI (`.github/workflows/ci.yml`) pins its own Node 22 + pnpm 12.31.0 on the
+runner and is fully independent of the host toolchain. The former Docker
+wrappers (`scripts/node.sh`, `scripts/cf.sh`) were removed in the host-tooling
+migration — do not recreate them: running pnpm inside a root container over
+the bind-mounted repo leaves root-owned files (`node_modules`, lockfiles,
+`.wrangler/state`) that the host user cannot modify or delete.
+
+Workers tooling is Cloudflare's `cf` CLI (a devDependency, run via
+`pnpm exec cf`); `wrangler.jsonc` is the single workers config. wrangler remains
 installed as a devDependency only for the local dev runtime behind
 `dev:workers` (`wrangler dev`) and bulk D1 imports (cf d1 has no `--file`).
 Deploys run in `.github/workflows/ci.yml` on push to `main` (check job, then
@@ -94,11 +105,19 @@ with credentials and runtime secrets from GitHub Actions secrets.
 - Global setup waits for the mode-`0600` first-time setup invite file
   (`$DATA_DIR/setup-invite.txt`) to authenticate and asserts that its token never
   appears in server logs. Tests run single-worker, no retries.
-- Env: `SESSION_SECRET` required (≥ 32 bytes, e.g. `openssl rand -hex 32`);
-  `COOKIE_SECURE=false` needed for plain-http LAN/dev logins; `DATA_DIR`
-  (default `./data`) holds `app.db` and `media/`; optional `SETUP_INVITE_TOKEN`
-  pre-sets the first-admin invite token; `TRUST_PROXY=true` enables
-  X-Forwarded-For for rate limiting — only behind a sanitizing proxy.
+- The e2e harness pins its own server env (`tests/e2e/global-setup.ts`:
+generated `SESSION_SECRET`, `COOKIE_SECURE=false`, blanked
+`SETUP_INVITE_TOKEN`/`RAWG_API_KEY`/`TRUST_PROXY`, throwaway `DATA_DIR`) —
+no `.env` is needed for e2e. Those vars matter for dev/prod servers:
+`SESSION_SECRET` required (≥ 32 bytes, e.g. `openssl rand -hex 32`);
+`COOKIE_SECURE=false` needed for plain-http LAN/dev logins; `DATA_DIR`
+(default `./data`) holds `app.db` and `media/`; optional `SETUP_INVITE_TOKEN`
+pre-sets the first-admin invite token; `TRUST_PROXY=true` enables
+X-Forwarded-For for rate limiting — only behind a sanitizing proxy.
+- Run on the host: `pnpm build && pnpm test:e2e`. A first run on a machine
+  needs the one-time `pnpm exec playwright install chromium` (browsers land in
+  `~/.cache/ms-playwright`); if system libraries are missing,
+  `pnpm exec playwright install-deps chromium` needs root (sudo).
 
 ## Code organization
 
@@ -211,7 +230,10 @@ tests/               # mirrors src structure by domain
   invalidates the patch — check whether it's still needed first.
 - `nitro` is pinned to the stable date-versioned 3.0 line (`3.0.26122300`);
   TypeScript is 7.x (tsgo) and `@types/node` is deliberately kept on 22 to
-  match the Node 22 runtime (Docker, scripts, e2e, CI).
+  match the Node 22 production/CI runtime (Docker, GitHub Actions). Local host
+  dev may run a newer Node (e.g. v26 via nvm) — better-sqlite3 v13 is
+  N-API-based and loads on both; CI remains the authority on the Node 22
+  runtime.
 - **CSP and security headers are set in `vite.config.ts`** (Nitro routeRules),
   not in app code. `img-src` allowlists only `i.ytimg.com` and
   `media.rawg.io`; `frame-src` only `www.youtube-nocookie.com`. Adding any
@@ -283,6 +305,10 @@ config (D1 binding `DB`, R2 binding `MEDIA`); `pnpm deploy:workers` remains for
 manual ops deploys. The sqlite-vs-d1 switch is env `DB_DRIVER` (the workers
 build defines it); setup bootstrap on d1 needs `SETUP_INVITE_TOKEN` (a Worker
 secret uploaded by CI). Operator procedure in `docs/CF-DEPLOY.md`.
+Deploy-token gotcha: the Cloudflare **Edit Cloudflare Workers** API-token
+template does **not** include D1 — add the Account → D1 → Edit permission or
+the CI migrations step fails with 403 (code 7403); troubleshooting lives in
+`docs/CF-DEPLOY.md`.
 
 Full instructions in `docs/DEPLOY.md` (self-hosted); operational notes in
 `docs/RUNBOOK.md`; host-specific Funnel steps in

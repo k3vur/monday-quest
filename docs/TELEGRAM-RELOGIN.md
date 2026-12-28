@@ -166,19 +166,23 @@ anything is minted.
 ## Operator break-glass (works today, no feature needed)
 
 You hold the Cloudflare API token, so a reserved re-invite can be minted
-directly in D1 — no app changes:
+directly in D1 — no app changes. Run from the repo root with
+`CLOUDFLARE_API_TOKEN` exported (the `<db-uuid>` is the `database_id` in
+`wrangler.jsonc`):
 
 ```bash
 # 1. Find the admin user id
-./scripts/cf.sh d1 query <db-uuid> --sql "SELECT id, name, is_admin FROM users"
+pnpm exec cf d1 query <db-uuid> --sql "SELECT id, name, is_admin FROM users"
 
 # 2. Insert a reserved re-invite row (timestamps are integer ms)
-./scripts/cf.sh d1 query <db-uuid> --sql "
+TOKEN=$(openssl rand -hex 24)
+pnpm exec cf d1 query <db-uuid> --sql "
   INSERT INTO invite_tokens (id, created_by, used_by, reserved_for, expires_at, created_at)
-  VALUES ('<openssl rand -hex 24>', '<user-id>', NULL, '<user-id>',
-          <now_ms + 7*86400000>, <now_ms>)"
+  VALUES ('$TOKEN', '<user-id>', NULL, '<user-id>',
+          (CAST(strftime('%s','now') AS INTEGER) + 7*86400) * 1000,
+          CAST(strftime('%s','now') AS INTEGER) * 1000)"
 
-# 3. Open https://<host>/join/<token> — signs that user in, bumps
+# 3. Open https://<host>/join/$TOKEN — signs that user in, bumps
 #    session_version (revoking older cookies)
 ```
 
