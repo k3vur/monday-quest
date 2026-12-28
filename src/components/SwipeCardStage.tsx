@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import type { SwipeCard } from "../lib/types";
-import { GamesPlayersLabel } from "./GamesPlayersLabel";
 import { MediaTrailerEmbed } from "./MediaTrailerEmbed";
 import { SWIPE_THRESHOLD } from "./SwipeSession";
 import { VotingScoreBar } from "./VotingScoreBar";
@@ -206,15 +205,6 @@ export function SwipeCardStage({ card, pending, flying, onSwipe }: SwipeCardStag
             </h2>
             <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-zinc-400">
               <span>{card.platform || "Platform TBD"}</span>
-              {card.minPlayers !== null || card.maxPlayers !== null ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <GamesPlayersLabel
-                    minPlayers={card.minPlayers}
-                    maxPlayers={card.maxPlayers}
-                  />
-                </>
-              ) : null}
             </p>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1">

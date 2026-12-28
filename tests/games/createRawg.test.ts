@@ -10,8 +10,6 @@ function values(title: string, rawgId: number | null = null): GameFormValues {
   return {
     title,
     platform: "PC",
-    minPlayers: null,
-    maxPlayers: null,
     pitch: "",
     trailerYoutubeId: null,
     rawgId,

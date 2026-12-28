@@ -11,8 +11,6 @@ function game(id: string, score: number, title = id): GameSummary {
     id,
     title,
     platform: "PC",
-    minPlayers: 1,
-    maxPlayers: 1,
     status: "backlog",
     pitch: "",
     trailerYoutubeId: null,

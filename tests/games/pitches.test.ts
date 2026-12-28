@@ -27,8 +27,6 @@ function seedGame(db: DB, id: string, createdBy: string, pitch = ""): void {
       id,
       title: id,
       platform: "",
-      minPlayers: null,
-      maxPlayers: null,
       status: "backlog",
       pitch,
       trailerYoutubeId: null,

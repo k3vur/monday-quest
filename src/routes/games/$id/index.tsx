@@ -2,7 +2,6 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { GamesDeleteGameButton } from "../../../components/GamesDeleteGameButton";
 import { GamesLifecycleActions } from "../../../components/GamesLifecycleActions";
 import { GamesPitchSection } from "../../../components/GamesPitchSection";
-import { GamesPlayersLabel, formatPlayers } from "../../../components/GamesPlayersLabel";
 import { GamesRatingControl } from "../../../components/GamesRatingControl";
 import { GamesStatusBadge } from "../../../components/GamesStatusBadge";
 import { MediaListScreenshots } from "../../../components/MediaListScreenshots";
@@ -30,7 +29,6 @@ function formatDate(iso: string): string {
 
 function GameDetailPage() {
   const { game, me } = Route.useLoaderData();
-  const players = formatPlayers(game.minPlayers, game.maxPlayers);
   const isBacklog = game.status === "backlog";
 
   return (
@@ -58,12 +56,6 @@ function GameDetailPage() {
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-400">
           <span>{game.platform || "Platform TBD"}</span>
-          {players ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <GamesPlayersLabel minPlayers={game.minPlayers} maxPlayers={game.maxPlayers} />
-            </>
-          ) : null}
           <span aria-hidden="true">·</span>
           <span>
             Added by {game.createdBy} on {formatDate(game.createdAt)}

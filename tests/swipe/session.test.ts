@@ -13,8 +13,6 @@ function summary(id: string, overrides: Partial<GameSummary> = {}): GameSummary 
     id,
     title: `Game ${id}`,
     platform: "PC",
-    minPlayers: null,
-    maxPlayers: null,
     status: "backlog",
     pitch: "",
     trailerYoutubeId: null,

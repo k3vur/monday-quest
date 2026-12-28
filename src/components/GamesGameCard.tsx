@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import type { GameSummary } from "../lib/types";
-import { GamesPlayersLabel } from "./GamesPlayersLabel";
 import { GamesStatusBadge } from "./GamesStatusBadge";
 import { VotingCastStepper } from "./VotingCastStepper";
 import { VotingNopeToggle } from "./VotingNopeToggle";
@@ -53,12 +52,6 @@ export function GamesGameCard({ game, unspentPoints, maxScore }: GamesGameCardPr
           </h3>
           <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-zinc-400">
             <span className="truncate">{game.platform || "Platform TBD"}</span>
-            {game.minPlayers !== null || game.maxPlayers !== null ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <GamesPlayersLabel minPlayers={game.minPlayers} maxPlayers={game.maxPlayers} />
-              </>
-            ) : null}
           </p>
         </div>
       </Link>

@@ -24,8 +24,6 @@ function EditGamePage() {
           initialValues={{
             title: game.title,
             platform: game.platform,
-            minPlayers: game.minPlayers,
-            maxPlayers: game.maxPlayers,
             pitch: game.pitch,
             trailer: game.trailerYoutubeId ?? "",
           }}

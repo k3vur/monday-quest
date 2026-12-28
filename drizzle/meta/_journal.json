@@ -50,6 +50,13 @@
       "when": 1798384781302,
       "tag": "0006_serious_nightmare",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798465485006,
+      "tag": "0007_curly_ken_ellis",
+      "breakpoints": true
     }
   ]
 }

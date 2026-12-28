@@ -13,8 +13,6 @@ describe("createGameInputSchema", () => {
     expect(result.data).toEqual({
       title: "Hades",
       platform: "",
-      minPlayers: null,
-      maxPlayers: null,
       pitch: "",
       trailerYoutubeId: null,
       rawgId: null,
@@ -49,24 +47,6 @@ describe("createGameInputSchema", () => {
     expect(parseCreate({ title: "Game", trailer: "https://example.com/video" }).success).toBe(false);
     expect(parseCreate({ title: "Game", trailer: "not a link" }).success).toBe(false);
     expect(parseCreate({ title: "Game", trailer: "https://youtu.be/too-short" }).success).toBe(false);
-  });
-
-  it("validates player counts", () => {
-    const ok = parseCreate({ title: "Game", minPlayers: 2, maxPlayers: 4 });
-    expect(ok.success).toBe(true);
-    if (ok.success) {
-      expect(ok.data.minPlayers).toBe(2);
-      expect(ok.data.maxPlayers).toBe(4);
-    }
-
-    expect(parseCreate({ title: "Game", minPlayers: 4, maxPlayers: 4 }).success).toBe(true);
-    expect(parseCreate({ title: "Game", minPlayers: 2 }).success).toBe(true);
-    expect(parseCreate({ title: "Game", maxPlayers: 4 }).success).toBe(true);
-
-    expect(parseCreate({ title: "Game", minPlayers: 4, maxPlayers: 2 }).success).toBe(false);
-    expect(parseCreate({ title: "Game", minPlayers: 0 }).success).toBe(false);
-    expect(parseCreate({ title: "Game", maxPlayers: 1.5 }).success).toBe(false);
-    expect(parseCreate({ title: "Game", minPlayers: "2" }).success).toBe(false);
   });
 
   it("keeps platform and pitch", () => {
@@ -116,8 +96,6 @@ describe("updateGameInputSchema", () => {
       id: "g1",
       title: " Updated ",
       trailer: "",
-      minPlayers: 1,
-      maxPlayers: 3,
     });
     expect(result.success).toBe(true);
     if (!result.success) return;
@@ -125,14 +103,9 @@ describe("updateGameInputSchema", () => {
       id: "g1",
       title: "Updated",
       platform: "",
-      minPlayers: 1,
-      maxPlayers: 3,
       pitch: "",
       trailerYoutubeId: null,
     });
-    expect(
-      updateGameInputSchema.safeParse({ id: "g1", title: "Game", minPlayers: 5, maxPlayers: 2 }).success,
-    ).toBe(false);
   });
 });
 

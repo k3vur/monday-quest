@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { GameSummary } from "../lib/types";
 import { GamesLifecycleActions } from "./GamesLifecycleActions";
-import { GamesPlayersLabel } from "./GamesPlayersLabel";
 import { GamesStatusBadge } from "./GamesStatusBadge";
 
 export interface DashboardPlayingCardProps {
@@ -48,15 +47,6 @@ export function DashboardPlayingCard({ game }: DashboardPlayingCardProps) {
             </h2>
             <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-zinc-400">
               <span className="truncate">{game.platform || "Platform TBD"}</span>
-              {game.minPlayers !== null || game.maxPlayers !== null ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <GamesPlayersLabel
-                    minPlayers={game.minPlayers}
-                    maxPlayers={game.maxPlayers}
-                  />
-                </>
-              ) : null}
             </p>
           </div>
         </div>

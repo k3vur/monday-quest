@@ -2,7 +2,6 @@ export type GameStatus = "backlog" | "chosen" | "playing" | "finished";
 
 export interface GameSummary {
   id: string; title: string; platform: string;
-  minPlayers: number | null; maxPlayers: number | null;
   status: GameStatus; pitch: string; trailerYoutubeId: string | null;
   score: number;            // active cast points summed
   myPoints: number;         // my active cast points on it

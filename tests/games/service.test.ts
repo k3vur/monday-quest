@@ -58,8 +58,6 @@ interface GameSeed {
   trailerYoutubeId?: string | null;
   startedAt?: Date | null;
   finishedAt?: Date | null;
-  minPlayers?: number | null;
-  maxPlayers?: number | null;
 }
 
 function seedUsers(db: DB): void {
@@ -78,8 +76,6 @@ function seedGame(db: DB, input: GameSeed): void {
       id: input.id,
       title: input.title ?? input.id,
       platform: input.platform ?? "",
-      minPlayers: input.minPlayers ?? null,
-      maxPlayers: input.maxPlayers ?? null,
       status: input.status ?? "backlog",
       pitch: input.pitch ?? "",
       trailerYoutubeId: input.trailerYoutubeId ?? null,
@@ -175,8 +171,6 @@ describe("listGamesFor", () => {
       id: "g1",
       title: "Alpha",
       platform: "PC",
-      minPlayers: null,
-      maxPlayers: null,
       status: "backlog",
       pitch: "",
       trailerYoutubeId: null,
@@ -225,8 +219,6 @@ describe("getGameFor", () => {
       platform: "PC",
       pitch: "Pitch text",
       trailerYoutubeId: "dQw4w9WgXcQ",
-      minPlayers: 1,
-      maxPlayers: 4,
     });
 
     seedCast(db, { id: "c1", userId: "u1", gameId: "g1", points: 2, castAt: atMinutes(10) });
@@ -265,8 +257,6 @@ describe("getGameFor", () => {
       id: "g1",
       title: "Alpha",
       platform: "PC",
-      minPlayers: 1,
-      maxPlayers: 4,
       status: "backlog",
       pitch: "Pitch text",
       trailerYoutubeId: "dQw4w9WgXcQ",
@@ -337,8 +327,6 @@ describe("createGameFor and updateGameFor", () => {
     const { id } = await createGameFor(db, "u2", {
       title: "Hades",
       platform: "PC",
-      minPlayers: 1,
-      maxPlayers: 1,
       pitch: "Escape the underworld.",
       trailerYoutubeId: "dQw4w9WgXcQ",
     });
@@ -347,8 +335,6 @@ describe("createGameFor and updateGameFor", () => {
       id,
       title: "Hades",
       platform: "PC",
-      minPlayers: 1,
-      maxPlayers: 1,
       status: "backlog",
       pitch: "Escape the underworld.",
       trailerYoutubeId: "dQw4w9WgXcQ",
@@ -374,8 +360,6 @@ describe("createGameFor and updateGameFor", () => {
     await updateGameFor(db, "g1", {
       title: "New",
       platform: "Switch",
-      minPlayers: 2,
-      maxPlayers: 4,
       pitch: "New pitch",
       trailerYoutubeId: null,
     });
@@ -383,8 +367,6 @@ describe("createGameFor and updateGameFor", () => {
     expect(row).toMatchObject({
       title: "New",
       platform: "Switch",
-      minPlayers: 2,
-      maxPlayers: 4,
       pitch: "New pitch",
       trailerYoutubeId: null,
       status: "playing",
@@ -394,8 +376,6 @@ describe("createGameFor and updateGameFor", () => {
       updateGameFor(db, "missing", {
         title: "X",
         platform: "",
-        minPlayers: null,
-        maxPlayers: null,
         pitch: "",
         trailerYoutubeId: null,
       }),

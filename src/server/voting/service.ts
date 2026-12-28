@@ -76,8 +76,6 @@ async function buildSummaries(
       id: game.id,
       title: game.title,
       platform: game.platform,
-      minPlayers: game.minPlayers,
-      maxPlayers: game.maxPlayers,
       status: game.status as GameStatus,
       pitch: game.pitch,
       trailerYoutubeId: game.trailerYoutubeId,

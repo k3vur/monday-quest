@@ -32,8 +32,6 @@ export type GameRow = typeof games.$inferSelect;
 export interface GameFormValues {
   title: string;
   platform: string;
-  minPlayers: number | null;
-  maxPlayers: number | null;
   pitch: string;
   trailerYoutubeId: string | null;
   rawgId?: number | null;
@@ -84,8 +82,6 @@ async function buildSummaries(
       id: game.id,
       title: game.title,
       platform: game.platform,
-      minPlayers: game.minPlayers,
-      maxPlayers: game.maxPlayers,
       status: game.status as GameStatus,
       pitch: game.pitch,
       trailerYoutubeId: game.trailerYoutubeId,
@@ -236,12 +232,12 @@ export async function createGameFor(
   // two concurrent creates cannot both slip under the limit.
   const inserted = await db.all<{ id: string }>(sql`
     INSERT INTO games (
-      id, title, platform, min_players, max_players, status, pitch,
+      id, title, platform, status, pitch,
       trailer_youtube_id, rawg_id, cover_url, created_by, created_at
     )
     SELECT
-      ${id}, ${values.title}, ${values.platform}, ${values.minPlayers},
-      ${values.maxPlayers}, 'backlog', ${values.pitch}, ${values.trailerYoutubeId},
+      ${id}, ${values.title}, ${values.platform}, 'backlog', ${values.pitch},
+      ${values.trailerYoutubeId},
       ${values.rawgId ?? null}, NULL, ${userId}, ${now.getTime()}
     WHERE (SELECT COUNT(*) FROM games) < ${maxGames}
     RETURNING id
@@ -270,8 +266,6 @@ export async function updateGameFor(db: DB, id: string, values: GameFormValues):
     .set({
       title: values.title,
       platform: values.platform,
-      minPlayers: values.minPlayers,
-      maxPlayers: values.maxPlayers,
       pitch: values.pitch,
       trailerYoutubeId: values.trailerYoutubeId,
     })

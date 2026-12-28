@@ -71,8 +71,6 @@ describe("getSwipeDeckFor", () => {
       id: "gNew",
       title: "New",
       platform: "PC",
-      minPlayers: null,
-      maxPlayers: null,
       status: "backlog",
       pitch: "Fresh",
       trailerYoutubeId: null,

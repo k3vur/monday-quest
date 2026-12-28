@@ -50,8 +50,6 @@ async function createGame(page: Page, title: string, pitch: string): Promise<str
   await page.goto("/games/new");
   await page.fill('input[name="title"]', title);
   await page.fill('input[name="platform"]', "PC");
-  await page.fill('input[name="minPlayers"]', "1");
-  await page.fill('input[name="maxPlayers"]', "4");
   await page.fill('textarea[name="pitch"]', pitch);
   await page.fill('input[name="trailer"]', "https://youtu.be/dQw4w9WgXcQ");
   await page.getByRole("button", { name: "Add to backlog" }).click();
@@ -154,11 +152,6 @@ test.describe.serial("mondayquest smoke", () => {
     await expect(admin.locator('input[name="title"]')).toHaveValue(AURORA);
     await expect(admin.locator('input[name="trailer"]')).toHaveValue("dQw4w9WgXcQ");
     await expect(admin.locator('input[type="file"]')).toHaveCount(0);
-
-    await admin.fill('input[name="maxPlayers"]', "0");
-    await admin.getByRole("button", { name: "Save changes" }).click();
-    await expect(admin.getByText("Maximum players must be at least 1.")).toBeVisible();
-    await admin.fill('input[name="maxPlayers"]', "4");
 
     await admin.getByRole("button", { name: "Save changes" }).click();
     await admin.waitForURL(new RegExp(`/games/${auroraId}$`));

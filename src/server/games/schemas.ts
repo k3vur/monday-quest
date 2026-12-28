@@ -5,17 +5,6 @@ export const gameStatusSchema = z.enum(["backlog", "chosen", "playing", "finishe
 
 export const gameIdSchema = z.string().trim().min(1, "Game id is required.");
 
-const playerCountSchema = z
-  .number()
-  .int("Player counts must be whole numbers.")
-  .min(1, "Player counts must be at least 1.")
-  .max(99, "Player counts must be 99 or fewer.");
-
-const optionalPlayerCountSchema = playerCountSchema
-  .nullable()
-  .optional()
-  .transform((value) => value ?? null);
-
 const trailerSchema = z
   .string()
   .trim()
@@ -57,37 +46,16 @@ const gameFormObjectSchema = z.object({
     .max(80, "Platform must be 80 characters or fewer.")
     .optional()
     .default(""),
-  minPlayers: optionalPlayerCountSchema,
-  maxPlayers: optionalPlayerCountSchema,
   pitch: z.string().max(5000, "Pitch must be 5000 characters or fewer.").optional().default(""),
   trailer: trailerSchema,
 });
 
-function playerRangeCheck(
-  value: { minPlayers: number | null; maxPlayers: number | null },
-  ctx: z.RefinementCtx,
-): void {
-  if (
-    value.minPlayers !== null &&
-    value.maxPlayers !== null &&
-    value.minPlayers > value.maxPlayers
-  ) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["maxPlayers"],
-      message: "Maximum players cannot be less than minimum players.",
-    });
-  }
-}
-
 export const createGameInputSchema = gameFormObjectSchema
   .extend({ rawgId: rawgIdSchema })
-  .superRefine(playerRangeCheck)
   .transform(({ trailer, ...rest }) => ({ ...rest, trailerYoutubeId: trailer }));
 
 export const updateGameInputSchema = gameFormObjectSchema
   .extend({ id: gameIdSchema })
-  .superRefine(playerRangeCheck)
   .transform(({ id, trailer, ...rest }) => ({ id, ...rest, trailerYoutubeId: trailer }));
 
 export const listGamesInputSchema = z

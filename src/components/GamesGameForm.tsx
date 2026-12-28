@@ -5,8 +5,6 @@ import { clientErrorMessage } from "../lib/errors";
 export interface GamesGameFormValues {
   title?: string;
   platform?: string;
-  minPlayers?: number | null;
-  maxPlayers?: number | null;
   pitch?: string;
   trailer?: string;
   rawgId?: number | null;
@@ -15,8 +13,6 @@ export interface GamesGameFormValues {
 export interface GamesGameFormPayload {
   title: string;
   platform: string;
-  minPlayers: number | null;
-  maxPlayers: number | null;
   pitch: string;
   trailer: string;
   rawgId: number | null;
@@ -39,10 +35,6 @@ const LABEL_CLASS = "block space-y-1.5";
 const LABEL_TEXT_CLASS = "text-sm font-medium text-zinc-300";
 const HINT_CLASS = "text-xs text-zinc-500";
 
-function toInputString(value: number | null | undefined): string {
-  return value === null || value === undefined ? "" : String(value);
-}
-
 function trailerHint(value: string): { tone: "hint" | "ok" | "warn"; text: string } | null {
   const trimmed = value.trim();
   if (trimmed.length === 0) return null;
@@ -63,21 +55,6 @@ function trailerHint(value: string): { tone: "hint" | "ok" | "warn"; text: strin
   };
 }
 
-function parsePlayerCount(
-  raw: string,
-  label: string,
-): { value: number | null; error: string | null } {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) return { value: null, error: null };
-  if (!/^\d+$/.test(trimmed)) {
-    return { value: null, error: `${label} must be a whole number.` };
-  }
-  const value = Number(trimmed);
-  if (value < 1) return { value: null, error: `${label} must be at least 1.` };
-  if (value > 99) return { value: null, error: `${label} must be 99 or fewer.` };
-  return { value, error: null };
-}
-
 export function GamesGameForm({
   initialValues,
   submitLabel,
@@ -90,8 +67,6 @@ export function GamesGameForm({
 }: GamesGameFormProps) {
   const [internalTitle, setInternalTitle] = useState(initialValues?.title ?? "");
   const [internalPlatform, setInternalPlatform] = useState(initialValues?.platform ?? "");
-  const [minPlayers, setMinPlayers] = useState(toInputString(initialValues?.minPlayers));
-  const [maxPlayers, setMaxPlayers] = useState(toInputString(initialValues?.maxPlayers));
   const [pitch, setPitch] = useState(initialValues?.pitch ?? "");
   const [trailer, setTrailer] = useState(initialValues?.trailer ?? "");
   const [pending, setPending] = useState(false);
@@ -121,28 +96,11 @@ export function GamesGameForm({
       return;
     }
 
-    const min = parsePlayerCount(minPlayers, "Minimum players");
-    if (min.error) {
-      setError(min.error);
-      return;
-    }
-    const max = parsePlayerCount(maxPlayers, "Maximum players");
-    if (max.error) {
-      setError(max.error);
-      return;
-    }
-    if (min.value !== null && max.value !== null && min.value > max.value) {
-      setError("Maximum players cannot be less than minimum players.");
-      return;
-    }
-
     setPending(true);
     try {
       await onSubmit({
         title: trimmedTitle,
         platform: platform.trim(),
-        minPlayers: min.value,
-        maxPlayers: max.value,
         pitch,
         trailer: trailer.trim(),
         rawgId: initialValues?.rawgId ?? null,
@@ -185,40 +143,6 @@ export function GamesGameForm({
           className={INPUT_CLASS}
         />
       </label>
-
-      <div className="grid grid-cols-2 gap-3">
-        <label className={LABEL_CLASS}>
-          <span className={LABEL_TEXT_CLASS}>Min players</span>
-          <input
-            type="number"
-            name="minPlayers"
-            inputMode="numeric"
-            min={1}
-            max={99}
-            step={1}
-            value={minPlayers}
-            onChange={(event) => setMinPlayers(event.target.value)}
-            placeholder="Any"
-            className={INPUT_CLASS}
-          />
-        </label>
-        <label className={LABEL_CLASS}>
-          <span className={LABEL_TEXT_CLASS}>Max players</span>
-          <input
-            type="number"
-            name="maxPlayers"
-            inputMode="numeric"
-            min={1}
-            max={99}
-            step={1}
-            value={maxPlayers}
-            onChange={(event) => setMaxPlayers(event.target.value)}
-            placeholder="Any"
-            className={INPUT_CLASS}
-          />
-        </label>
-      </div>
-      <p className={HINT_CLASS}>Leave player counts empty if they do not matter.</p>
 
       <label className={LABEL_CLASS}>
         <span className={LABEL_TEXT_CLASS}>Pitch</span>
