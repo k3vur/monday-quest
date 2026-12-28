@@ -29,6 +29,6 @@
   // secrets), never in this file; local dev uses a gitignored `.dev.vars`.
   "vars": {
     "COOKIE_SECURE": "true",
-    "PUBLIC_URL": ""
+    "PUBLIC_URL": "https://mondayquest.kevur.me"
   }
 }
