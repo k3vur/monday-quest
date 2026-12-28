@@ -14,6 +14,7 @@ import { Route as BacklogRouteImport } from './routes/backlog'
 import { Route as FinishedRouteImport } from './routes/finished'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SwipeRouteImport } from './routes/swipe'
+import { Route as VoteRouteImport } from './routes/vote'
 import { Route as GamesNewRouteImport } from './routes/games/new'
 import { Route as JoinIndexRouteImport } from './routes/join/index'
 import { Route as JoinTokenRouteImport } from './routes/join/$token'
@@ -44,6 +45,11 @@ const SettingsRoute = SettingsRouteImport.update({
 const SwipeRoute = SwipeRouteImport.update({
   id: '/swipe',
   path: '/swipe',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VoteRoute = VoteRouteImport.update({
+  id: '/vote',
+  path: '/vote',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GamesNewRoute = GamesNewRouteImport.update({
@@ -83,6 +89,7 @@ export interface FileRoutesByFullPath {
   '/finished': typeof FinishedRoute
   '/settings': typeof SettingsRoute
   '/swipe': typeof SwipeRoute
+  '/vote': typeof VoteRoute
   '/games/new': typeof GamesNewRoute
   '/join/$token': typeof JoinTokenRoute
   '/join/': typeof JoinIndexRoute
@@ -96,6 +103,7 @@ export interface FileRoutesByTo {
   '/finished': typeof FinishedRoute
   '/settings': typeof SettingsRoute
   '/swipe': typeof SwipeRoute
+  '/vote': typeof VoteRoute
   '/games/new': typeof GamesNewRoute
   '/join/$token': typeof JoinTokenRoute
   '/join': typeof JoinIndexRoute
@@ -110,6 +118,7 @@ export interface FileRoutesById {
   '/finished': typeof FinishedRoute
   '/settings': typeof SettingsRoute
   '/swipe': typeof SwipeRoute
+  '/vote': typeof VoteRoute
   '/games/new': typeof GamesNewRoute
   '/join/$token': typeof JoinTokenRoute
   '/join/': typeof JoinIndexRoute
@@ -125,6 +134,7 @@ export interface FileRouteTypes {
     | '/finished'
     | '/settings'
     | '/swipe'
+    | '/vote'
     | '/games/new'
     | '/join/$token'
     | '/join/'
@@ -138,6 +148,7 @@ export interface FileRouteTypes {
     | '/finished'
     | '/settings'
     | '/swipe'
+    | '/vote'
     | '/games/new'
     | '/join/$token'
     | '/join'
@@ -151,6 +162,7 @@ export interface FileRouteTypes {
     | '/finished'
     | '/settings'
     | '/swipe'
+    | '/vote'
     | '/games/new'
     | '/join/$token'
     | '/join/'
@@ -165,6 +177,7 @@ export interface RootRouteChildren {
   FinishedRoute: typeof FinishedRoute
   SettingsRoute: typeof SettingsRoute
   SwipeRoute: typeof SwipeRoute
+  VoteRoute: typeof VoteRoute
   GamesNewRoute: typeof GamesNewRoute
   JoinTokenRoute: typeof JoinTokenRoute
   JoinIndexRoute: typeof JoinIndexRoute
@@ -208,6 +221,13 @@ declare module '@tanstack/react-router' {
       path: '/swipe'
       fullPath: '/swipe'
       preLoaderRoute: typeof SwipeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/vote': {
+      id: '/vote'
+      path: '/vote'
+      fullPath: '/vote'
+      preLoaderRoute: typeof VoteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/games/new': {
@@ -261,6 +281,7 @@ const rootRouteChildren: RootRouteChildren = {
   FinishedRoute: FinishedRoute,
   SettingsRoute: SettingsRoute,
   SwipeRoute: SwipeRoute,
+  VoteRoute: VoteRoute,
   GamesNewRoute: GamesNewRoute,
   JoinTokenRoute: JoinTokenRoute,
   JoinIndexRoute: JoinIndexRoute,

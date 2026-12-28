@@ -1,8 +1,10 @@
 import { Link } from "@tanstack/react-router";
+import logoUrl from "../../public/logo.svg?url";
 
 const items = [
-  { to: "/", label: "Vote" },
-  { to: "/backlog", label: "List" },
+  { to: "/", label: "Dashboard" },
+  { to: "/vote", label: "Vote" },
+  { to: "/backlog", label: "Scores" },
   { to: "/settings", label: "Settings" },
 ] as const;
 
@@ -10,7 +12,8 @@ export function Nav() {
   return (
     <header className="border-b border-zinc-800 bg-zinc-950 md:sticky md:top-0 md:h-screen md:w-56 md:shrink-0 md:border-r md:border-b-0">
       <div className="px-4 py-3 md:px-5 md:py-6">
-        <Link to="/" className="text-base font-semibold tracking-tight text-zinc-100">
+        <Link to="/" className="flex items-center gap-2 text-base font-semibold tracking-tight text-zinc-100">
+          <img src={logoUrl} alt="" width={28} height={28} className="shrink-0 rounded-md" />
           Monday<span className="text-violet-500">Quest</span>
         </Link>
       </div>

@@ -1,7 +1,5 @@
 import type { GameSummary } from "../lib/types";
 
-export type BacklogSort = "score" | "recent";
-
 function createdAtMs(
   createdAtById: Readonly<Record<string, string>>,
   id: string,
@@ -12,35 +10,21 @@ function createdAtMs(
   return Number.isNaN(ms) ? 0 : ms;
 }
 
-export function sortBacklogGames(
-  games: readonly GameSummary[],
-  createdAtById: Readonly<Record<string, string>>,
-  sort: BacklogSort,
-): GameSummary[] {
-  const copy = [...games];
-  if (sort === "recent") {
-    return copy.sort(
-      (a, b) =>
-        createdAtMs(createdAtById, b.id) - createdAtMs(createdAtById, a.id) ||
-        b.score - a.score ||
-        a.title.localeCompare(b.title) ||
-        a.id.localeCompare(b.id),
-    );
-  }
-  return copy.sort(
-    (a, b) =>
-      b.score - a.score ||
-      createdAtMs(createdAtById, a.id) - createdAtMs(createdAtById, b.id) ||
-      a.id.localeCompare(b.id),
-  );
-}
-
+// Ranking by score desc, ties by earlier addition — the standings rule. The
+// display order of the vote/scoreboard pages is VotingOrder's two-tier split;
+// this only assigns rank numbers.
 export function scoreRanks(
   games: readonly GameSummary[],
   createdAtById: Readonly<Record<string, string>>,
 ): Record<string, number> {
   const ranks: Record<string, number> = {};
-  sortBacklogGames(games, createdAtById, "score").forEach((game, index) => {
+  const ordered = [...games].sort(
+    (a, b) =>
+      b.score - a.score ||
+      createdAtMs(createdAtById, a.id) - createdAtMs(createdAtById, b.id) ||
+      a.id.localeCompare(b.id),
+  );
+  ordered.forEach((game, index) => {
     ranks[game.id] = index + 1;
   });
   return ranks;

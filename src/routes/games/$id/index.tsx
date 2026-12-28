@@ -6,6 +6,7 @@ import { GamesRatingControl } from "../../../components/GamesRatingControl";
 import { GamesStatusBadge } from "../../../components/GamesStatusBadge";
 import { MediaListScreenshots } from "../../../components/MediaListScreenshots";
 import { MediaTrailerEmbed } from "../../../components/MediaTrailerEmbed";
+import { rawgGameUrl } from "../../../lib/rawg";
 import { VotingCastStepper } from "../../../components/VotingCastStepper";
 import { VotingNopeToggle } from "../../../components/VotingNopeToggle";
 import { VotingScoreBar } from "../../../components/VotingScoreBar";
@@ -68,6 +69,19 @@ function GameDetailPage() {
             <>
               <span aria-hidden="true">·</span>
               <span>Finished {formatDate(game.finishedAt)}</span>
+            </>
+          ) : null}
+          {game.rawgSlug ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <a
+                href={rawgGameUrl(game.rawgSlug)}
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium text-violet-300 transition-colors hover:text-violet-200"
+              >
+                Details on RAWG ↗
+              </a>
             </>
           ) : null}
         </div>

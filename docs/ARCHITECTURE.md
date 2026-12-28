@@ -252,6 +252,7 @@ export const games = sqliteTable("games", {
   trailerYoutubeId: text("trailer_youtube_id"),
   coverUrl: text("cover_url"),
   rawgId: integer("rawg_id"), // external id used for server-side image import
+  rawgSlug: text("rawg_slug"), // RAWG web page slug (https://rawg.io/games/<slug>), for detail links
   startedAt: integer("started_at", { mode: "timestamp_ms" }),
   finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
   decidedAt: integer("decided_at", { mode: "timestamp_ms" }),
@@ -613,9 +614,19 @@ self-service re-login is designed but deliberately not implemented — see
 (`zinc-950`), `zinc-100` text, one accent color (**violet-500**), rounded-xl
 cards with `zinc-900` surfaces and subtle `zinc-800` borders. System font
 stack. Tailwind classes only, no component library. Mobile-first: single
-column ≤640px, sidebar/topbar nav with 6 items: **Dashboard, Backlog, Next
-up, Swipe, Finished, Settings** (last one shows for all; invite section
-admin-only).
+column ≤640px, sidebar/topbar nav with 4 items: **Dashboard, Vote, Scores,
+Settings** (invite section admin-only). Swipe, finished games and add-game
+are reachable from the dashboard and vote pages.
+
+**Canonical voting order.** All voting surfaces — `/vote`, `/backlog` and
+the swipe deck — order backlog games in two tiers: games added after the
+current round opened (this playthrough's fresh additions) first, newest
+first; then the remaining (older) games by score desc, ties by earlier
+addition (the standings rule). On `/vote` and `/backlog` the tiers render as
+two sections ("Added this round" / "The older backlog"); the deck flattens
+them in the same order. Game cards expose a one-click inline trailer toggle
+(cover swaps for the trailer embed) and a RAWG details link when a
+`rawg_slug` is stored.
 
 **Score bars.** A game's score is visualized as a horizontal bar relative to
 the top-scored backlog game (max width = 100%), rounded integer next to it.
@@ -629,12 +640,13 @@ my own flag state shows as a toggleable "Nope" button on game cards.
 
 | Route | Purpose |
 |-------|---------|
-| `/` | **Dashboard**: current `playing` game card (with Finish + rating UI and a "copy cover image" button that puts the cover on the clipboard as an image, e.g. for the Telegram group photo); `chosen` game card (Start playing); when a pick is pending, a banner "vote closed — waiting for the admin to confirm the next game" (admins get a link to `/next`); my unspent points with quick-cast into the top-5 scored backlog games; link to `/next`. |
-| `/backlog` | Full ranked list of `backlog` games: rank, cover/thumb, title, score bar, my points on it, cast/revoke stepper (±1, with a "cast 3" shortcut), nope toggle, add-game button. Sortable by score (default) and recently added. |
-| `/games/new`, `/games/$id/edit` | Create is **RAWG-only**: search, pick a match — the results list is replaced in the same card by a selected-game panel (cover, title, "← Change selection" link) holding the optional pitch and the save button; typing a new query also returns to the results. The match's title and `rawgId` are submitted and cover + screenshots are imported; no title/trailer fields at add time. Edit form: title*, pitch (textarea), trailer URL; no manual upload zone. |
+| `/` | **Dashboard**: current `playing` game card (with Finish + rating UI and a "copy cover image" button); `chosen` game card (Start playing); when a pick is pending, a banner "vote closed — waiting for the admin to confirm the next game" plus the frozen standings and (admin) the pick panel; otherwise a voting CTA whose prominence scales with state (big "Cast your points" panel between games, quiet link with remaining budget while a game is playing) and a live top-5 standings preview linking to `/backlog`. |
+| `/vote` | **Active casting page** for the always-open round: the full backlog grid with cast/revoke steppers (±1, with a "cast 3" shortcut) and nope toggles, in the canonical two-tier order ("Added this round" / "The older backlog"); header "closes when we finish `<playing game>`" or, when idle, "we're between games"; admin-only "Pick now" button (with confirm). Cards have an inline trailer toggle and a RAWG link. During `picking` the page shows a closed notice linking back to `/`. |
+| `/backlog` | **Scores** — read-only scoreboard: rank, cover, title, score bar, added date, my points, flag counts; two-tier order like `/vote`; **no casting UI** (a "Cast points" button links to `/vote"). Also the anchor for the dashboard's "All scores" link. |
+| `/games/new`, `/games/$id/edit` | Create is **RAWG-only**: search, pick a match — the results list is replaced in the same card by a selected-game panel (cover, title, "← Change selection" link) holding the optional pitch and the save button; typing a new query also returns to the results. The match's title, `rawgId` and `rawgSlug` are submitted and cover + screenshots are imported; no title/trailer fields at add time. Edit form: title*, pitch (textarea), trailer URL; no manual upload zone. |
 | `/games/$id` | **Pitch page**: title, status badge, trailer embed, screenshot gallery (lightbox optional, thumbs → full file), pitch text, cast/revoke stepper, nope toggle, score, "who cast points here" list (name + points), ratings if finished. |
 | `/next` | **The vote for the next game** (the always-open round): ranked voted backlog games with score bars and cast steppers; blocked games with badge; header "closes when we finish `<playing game>`" or, when idle, "we're between games — points count toward the next pick"; admin-only "Pick now" button (with confirm). **Picking state** (after close): everyone sees the frozen standings with scores and flags; admins see a selectable list with the top eligible game pre-selected (blocked games selectable but warned) and a "Confirm next game" button. |
-| `/swipe` | **Tinder mode**: full-screen card per unswiped backlog game — cover/screenshots (tap-through gallery), trailer embed (click-to-play), title, pitch, current score. Right swipe (or → / like button) = like, left = pass; mobile touch-drag and arrow keys. Progress counter ("7 / 23"). **End of deck — or "Done" anytime — shows a review screen of liked games** with a cast stepper each and my remaining budget; assigning points uses the normal cast rules. Liking alone never votes. Empty deck → "you've seen every backlog game" + "Start over" (clears my swipes). |
+| `/swipe` | **Tinder mode**: full-screen card per unswiped backlog game — cover/screenshots (tap-through gallery), trailer embed (click-to-play), title (links to the detail page), RAWG details link, pitch, current score — in the canonical two-tier order. Right swipe (or → / like button) = like, left = pass; mobile touch-drag and arrow keys. Progress counter ("7 / 23"). **End of deck — or "Done" anytime — shows a review screen of liked games** with a cast stepper each and my remaining budget; assigning points uses the normal cast rules. Liking alone never votes. Empty deck → "you've seen every backlog game" + "Start over" (clears my swipes). |
 | `/finished` | List of finished games with dates played, per-game average stars, my rating control. Header stats: games finished, avg rating, total playing days (Σ finished−started). |
 | `/settings` | My name (editable), logout. Admin: member list, invite + reserved re-invite management (create → copyable link, used/expired state, clear expired). |
 | `/join/$token` | Name picker (see §5.1). |
@@ -677,7 +689,7 @@ per-process token buckets on sqlite and durable fixed windows in the
 | `clearExpiredTokens` | auth | `{}` (admin) → `{}` |
 | `listGames` | games | `{ status }` → `GameSummary[]` (with score + my points + flag state) |
 | `getGame` | games | `{ id }` → full detail incl. screenshots, casters, my casts, flags, ratings |
-| `createGame` | games | `{ title, pitch?, rawgId }` (rawgId required — RAWG match) → `{ id }` (server-side RAWG import is best-effort; no client image URLs) |
+| `createGame` | games | `{ title, pitch?, rawgId, rawgSlug? }` (RAWG match required; slug powers the RAWG details link) → `{ id }` (server-side RAWG import is best-effort; no client image URLs) |
 | `updateGame` | games | `{ id, ...form }` → `{}` |
 | `searchGamesExternal` | rawg | `{ query }` → RAWG match list (id, title, cover, platforms); requires `RAWG_API_KEY` |
 | `addPitch` | games | `{ gameId, text }` → `{ id }` (non-creators, one per member per game) |

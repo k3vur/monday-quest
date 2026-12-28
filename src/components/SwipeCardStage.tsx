@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import type { SwipeCard } from "../lib/types";
+import { rawgGameUrl } from "../lib/rawg";
 import { MediaTrailerEmbed } from "./MediaTrailerEmbed";
 import { SWIPE_THRESHOLD } from "./SwipeSession";
 import { VotingScoreBar } from "./VotingScoreBar";
@@ -203,6 +204,16 @@ export function SwipeCardStage({ card, pending, flying, onSwipe }: SwipeCardStag
                 {card.title}
               </Link>
             </h2>
+            {card.rawgSlug ? (
+              <a
+                href={rawgGameUrl(card.rawgSlug)}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs text-zinc-500 transition-colors hover:text-violet-300"
+              >
+                Details on RAWG ↗
+              </a>
+            ) : null}
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1">
             {card.blocked ? (

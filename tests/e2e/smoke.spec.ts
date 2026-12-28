@@ -112,7 +112,12 @@ test.describe.serial("mondayquest smoke", () => {
     adminContext = await browser.newContext();
     admin = await adminContext.newPage();
     await joinViaToken(admin, state.setupToken, "Alex");
-    await expect(admin.locator("nav a")).toHaveText(["Vote", "List", "Settings"]);
+    await expect(admin.locator("nav a")).toHaveText([
+      "Dashboard",
+      "Vote",
+      "Scores",
+      "Settings",
+    ]);
     const sessionCookie = (await adminContext.cookies()).find(
       (cookie) => cookie.name === "gb_session",
     );
@@ -222,13 +227,17 @@ test.describe.serial("mondayquest smoke", () => {
     await admin.goto("/backlog");
     const auroraCard = backlogCard(admin, AURORA);
     await expect(auroraCard).toBeVisible();
+    // The scores page is read-only: casting lives on the vote page.
+    await expect(
+      auroraCard.getByRole("button", { name: "Cast one point" }),
+    ).toHaveCount(0);
   });
 
-  test("both cast points on the list and vote pages; two nopes block the top game", async () => {
-    await admin.goto("/backlog");
+  test("both cast points on the vote page; two nopes block the top game", async () => {
+    await admin.goto("/vote");
     const nav = admin.locator("nav a");
-    await expect(nav.filter({ hasText: "List" })).toHaveClass(/bg-violet-500\/15/);
-    await expect(nav.filter({ hasText: "Vote" })).not.toHaveClass(/bg-violet-500\/15/);
+    await expect(nav.filter({ hasText: "Vote" })).toHaveClass(/bg-violet-500\/15/);
+    await expect(nav.filter({ hasText: "Scores" })).not.toHaveClass(/bg-violet-500\/15/);
 
     await backlogCard(admin, DOOM).getByRole("button", { name: "Cast 3" }).click();
     await expect(
@@ -239,7 +248,7 @@ test.describe.serial("mondayquest smoke", () => {
       backlogCard(admin, AURORA).getByLabel("My points on this game"),
     ).toHaveText("1");
 
-    await member.goto("/");
+    await member.goto("/vote");
     await backlogCard(member, DOOM).getByRole("button", { name: "Cast one point" }).click();
     await expect(
       backlogCard(member, DOOM).locator('[role="progressbar"]'),
@@ -255,7 +264,7 @@ test.describe.serial("mondayquest smoke", () => {
     await expect(memberNope).toContainText("Noped");
     await expect(memberNope.locator("span").last()).toHaveText("1");
 
-    await admin.goto("/");
+    await admin.goto("/vote");
     await expect(
       backlogCard(admin, DOOM).locator('[role="progressbar"]'),
     ).toHaveAttribute("aria-valuenow", "4");

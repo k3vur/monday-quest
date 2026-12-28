@@ -1,6 +1,9 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { GameSummary } from "../lib/types";
+import { rawgGameUrl } from "../lib/rawg";
 import { GamesStatusBadge } from "./GamesStatusBadge";
+import { MediaTrailerEmbed } from "./MediaTrailerEmbed";
 import { VotingCastStepper } from "./VotingCastStepper";
 import { VotingNopeToggle } from "./VotingNopeToggle";
 import { VotingScoreBar } from "./VotingScoreBar";
@@ -9,11 +12,21 @@ export interface GamesGameCardProps {
   game: GameSummary;
   unspentPoints: number;
   maxScore?: number;
+  // Read-only variant for the scoreboard page: no casting controls, just
+  // points and flags.
+  readOnly?: boolean;
 }
 
-export function GamesGameCard({ game, unspentPoints, maxScore }: GamesGameCardProps) {
+export function GamesGameCard({
+  game,
+  unspentPoints,
+  maxScore,
+  readOnly = false,
+}: GamesGameCardProps) {
   const isBacklog = game.status === "backlog";
   const scoreCeiling = Math.max(maxScore ?? game.score, game.score, 1);
+  const [showTrailer, setShowTrailer] = useState(false);
+  const hasTrailer = game.trailerYoutubeId !== null;
 
   return (
     <article className="flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 transition-colors hover:border-violet-500/50">
@@ -23,7 +36,9 @@ export function GamesGameCard({ game, unspentPoints, maxScore }: GamesGameCardPr
         className="group block focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
       >
         <div className="relative aspect-video w-full overflow-hidden bg-zinc-800/60">
-          {game.coverThumb ? (
+          {showTrailer && game.trailerYoutubeId ? (
+            <MediaTrailerEmbed youtubeId={game.trailerYoutubeId} />
+          ) : game.coverThumb ? (
             <img
               src={game.coverThumb}
               alt={game.title}
@@ -59,7 +74,53 @@ export function GamesGameCard({ game, unspentPoints, maxScore }: GamesGameCardPr
           maxScore={scoreCeiling}
           blocked={game.blocked}
         />
-        {isBacklog ? (
+        {hasTrailer || game.rawgSlug ? (
+          <div className="flex flex-wrap items-center gap-3 text-xs font-medium">
+            {hasTrailer ? (
+              <button
+                type="button"
+                onClick={() => setShowTrailer((value) => !value)}
+                aria-pressed={showTrailer}
+                className="inline-flex items-center gap-1 text-zinc-400 transition-colors hover:text-violet-300"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  className="h-3 w-3"
+                  aria-hidden="true"
+                >
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+                {showTrailer ? "Hide trailer" : "Trailer"}
+              </button>
+            ) : null}
+            {game.rawgSlug ? (
+              <a
+                href={rawgGameUrl(game.rawgSlug)}
+                target="_blank"
+                rel="noreferrer"
+                className="text-zinc-500 transition-colors hover:text-violet-300"
+              >
+                RAWG ↗
+              </a>
+            ) : null}
+          </div>
+        ) : null}
+        {readOnly ? (
+          <p className="text-xs text-zinc-500">
+            {game.myPoints > 0 ? (
+              <>
+                <span className="font-semibold text-zinc-300">{game.myPoints} pts</span> from you
+                {game.flagCount > 0 ? " · " : null}
+              </>
+            ) : null}
+            {game.flagCount > 0 ? (
+              <span className="text-red-300/80">
+                {game.flagCount} {game.flagCount === 1 ? "nope flag" : "nope flags"}
+              </span>
+            ) : null}
+          </p>
+        ) : isBacklog ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <VotingCastStepper
               gameId={game.id}

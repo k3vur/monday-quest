@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  formatAddedDate,
-  scoreRanks,
-  sortBacklogGames,
-} from "../../src/components/BacklogSorting.ts";
+import { formatAddedDate, scoreRanks } from "../../src/components/BacklogSorting.ts";
 import type { GameSummary } from "../../src/lib/types.ts";
 
 function game(id: string, score: number, title = id): GameSummary {
@@ -32,73 +28,21 @@ const createdAtById: Record<string, string> = {
   blue: "2026-11-15T00:00:00.000Z",
 };
 
-describe("sortBacklogGames", () => {
-  const games = [
-    game("hades", 5),
-    game("balatro", 5),
-    game("split", 4),
-    game("blue", 7),
-  ];
-
-  it("sorts by score descending with earlier additions first on ties", () => {
-    const sorted = sortBacklogGames(games, createdAtById, "score");
-    expect(sorted.map((item) => item.id)).toEqual([
-      "blue",
-      "hades",
-      "balatro",
-      "split",
-    ]);
-  });
-
-  it("sorts by recently added, newest first", () => {
-    const sorted = sortBacklogGames(games, createdAtById, "recent");
-    expect(sorted.map((item) => item.id)).toEqual([
-      "blue",
-      "split",
-      "balatro",
-      "hades",
-    ]);
-  });
-
-  it("breaks recent ties by score descending", () => {
-    const sameTime = {
-      a: "2026-11-20T00:00:00.000Z",
-      b: "2026-11-20T00:00:00.000Z",
-    };
-    const sorted = sortBacklogGames(
-      [game("a", 1), game("b", 9)],
-      sameTime,
-      "recent",
-    );
-    expect(sorted.map((item) => item.id)).toEqual(["b", "a"]);
-  });
-
-  it("puts games without a creation date last when sorting by recent", () => {
-    const sorted = sortBacklogGames(
-      [game("unknown", 9), game("hades", 1)],
-      createdAtById,
-      "recent",
-    );
-    expect(sorted.map((item) => item.id)).toEqual(["hades", "unknown"]);
-  });
-
-  it("does not mutate the input array", () => {
-    const input = [game("hades", 5), game("blue", 7)];
-    const snapshot = input.map((item) => item.id);
-    sortBacklogGames(input, createdAtById, "score");
-    sortBacklogGames(input, createdAtById, "recent");
-    expect(input.map((item) => item.id)).toEqual(snapshot);
-  });
-});
-
 describe("scoreRanks", () => {
-  it("maps each game to its rank in score order", () => {
+  it("ranks by score descending with earlier additions first on ties", () => {
     const games = [game("hades", 5), game("balatro", 5), game("blue", 7)];
     expect(scoreRanks(games, createdAtById)).toEqual({
       blue: 1,
       hades: 2,
       balatro: 3,
     });
+  });
+
+  it("does not mutate the input array", () => {
+    const input = [game("hades", 5), game("blue", 7)];
+    const snapshot = input.map((item) => item.id);
+    scoreRanks(input, createdAtById);
+    expect(input.map((item) => item.id)).toEqual(snapshot);
   });
 });
 
