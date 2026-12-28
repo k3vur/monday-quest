@@ -82,8 +82,11 @@ Prerequisites:
 Steps:
 
 1. **Create the API token.** In the Cloudflare dashboard: My Profile → API
-   Tokens → Create Token → use the **Edit Cloudflare Workers** template (it
-   covers Workers, D1, and R2). Copy the token.
+   Tokens → Create Token → start from the **Edit Cloudflare Workers** template
+   (it covers Workers Scripts/Routes/KV/Tail, R2 Storage Write, and Account
+   Settings Read), then **add the missing permission: Account → D1 → Edit** —
+   the template does not include D1, and the migrations step fails with a 403
+   without it. Copy the token.
 2. **Add GitHub Actions secrets.** In the GitHub repo: Settings → Secrets and
    variables → Actions → New repository secret:
    - `CLOUDFLARE_API_TOKEN` — the token from step 1.
@@ -213,6 +216,12 @@ cp .dev.vars.example .dev.vars      # fill in SESSION_SECRET (>= 64 hex chars)
   `SESSION_SECRET` is missing in the "Write deploy secrets file" step). This
   fail-fast behavior is by design for pushes made before setup; add the
   secrets and push again.
+- **Migrations step fails with 403 "The given account is not valid or is not
+  authorized to access this service" (error code 7403)** — the API token lacks
+  the **D1 Edit** permission. The Edit Cloudflare Workers template does not
+  include D1; edit the token (or create a new one) with Account → D1 → Edit,
+  update the `CLOUDFLARE_API_TOKEN` GitHub secret, and re-run the failed job
+  from the Actions run page.
 - **Already-migrated database** — if `cf d1 migrations list <uuid> --dir
   drizzle` lists migration files as unapplied while the schema already exists
   (for example because the old one-shot migration script executed the SQL
