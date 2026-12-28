@@ -3,38 +3,41 @@
 Operational README: how to run the app, configure it, and what its API
 surface is. For the product/domain spec see
 [ARCHITECTURE.md](ARCHITECTURE.md); for security invariants and known limits see
-[SECURITY.md](SECURITY.md); for a guided self-hosted production deployment
-(systemd, Tailscale, backups, and the session-version rollout) see
-[DEPLOY.md](DEPLOY.md); for the Cloudflare Workers path see
-[CF-DEPLOY.md](CF-DEPLOY.md).
+[SECURITY.md](SECURITY.md); for the production deployment (Cloudflare
+Workers, GitHub Actions) see [CF-DEPLOY.md](CF-DEPLOY.md). Production runs on
+Workers; local development, tests, and e2e run the same code on the sqlite
+driver directly on the host.
 
 ## 1. Requirements
 
-- Node.js 22+, pnpm (self-hosted path) — or Cloudflare Workers access for the
-  workers path ([CF-DEPLOY.md](CF-DEPLOY.md))
+- Node.js (version pinned by `.nvmrc`) + pnpm 12.31.0 (`packageManager` in
+  package.json) for local dev, tests, and e2e
+- Cloudflare access for production (D1 database, R2 bucket, Workers deploy via
+  GitHub Actions — [CF-DEPLOY.md](CF-DEPLOY.md))
 - Writable `DATA_DIR` (default `./data`) for SQLite, media, and invite files
-  (sqlite driver only)
+  (sqlite driver only — local dev/tests/e2e)
 - A `SESSION_SECRET` of at least 32 bytes, e.g. `openssl rand -hex 32`
 
 ## 2. Configuration
 
-The sqlite (self-hosted) driver reads `.env`; the d1 (Workers) driver reads
-Cloudflare bindings (`DB`, `MEDIA` in `wrangler.jsonc`), Workers secrets
-uploaded by CI from GitHub Actions secrets ([CF-DEPLOY.md](CF-DEPLOY.md)), and
-`.dev.vars` for local `pnpm dev:workers`.
+The sqlite driver (local dev, tests, e2e) reads `.env`; the d1 (Workers)
+driver reads Cloudflare bindings (`DB`, `MEDIA` in `wrangler.jsonc`), Workers
+secrets uploaded by CI from GitHub Actions secrets
+([CF-DEPLOY.md](CF-DEPLOY.md)), and `.dev.vars` for local
+`pnpm dev:workers`.
 
 | Variable | Required | Default | Purpose |
 |----------|----------|---------|---------|
 | `SESSION_SECRET` | yes | — | Signs session JWTs; minimum 32 UTF-8 bytes. On d1: supplied as a GitHub Actions secret and deployed by CI ([CF-DEPLOY.md](CF-DEPLOY.md)) |
-| `DB_DRIVER` | no | `sqlite` | `sqlite` (better-sqlite3 + `data/app.db`) or `d1` (Cloudflare D1 binding `DB`; the workers build sets it via `build:workers`) |
+| `DB_DRIVER` | no | `sqlite` | `sqlite` (better-sqlite3 + `data/app.db`; local dev/tests/e2e) or `d1` (Cloudflare D1 binding `DB`; the workers build sets it via `build:workers`) |
 | `DATA_DIR` | no | `./data` | Holds `app.db`, `media/`, and protected invite files (sqlite driver only) |
 | `PORT` | no | `3000` | Listen port (sqlite driver) |
 | `COOKIE_SECURE` | no | `true` | Set `false` only for plain-http LAN testing; production uses `true` (on d1 it is pinned `true` in the `COOKIE_SECURE` var) |
 | `SETUP_INVITE_TOKEN` | no | — | Optional first-admin token, at least 32 random characters; remove after setup. On d1 it is a Workers secret and the **only** bootstrap path |
-| `LEGACY_SESSION_GRACE_UNTIL` | no | — | Temporary ISO expiry for cookies without a session version during the rollout in DEPLOY.md; normally empty |
+| `LEGACY_SESSION_GRACE_UNTIL` | no | — | Temporary ISO expiry for cookies without a session version during a session-version rollout; normally empty |
 | `PUBLIC_URL` | no | `http://localhost:<port>` | Base URL written into setup/demo invite files |
 | `RAWG_API_KEY` | no | — | Server-only RAWG key for search and image imports; manual game entry still works without it |
-| `TRUST_PROXY` | no | `false` | `true` trusts forwarded-IP headers only from loopback; enable only behind a sanitizing loopback proxy such as the intended Tailscale setup (sqlite driver; d1 uses `CF-Connecting-IP` instead) |
+| `TRUST_PROXY` | no | `false` | `true` trusts forwarded-IP headers only from loopback peers (sqlite driver only — local testing behind a sanitizing loopback proxy; d1 uses `CF-Connecting-IP` instead) |
 
 Keep `.env` at mode `0600`. The app refuses to boot with a missing/short session
 secret, an invalid `COOKIE_SECURE`, a short env setup token, or an invalid
@@ -43,21 +46,23 @@ than leaving an app without a recovery path.
 
 ## 3. Running
 
+Local dev (sqlite driver):
+
 ```bash
 pnpm install
 pnpm db:migrate        # or rely on auto-migration on first DB access
 pnpm dev               # dev server with HMR on :3000
 ```
 
-Production:
+Local node server (sqlite driver; this is also what the e2e suite spawns):
 
 ```bash
 pnpm build             # → .output/server/index.mjs
 pnpm start             # node --env-file-if-exists=.env .output/server/index.mjs
 ```
 
-Workers path (d1 driver; deploys run on push to `main` via
-`.github/workflows/ci.yml` — see [CF-DEPLOY.md](CF-DEPLOY.md)):
+Production is Cloudflare Workers (d1 driver; deploys run on push to `main`
+via `.github/workflows/ci.yml` — see [CF-DEPLOY.md](CF-DEPLOY.md)):
 
 ```bash
 pnpm build:workers     # DB_DRIVER=d1 NITRO_PRESET=cloudflare_module vite build
@@ -75,17 +80,13 @@ CF-DEPLOY.md). Migrations 0004–0006 matter for the port:
 `screenshots.bytes`; 0005 adds `rounds_singleton_idx` (one open/picking
 round); 0006 adds `games_single_playing_idx` (one playing game).
 
-Recommended production rollout: `../midgar-docker/games-backlog/deploy.sh` from
-the repo checkout. The production compose file publishes only `127.0.0.1:3000`;
-Tailscale Funnel/Serve on the host proxies to that port. A manual/systemd Node
-process listens on all interfaces by default, so use the host firewall or a
-loopback reverse proxy rather than exposing it directly.
-
-**Updating:** back up `DATA_DIR`, replace the source, install/build, and restart.
-Migrations run automatically on first DB access. Normal updates keep users
-signed in when `SESSION_SECRET` is unchanged and their session version still
-matches. Logout and reserved re-invite use increment that version and revoke
-older cookies for that member.
+**Updating production:** push to `main` — CI runs the checks, applies
+migrations, and deploys. Rollback is `git revert` on `main` + push; D1 and R2
+persist across deploys and migrations are one-way, so pair a code rollback
+with the matching migration state. Normal updates keep users signed in when
+`SESSION_SECRET` is unchanged and their session version still matches.
+Logout and reserved re-invite use increment that version and revoke older
+cookies for that member.
 
 ### First-boot and demo invite files
 
@@ -96,11 +97,12 @@ older cookies for that member.
   others atomically. Boot validates `COOKIE_SECURE` before creating setup state.
   The file is removed before cookie issuance, including when issuance fails.
   Restart before first setup to rewrite a lost file or replace an expired token.
+  (Sqlite driver only — local dev.)
 - If admin cookie issuance fails after join, a **new** single-use reserved link
   is returned to that join client and copied best-effort to
-  `$DATA_DIR/admin-recovery-invite.txt` (mode `0600`). The consumed link cannot
-  be retried. Successful admin sign-in removes the recovery file; boot does not
-  delete it as stale setup state.
+  `$DATA_DIR/admin-recovery-invite.txt` (mode `0600`, sqlite driver only). The
+  consumed link cannot be retried. Successful admin sign-in removes the recovery
+  file; boot does not delete it as stale setup state.
 - Setting `SETUP_INVITE_TOKEN` uses that token instead and removes any stale
   generated setup file. Remove the env variable after the first admin joins.
 - On the d1 driver there are no invite files and no generated token: bootstrap
@@ -110,7 +112,7 @@ older cookies for that member.
   generation, never file writes.
 - `pnpm db:seed` is local-demo-only and refuses a database with users. It writes
   `$DATA_DIR/demo-invite.txt` (mode `0600`) instead of logging the token. Delete
-  that file after use and never run the seed in production.
+  that file after use and never run the seed against production data.
 - Invite files and backups containing unclaimed links are bearer credentials.
   Protect them like `.env`; do not commit them or include them in public bug
   reports.
@@ -256,12 +258,13 @@ Permissions-Policy. The CSP allowlists only the app, required RAWG/YouTube
 images, and YouTube embeds; it still permits inline scripts/styles
 (`unsafe-inline`) and is not a nonce-based strict CSP. Cross-origin RPC requests
 are rejected by the framework. `TRUST_PROXY=true` enables forwarded-IP parsing
-only for loopback peers; leave it false for direct exposure.
+only for loopback peers (sqlite driver only); on d1, public rate limits key off
+`CF-Connecting-IP`.
 
 ## 7. Data & storage layout
 
 ```
-$DATA_DIR/                          # sqlite driver only
+$DATA_DIR/                          # sqlite driver only (local dev/tests/e2e)
   app.db              # SQLite (WAL mode), drizzle migrations auto-applied
   app.db-wal/app.db-shm (while running)
   media/
@@ -273,43 +276,52 @@ $DATA_DIR/                          # sqlite driver only
 ```
 
 On the d1 driver state lives in Cloudflare: the database (D1 binding `DB`)
-and media objects (R2 binding `MEDIA`, key `<gameId>/<filename>`).
+and media objects (R2 binding `MEDIA`, key `<gameId>/<filename>`) — durable
+and managed by Cloudflare; see [CF-DEPLOY.md](CF-DEPLOY.md) for operations.
 
-Back up by stopping the app and copying the whole `DATA_DIR`. Restore is the
-reverse. Full procedure: [DEPLOY.md §9](DEPLOY.md). Remove unclaimed invite
-files before making a backup public or sending it to anyone else; treat backup
-files as secrets while they contain valid links.
+Local sqlite data: stop the dev server and copy the whole `DATA_DIR` to back
+up; restore is the reverse. Remove unclaimed invite files before making a
+backup public or sending it to anyone else; treat backup files as secrets
+while they contain valid links.
 
 ## 8. Health & troubleshooting
 
 - **Is it up?** `GET /` returns success (a redirect to `/join` when
   unauthenticated is still healthy).
-- **Boot fails with `SESSION_SECRET env required`** — set at least 32 bytes in
-  `.env` or the service environment and keep the file mode `0600`.
+- **Boot fails with `SESSION_SECRET env required`** (local node server) — set
+  at least 32 bytes in `.env` and keep the file mode `0600`. On Workers the
+  secret comes from GitHub Actions via CI ([CF-DEPLOY.md](CF-DEPLOY.md)).
 - **Boot fails with `COOKIE_SECURE env must be 'true' or 'false'`** — correct the
   value and restart. Validation happens before setup initialization; use `true`
-  for HTTPS production and `false` only for trusted LAN HTTP testing.
-- **Lost the setup link** — read `$DATA_DIR/setup-invite.txt` as the service
-  user. If it is absent/expired and no user has joined, restart the server. Do
-  not search logs for the token; it is deliberately not logged.
-- **Can't log in over LAN http** — set `COOKIE_SECURE=false` on trusted networks
-  only; restore `true` for HTTPS production.
+  for HTTPS and `false` only for trusted LAN HTTP testing.
+- **Lost the setup link** (sqlite driver, local) — read
+  `$DATA_DIR/setup-invite.txt`. If it is absent/expired and no user has joined,
+  restart the server. Do not search logs for the token; it is deliberately not
+  logged. On d1 there is no file: bootstrap uses the `SETUP_INVITE_TOKEN`
+  Worker secret only.
+- **Can't log in over LAN http** (local) — set `COOKIE_SECURE=false` on trusted
+  networks only; restore `true` for HTTPS.
 - **Everyone got logged out** — check whether `SESSION_SECRET` changed, the
   30-day JWT expired, the session version changed, or a legacy-grace window
   expired. An admin with a valid session creates reserved re-invites in
   `/settings`; each successful re-invite revokes that member's older cookies.
+  If the admin is locked out too, use the operator break-glass in
+  [TELEGRAM-RELOGIN.md](TELEGRAM-RELOGIN.md) (mint a reserved re-invite
+  directly in D1).
 - **Join succeeded but the session cookie could not be set** — the account is
   committed and the consumed link cannot be retried. For an admin, use the new
-  recovery link shown in the error or read
-  `$DATA_DIR/admin-recovery-invite.txt` as the service user. For another member,
-  ask an admin with a valid session for a new reserved re-invite. Check browser
-  cookie/storage policy and HTTPS configuration before using the new link.
-- **RAWG search shows "not configured"** — set `RAWG_API_KEY` and restart.
-  Manual game creation remains available.
-- **429 responses** — wait for `Retry-After`. If all users share one bucket
-  behind a proxy, verify `TRUST_PROXY` and that the proxy sanitizes forwarded
-  headers; do not enable it for direct untrusted clients.
+  recovery link shown in the error (sqlite local dev also copies it to
+  `$DATA_DIR/admin-recovery-invite.txt`). For another member, ask an admin with
+  a valid session for a new reserved re-invite. Check browser cookie/storage
+  policy and HTTPS configuration before using the new link.
+- **RAWG search shows "not configured"** — set `RAWG_API_KEY` (`.env` locally;
+  GitHub Actions secret on Workers) and restart/redeploy. Manual game creation
+  remains available.
+- **429 responses** — wait for `Retry-After`. On d1, public limits key off
+  `CF-Connecting-IP`; on the sqlite driver, `TRUST_PROXY` matters only behind a
+  sanitizing loopback proxy — do not enable it for direct untrusted clients.
 - **E2E port conflict** — Playwright uses fixed port 4173; stop anything
   listening there before `pnpm test:e2e`.
-- Logs: stdout/stderr (`journalctl -u games-backlog` under systemd). Setup,
-  admin-recovery, and demo tokens must never appear there.
+- Logs: Workers — `pnpm exec cf observability tail --worker mondayquest`
+  (observability is enabled in `wrangler.jsonc`); local node server —
+  stdout/stderr. Setup, admin-recovery, and demo tokens must never appear there.

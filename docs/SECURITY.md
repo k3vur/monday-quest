@@ -3,8 +3,8 @@
 Read this before changing authentication, invites, media/import code, server
 functions, HTTP handling, or deployment. It records the security invariants and
 the limits that must not be accidentally described as stronger than they are.
-`ARCHITECTURE.md` remains the domain spec; `DEPLOY.md` contains the operator
-procedure; `RUNBOOK.md` contains the API and configuration reference.
+`ARCHITECTURE.md` remains the domain spec; `CF-DEPLOY.md` contains the
+operator procedure; `RUNBOOK.md` contains the API and configuration reference.
 
 ## 1. Threat model
 
@@ -17,19 +17,18 @@ secrets hygiene) remain high priority alongside the auth gate; controls whose
 only adversary is an authenticated member are defense-in-depth and explicitly
 lower priority.
 
-- The join page may be Internet-reachable through Tailscale Funnel, or deployed
-  on Cloudflare Workers where it is public by design. Anonymous clients can
-  probe it and submit malformed requests.
+- The join page is Internet-reachable on Cloudflare Workers, where it is
+  public by design. Anonymous clients can probe it and submit malformed
+  requests.
 - Group members are authenticated and assumed benevolent. The member-input
   controls below (membership must not grant arbitrary file access, outbound
   requests, admin actions, or unlimited resource consumption) are
   defense-in-depth, not the primary security boundary.
-- Two intended deployment paths share the security posture: **one non-root
-  Node process** with one SQLite database and local media on one Docker
-  volume, or **Cloudflare Workers** with D1 and R2 bindings. The Workers path
-  runs many isolates: per-isolate in-memory coordination is not distributed
-  across them, which is why the public rate limits gain a durable backing
-  there (§2, §3).
+- Production runs on **Cloudflare Workers** with D1 and R2 bindings; local
+  dev, tests, and e2e run the same code as one Node process with one SQLite
+  database and local media. The Workers path runs many isolates: per-isolate
+  in-memory coordination is not distributed across them, which is why the
+  public rate limits gain a durable backing there (§2, §3).
 - RAWG and YouTube are the only external content integrations. The RAWG key and
   all import fetching stay on the server.
 
@@ -108,7 +107,7 @@ Code: `src/server/auth/`, `src/server/db/schema.ts`, `src/lib/config.ts`.
   local demo use.
 - `SESSION_SECRET` requires at least 32 UTF-8 bytes; use `openssl rand -hex 32`.
   Keep `.env` and backups containing secrets at mode `0600` and out of Git,
-  Docker build contexts, logs, screenshots, and bug reports.
+  logs, screenshots, and bug reports.
 - Invite files and backups with unclaimed links are bearer credentials. Restoring
   an older database can also restore older session-version state and make
   previously revoked, unexpired cookies valid again.
@@ -270,23 +269,18 @@ Code: `src/server/entry.ts`, `src/server/rateLimit.ts`, `src/lib/rateLimit.ts`,
 
 ## 5. Deployment and recovery hazards
 
-- Production Docker must publish only `127.0.0.1:3000:3000`, run as the non-root
-  user, use `COOKIE_SECURE=true`, and keep `.env` at mode `0600`.
-- Verify `tailscale serve status` targets `http://127.0.0.1:3000` before enabling
-  Funnel. Production uses `TRUST_PROXY=true` only for that sanitizing loopback
-  proxy. A manual Node process listens on all interfaces and needs firewall or
-  proxy restrictions.
 - For the session-version rollout, back up securely, set a **short** explicit
   `LEGACY_SESSION_GRACE_UNTIL`, deploy, re-invite and verify the **admin first**,
   then every member, and remove the variable. Do not let it expire before the
   admin has a verified new cookie or offline reserved link.
-- Back up while stopped. Protect backups as secrets and remove unclaimed invite
-  files before sharing them. Production keeps a single `games-backlog:latest`
-  image; rollback is a rebuild from a committed git ref, so commit before
-  deploying if that state must be rollback-able.
-- To stop public exposure, disable Funnel. To invalidate all sessions after an
-  incident, rotate `SESSION_SECRET` and use reserved re-invites; do not rely on
-  rolling back to an older image for revocation.
+- Protect backups as secrets and remove unclaimed invite files before sharing
+  them. On Workers, rollback is `git revert` on `main` plus a push (CI
+  redeploys); D1 migrations are one-way, so pair a code rollback with the
+  matching migration state.
+- To invalidate all sessions after an incident, rotate `SESSION_SECRET`
+  (GitHub Actions secret + push) and use reserved re-invites; do not rely on
+  rolling back to an older deploy for revocation — an old-code rollback can
+  remove session-version enforcement.
 - On the Workers path, GitHub Actions secrets (`CLOUDFLARE_API_TOKEN`,
   `CLOUDFLARE_ACCOUNT_ID`, `SESSION_SECRET`, optional `SETUP_INVITE_TOKEN` and
   `RAWG_API_KEY`) are bearer credentials: keep them only in GitHub Actions
@@ -304,7 +298,8 @@ Code: `src/server/entry.ts`, `src/server/rateLimit.ts`, `src/lib/rateLimit.ts`,
   `main` (not manual state edits); rotate `SESSION_SECRET` plus reserved
   re-invites to invalidate sessions after an incident.
 
-The full procedure is in `DEPLOY.md` sections 8–11.
+The full procedure is in `CF-DEPLOY.md` (deploy, rollback, secret rotation)
+and `RUNBOOK.md` (configuration, troubleshooting).
 
 ## 6. Verification gate
 
@@ -325,9 +320,10 @@ endpoints, cross-origin 403 (CSRF), security headers and hydration,
 forwarded-IP behavior with proxy trust on/off, setup-token log absence/file
 mode, invalid-cookie boot refusal before setup-file creation, admin recovery
 link reservation/single-use behavior, and legacy JWT acceptance/rejection
-boundaries. Build and smoke the Docker image when packaging changes.
+boundaries. Run the Workers build (`pnpm build:workers` + BOS conversion)
+when packaging changes.
 
 The hardening baseline passed typecheck, 266 unit tests in 30 files, 12 E2E
-tests, production and Docker builds, the production dependency audit, container
-runtime checks, and the targeted legacy/proxy probes above. These counts are
+tests, production and Workers builds, the production dependency audit, and
+the targeted legacy/proxy probes above. These counts are
 evidence for that change only; **rerun the gate rather than relying on them**.

@@ -1,11 +1,12 @@
 # AGENTS.md
 
-Self-hosted web app for a gaming group: persistent game backlog, one always-open
+Invite-only web app for a gaming group, production on Cloudflare Workers:
+persistent game backlog, one always-open
 points vote for the next game, lifecycle-tied picks, swipe mode. Stack: TanStack
 Start (React 19, file-based routes, server functions, Nitro), Zod, Tailwind CSS
 v4 (dark-only). Package manager is **pnpm**. The database layer is
 **dual-driver**: env `DB_DRIVER` selects better-sqlite3 (local dev, tests,
-Docker — `data/app.db`) or Cloudflare D1 (Workers, binding `DB`). Services see
+e2e — `data/app.db`) or Cloudflare D1 (Workers, binding `DB`). Services see
 one async Drizzle surface (`src/server/db/client.ts`); multi-instance
 invariants are guarded single statements (`UPDATE/INSERT ... WHERE
 <precondition> [RETURNING]`) or the atomic `runBatch` helper
@@ -230,10 +231,8 @@ tests/               # mirrors src structure by domain
   invalidates the patch — check whether it's still needed first.
 - `nitro` is pinned to the stable date-versioned 3.0 line (`3.0.26122300`);
   TypeScript is 7.x (tsgo). Runtime Node is **26** in CI and local dev
-  (pinned by `.nvmrc`); the self-hosted Docker image still runs
-  `node:22-slim` (see `Dockerfile`) — bump it together with any future
-  runtime change. `@types/node` stays on 22 as a safe subset; better-sqlite3
-  v13 is N-API-based and loads on both Node 22 and 26.
+  (pinned by `.nvmrc`). `@types/node` stays on 22 as a safe subset;
+  better-sqlite3 v13 is N-API-based and loads on Node 26.
 - **CSP and security headers are set in `vite.config.ts`** (Nitro routeRules),
   not in app code. `img-src` allowlists only `i.ytimg.com` and
   `media.rawg.io`; `frame-src` only `www.youtube-nocookie.com`. Adding any
@@ -276,23 +275,12 @@ tests/               # mirrors src structure by domain
 
 ## Deployment context
 
-Two supported paths. **Self-hosted (Docker):** production runs in Docker.
-This repo contains only the app plus the dev/local compose (root
-`compose.yaml`, image `games-backlog:dev`); the production deploy setup
-(`docker-compose.yml`, `app.env`, `deploy.sh`) lives **outside the repo**
-in `../midgar-docker/games-backlog` (private host-services repo), so the app
-repo can be pushed publicly without deploy configs or secrets. Deploy from the
-repo with one command: `../midgar-docker/games-backlog/deploy.sh` (builds the
-single `games-backlog:latest` image from this checkout, then rolls out with
-`up -d --wait`; rollback: `../midgar-docker/games-backlog/deploy.sh rollback
-<git-ref>` — it rebuilds latest from a committed tag or commit). If the repo
-isn't at the sibling path, set `GB_REPO=<path>`.
-Production: compose project `games-backlog-prod`, data volume
-`games-backlog-prod-data-v2`, config incl. secrets committed in
-`midgar-docker/games-backlog/app.env`. The previous `games-backlog-prod-data`
-volume is retained outside the app for recovery; do not delete it. Production
-publishes only `127.0.0.1:3000`, uses `COOKIE_SECURE=true`, and expects
-Tailscale Funnel/Serve on the host to proxy to that loopback port.
+**Production runs on Cloudflare Workers.** Local development, tests, and e2e
+run the same code on the sqlite driver (`DB_DRIVER` default `sqlite`) with
+`DATA_DIR` (default `./data`) holding `app.db` and `media/`; `pnpm dev` and
+`pnpm build && pnpm start` run the Nitro node server on the host. The old
+self-hosted Docker/Tailscale production path was removed — do not recreate
+it.
 
 **Cloudflare Workers:** deployed by GitHub Actions (`.github/workflows/ci.yml`)
 on every push to `main`: the `check` job runs typecheck + tests, then the
@@ -310,6 +298,5 @@ template does **not** include D1 — add the Account → D1 → Edit permission 
 the CI migrations step fails with 403 (code 7403); troubleshooting lives in
 `docs/CF-DEPLOY.md`.
 
-Full instructions in `docs/DEPLOY.md` (self-hosted); operational notes in
-`docs/RUNBOOK.md`; host-specific Funnel steps in
-`../midgar-docker/games-backlog/TAILSCALE-FUNNEL.md`.
+Operational notes in `docs/RUNBOOK.md`; the proposed Telegram re-login design
+and the operator D1 break-glass live in `docs/TELEGRAM-RELOGIN.md`.

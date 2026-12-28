@@ -1,6 +1,7 @@
 # MondayQuest
 
-A small self-hosted web app for a gaming group that finishes a game every few
+A small invite-only web app for a gaming group, hosted on Cloudflare Workers,
+that finishes a game every few
 sessions and needs to pick the next one without losing its backlog to whatever
 is hyped this week. Everybody can add games with a pitch, a YouTube trailer and
 RAWG-imported screenshots. There is exactly one vote — always running — for the
@@ -40,14 +41,14 @@ points to what you liked at the end.
 - **Invite-only auth** — single-use invite links (7-day expiry), reserved
   re-invites for existing members, and revocable 30-day signed session cookies.
   The first user becomes admin.
-- **Two deployment paths** — self-hosted Node 22 + Nitro (Docker, SQLite +
-  files on local disk, exposed through `tailscale funnel` or `tailscale serve`
-  for private access) or Cloudflare Workers with D1 + R2 (`DB_DRIVER=d1`,
-  deployed by GitHub Actions on push to `main`; see `docs/CF-DEPLOY.md`).
+- **Hosted on Cloudflare Workers** — D1 database + R2 media (`DB_DRIVER=d1`),
+  deployed by GitHub Actions on push to `main` (see `docs/CF-DEPLOY.md`).
+  Local development, tests, and e2e run the same code on the sqlite driver
+  directly on the host.
 
 ## Quickstart (development)
 
-Requires Node.js 22 and pnpm.
+Requires Node.js (version pinned by `.nvmrc`) and pnpm 12.31.0.
 
 ```bash
 pnpm install
@@ -91,8 +92,7 @@ Environment variables (see `.env.example`):
 - `SETUP_INVITE_TOKEN` — optional first-admin bootstrap token, at least 32
   random characters; remove it after setup.
 - `LEGACY_SESSION_GRACE_UNTIL` — temporary ISO timestamp used only while
-  rolling out session-version enforcement; see `docs/DEPLOY.md`. Leave empty
-  during normal operation.
+  rolling out session-version enforcement. Leave empty during normal operation.
 - `DATA_DIR` — where `app.db`, `media/`, and protected setup/demo invite files
   live (default `./data`).
 - `PORT` — dev/prod port (default `3000`).
@@ -100,9 +100,9 @@ Environment variables (see `.env.example`):
   trusted home-network `http://` LAN testing so browsers accept the login cookie.
 - `PUBLIC_URL` — public base URL used when writing setup/demo invite links
   (default `http://localhost:<port>`).
-- `TRUST_PROXY` — default `false`. Enable only when a trusted loopback reverse
-  proxy sanitizes forwarded-IP headers; required for correct per-IP rate limits
-  behind the intended Tailscale proxy.
+- `TRUST_PROXY` — default `false`. Sqlite driver only: enable only when a
+  trusted loopback reverse proxy sanitizes forwarded-IP headers (local dev).
+  On Workers, public rate limits key off `CF-Connecting-IP` instead.
 
 `pnpm db:seed` is for local demo data only; never run it in production.
 
@@ -119,7 +119,7 @@ database; needs `pnpm build` first):
 pnpm build && pnpm test:e2e
 ```
 
-Build and run the production server:
+Build and run the local node server (sqlite driver):
 
 ```bash
 pnpm build
@@ -131,14 +131,13 @@ pnpm start
 - [docs/SECURITY.md](docs/SECURITY.md) — security invariants, known limits, and
   the verification/rollout checklist for contributors and agents.
 - [docs/RUNBOOK.md](docs/RUNBOOK.md) — operational README: running the app
-  (dev + prod), env vars, HTTP routes, the internal server-function API, and
-  the RAWG integration.
+  (local dev + Workers production), env vars, HTTP routes, the internal
+  server-function API, and the RAWG integration.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — product spec, domain model,
   data model, server functions, UI design, and implementation notes.
-- [docs/DEPLOY.md](docs/DEPLOY.md) — step-by-step self-hosted deployment:
-  Docker/compose (recommended), build, systemd alternative, Tailscale
-  Funnel/Serve, first-boot setup, session-version rollout, invites, and
-  backups.
 - [docs/CF-DEPLOY.md](docs/CF-DEPLOY.md) — deploying to Cloudflare Workers
   via GitHub Actions (D1 database, R2 media bucket, CI secrets, first admin,
-  and data migration from a self-hosted instance).
+  operations, and troubleshooting).
+- [docs/TELEGRAM-RELOGIN.md](docs/TELEGRAM-RELOGIN.md) — proposed (not
+  implemented) Telegram-based self-service re-login design, plus the operator
+  D1 break-glass for regaining admin access.

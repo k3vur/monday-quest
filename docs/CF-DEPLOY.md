@@ -2,10 +2,9 @@
 
 The Workers path runs the same app on Cloudflare's free plan: the database is
 D1 (SQLite at the edge, binding `DB`), media are R2 objects (binding `MEDIA`),
-and there is no server to operate. It suits the group if you would rather not
-run a box and funnel at all. The self-hosted Docker/Tailscale path remains
-fully supported — see [DEPLOY.md](DEPLOY.md); both paths share the same code,
-selected by `DB_DRIVER`.
+and there is no server to operate. This is the production path; local
+development, tests, and e2e run the same code on the sqlite driver
+(`DB_DRIVER`) directly on the host.
 
 On the Workers path, **deploying is a push to `main`**: GitHub Actions
 (`.github/workflows/ci.yml`) runs the checks and, on `main`, builds the worker,
@@ -191,8 +190,9 @@ pnpm dev:workers       # local wrangler dev on :8787
   session-version enforcement — see `docs/SECURITY.md` §3.
 - **Secret rotation** — `SESSION_SECRET`: update the GitHub Actions secret to a
   new `openssl rand -hex 32` value and push (an empty commit is fine). Everyone
-  is logged out; admins re-invite members as described in [DEPLOY.md](DEPLOY.md)
-  §11. Rotating `RAWG_API_KEY` only needs the GitHub secret updated and a push.
+  is logged out; admins re-invite members from `/settings` with reserved
+  re-invite links (see `RUNBOOK.md`). Rotating `RAWG_API_KEY` only needs the
+  GitHub secret updated and a push.
 - **Rate limiting** — add a free Cloudflare edge rate-limiting rule on `/join*`
   in the dashboard. The app's own public join/invite limits are durable fixed
   windows in D1 (keyed by `CF-Connecting-IP`), but an edge rule in front of the
@@ -254,54 +254,3 @@ pnpm dev:workers       # local wrangler dev on :8787
   replace an active traffic split, re-run with `--force` (add it to the deploy
   command). This is the documented cf behavior for CI sessions.
 
-## Appendix: migrating data from the self-hosted instance
-
-Do this while the old instance still runs, then cut over:
-
-1. **Stop writes.** Announce a freeze; the old app is read-only for the
-   migration window.
-2. **Migrations first** so the D1 tables exist before the dump is imported:
-   either let the first CI deploy apply them (push to `main` first), or run
-   `pnpm d1:migrate:remote` (tracked in `d1_migrations`,
-   re-runnable).
-3. **Dump and extract INSERTs** (on the host running the old instance):
-
-   ```bash
-   sqlite3 data/app.db .dump > dump.sql
-   grep -E '^INSERT INTO' dump.sql \
-     | grep -v 'INSERT INTO sqlite_sequence' \
-     | grep -v 'INSERT INTO "__drizzle_migrations"' \
-     > dump-inserts.sql
-   ```
-
-   Only `INSERT` statements are wanted — the dump's `CREATE TABLE`s and
-   indexes are already created by the drizzle migrations and would conflict.
-   Drop the `__drizzle_migrations` and `sqlite_sequence` rows for the same
-   reason.
-4. **Import.** This stays on wrangler: `cf d1 query` has no `--file` option,
-   and Cloudflare recommends wrangler for bulk imports of large SQL files.
-   Run it on the host with `CLOUDFLARE_API_TOKEN` exported:
-
-   ```bash
-   pnpm exec wrangler d1 execute mondayquest --remote --file=dump-inserts.sql -y
-   ```
-
-5. **Media.** R2 object keys are `<gameId>/<filename>` mirroring
-   `DATA_DIR/media/`. Upload per file or loop over the directory (adjust
-   `data/media` if `DATA_DIR` differs):
-
-   ```bash
-   (cd data/media && find . -type f | sed 's|^\./||') | while IFS= read -r key; do
-     pnpm exec cf r2 objects put "$key" \
-       --bucket-name mondayquest-media --file "data/media/$key"
-   done
-   ```
-
-   (Or sync with an rclone R2 remote preserving keys.)
-6. Legacy screenshot rows (pre-port) keep `content_type = 'image/webp'`
-   (migration 0004's default) and their files were `.webp`, so they serve
-   correctly; their `bytes` stay `NULL` and are not backfilled — legacy usage
-   simply does not count against the media quota until rows are rewritten.
-7. Verify: open the worker URL, sign in, check games/media/vote state, then
-   retire or archive the old instance. D1 is durable — the data now lives in
-   Cloudflare, not in the repo or the worker.

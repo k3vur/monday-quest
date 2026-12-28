@@ -1,6 +1,7 @@
 # games-backlog — Architecture & Design Document
 
-A small self-hosted web app for a gaming group: maintain a persistent backlog of
+A small invite-only web app for a gaming group, hosted on Cloudflare Workers:
+maintain a persistent backlog of
 games with trailers and screenshots, run one continuous vote for the *next*
 game that is tied to the playthrough lifecycle, and never lose the backlog.
 
@@ -70,12 +71,12 @@ toggle frameworks (ship dark-only, see §7).
 | Voting model | One always-open round per playthrough; fresh points budget per round; non-winning votes halve into the next round; close on finish, admin confirms the pick with the top game pre-selected |
 | Nope flags   | Max 2 active per member; ≥2 flags block a game from winning; visible with names |
 | Stack        | TanStack Start (TypeScript, file-based routes, server functions, Nitro) |
-| Database     | Dual driver via env `DB_DRIVER`: better-sqlite3 + Drizzle for local dev, tests, and Docker (single file `data/app.db`), Cloudflare D1 (binding `DB`) for Workers; both expose the same async Drizzle surface, `runBatch` for atomic multi-statement writes |
+| Database     | Dual driver via env `DB_DRIVER`: better-sqlite3 + Drizzle for local dev, tests, and e2e (single file `data/app.db`), Cloudflare D1 (binding `DB`) for Workers; both expose the same async Drizzle surface, `runBatch` for atomic multi-statement writes |
 | Styling      | Tailwind CSS v4, dark theme, no component library |
 | Validation   | Zod, shared schemas |
 | Images       | Server-side RAWG import → original bytes stored as-is (no Sharp, no re-encode, no thumbnails): `DATA_DIR/media/<gameId>/` on sqlite, R2 binding `MEDIA` on Workers; no manual uploads or client image URLs |
 | Auth         | Invite-token join → 30-day signed session cookie (JWT, jose) with per-user session-version revocation |
-| Hosting      | Two supported paths: a single Node process (production Docker publishes loopback only, Tailscale Serve/Funnel) or Cloudflare Workers with D1 + R2 (`DB_DRIVER=d1`, root `wrangler.jsonc`) |
+| Hosting      | Cloudflare Workers with D1 + R2 in production (`DB_DRIVER=d1`, root `wrangler.jsonc`, deployed by GitHub Actions on push to `main`); the same code runs locally on the sqlite driver for dev, tests, and e2e |
 | HTTP hardening | 1 MiB body cap, security headers, bounded rate limits (in-memory per-process; durable fixed windows for public endpoints on the d1 driver), app-level game/media quotas |
 | Package mgr  | pnpm |
 | Tests        | Vitest unit tests per module; Playwright smoke suite at the end |
@@ -599,7 +600,7 @@ self-service re-login is designed but deliberately not implemented — see
   streams the object with the row's `Content-Type`,
   `Cache-Control: private, max-age=86400`, and a **path traversal guard**
   (resolve + prefix / safe-segment checks). Files are not in a public static
-  dir — funnel URLs must not leak media, including orphaned objects.
+  dir — unauthenticated requests must not leak media, including orphaned objects.
 - Deletion: importer or admin; game deletion also removes pitches. Storage
   objects are removed **before** the DB rows, and rows plus the media-byte
   decrement go in one `runBatch`, so a storage failure leaves the rows intact
@@ -991,11 +992,10 @@ screenshot upload UI in the edit pages' shared component)
 
 ### T8 — Polish & deployment (after T1–T7 merged)
 - Empty states, error toasts, pending states, mobile nav check, favicon,
-  `systemd` unit file + `docs/DEPLOY.md` (build, `tailscale funnel 443 on`,
-  backups = copy `data/`, `SETUP_INVITE_TOKEN` bootstrap), README with a
+  deployment docs (Workers deploy via GitHub Actions), README with a
   one-paragraph product pitch and screenshot placeholder.
 - Acceptance: fresh clone → `.env` → `pnpm i && db:migrate && build && start`
-  works following DEPLOY.md alone.
+  works following the README alone.
 
 ### T9 — Integration & e2e (final, single agent)
 - Playwright smoke suite (§11 integration scenario) against built app with
@@ -1012,23 +1012,17 @@ into that slot, and T5 owns the `/media/*` route and upload pipeline.
 
 ## 13. Deployment summary
 
-Two supported deployment paths share one codebase; `DB_DRIVER` selects the
-storage backend at build/boot time.
+Production runs on Cloudflare Workers; the same codebase runs locally on the
+sqlite driver for dev, tests, and e2e. `DB_DRIVER` selects the storage
+backend at build/boot time.
 
-**Self-hosted Node (Docker + Tailscale):** `DB_DRIVER=sqlite` (default). Node
-22, `pnpm build` → Nitro node server. Production Docker runs one non-root Node
-process and publishes only `127.0.0.1:3000:3000`. A manual Node process
-listens on all interfaces by default and needs firewall/proxy limits.
-Exposure: configure Tailscale Serve/Funnel to forward HTTPS 443 to
-`http://127.0.0.1:3000` and verify `tailscale serve status` shows that exact
-target. Production sets `TRUST_PROXY=true`; forwarded IPs are trusted only
-from loopback. Leave it false for direct clients. State: everything under
-`DATA_DIR` (default `./data`, production `/data`): `app.db` + WAL files,
-`media/`, and protected `setup-invite.txt` / `demo-invite.txt` when
-applicable. Back up while stopped; backups and unclaimed invite files are
-secrets. First boot: read the mode-`0600` setup file (never the logs) →
-first user becomes admin → create invite/reserved re-invite links for the
-group.
+**Local node server (sqlite driver):** `DB_DRIVER=sqlite` (default),
+`pnpm build` → Nitro node server, state under `DATA_DIR` (default `./data`):
+`app.db` + WAL files, `media/`, and protected `setup-invite.txt` /
+`demo-invite.txt` when applicable. Used for local development, tests, and
+the e2e suite — not a production path. First boot: read the mode-`0600`
+setup file (never the logs) → first user becomes admin → create
+invite/reserved re-invite links for the group.
 
 **Cloudflare Workers:** `DB_DRIVER=d1`, built with `NITRO_PRESET=cloudflare_module`
 (`pnpm build:workers`). `wrangler.jsonc` is the single workers config: the D1
@@ -1042,7 +1036,7 @@ CI. Migrations are tracked in `d1_migrations` via `cf d1 migrations apply`
 setup-token/file branches are sqlite-only and `SETUP_INVITE_TOKEN` is the only
 bootstrap path. Operator procedure: [CF-DEPLOY.md](CF-DEPLOY.md).
 
-Common hardening (both paths): 1 MiB request-body cap (node path; the
+Common hardening (Workers production and the local node server): 1 MiB request-body cap (node path; the
 Workers preset does not enforce Nitro's cap — same-origin bodies only, see
 SECURITY.md known limits), security headers, same-origin RPC protection, and
 bounded rate limits. CSP allowlists required RAWG/YouTube content but still
@@ -1111,7 +1105,7 @@ source:
 
 - Dual database driver (`src/server/db/client.ts`, `client.sqlite.ts`,
   `client.d1.ts`, `platform.ts`): env `DB_DRIVER` selects better-sqlite3
-  (local dev, tests, Docker — WAL, auto-migrations) or Cloudflare D1 (binding
+  (local dev, tests, e2e — WAL, auto-migrations) or Cloudflare D1 (binding
   `DB` via `globalThis.__env__`; migrations via `pnpm d1:migrate:remote`
   (`cf d1 migrations apply`, tracked in `d1_migrations`; none auto-applied).
   Services see one async Drizzle surface; nothing in `src/server/**` calls
