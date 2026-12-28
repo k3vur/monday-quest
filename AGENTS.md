@@ -77,12 +77,12 @@ pnpm d1:migrate:remote # cf d1 migrations apply (tracked in d1_migrations, re-ru
 
 Standard check: `pnpm typecheck && pnpm test`.
 
-**Host toolchain:** Node + pnpm run directly on the host (e.g. Node via nvm,
-pnpm pinned at **12.31.0** to match CI). Run every command plainly —
+**Host toolchain:** Node + pnpm run directly on the host — Node via nvm
+(version pinned by `.nvmrc`), pnpm pinned at **12.31.0** (`packageManager`
+in package.json, matching CI). Run every command plainly —
 `pnpm typecheck && pnpm test`, and `pnpm exec cf <args>` for Cloudflare ops
 (export `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` for headless auth).
-CI (`.github/workflows/ci.yml`) pins its own Node 22 + pnpm 12.31.0 on the
-runner and is fully independent of the host toolchain. The former Docker
+CI (`.github/workflows/ci.yml`) runs the same Node + pnpm on the runner. The former Docker
 wrappers (`scripts/node.sh`, `scripts/cf.sh`) were removed in the host-tooling
 migration — do not recreate them: running pnpm inside a root container over
 the bind-mounted repo leaves root-owned files (`node_modules`, lockfiles,
@@ -229,11 +229,11 @@ tests/               # mirrors src structure by domain
   sqlite-core; referenced in `pnpm-workspace.yaml`). Upgrading drizzle-orm
   invalidates the patch — check whether it's still needed first.
 - `nitro` is pinned to the stable date-versioned 3.0 line (`3.0.26122300`);
-  TypeScript is 7.x (tsgo) and `@types/node` is deliberately kept on 22 to
-  match the Node 22 production/CI runtime (Docker, GitHub Actions). Local host
-  dev may run a newer Node (e.g. v26 via nvm) — better-sqlite3 v13 is
-  N-API-based and loads on both; CI remains the authority on the Node 22
-  runtime.
+  TypeScript is 7.x (tsgo). Runtime Node is **26** in CI and local dev
+  (pinned by `.nvmrc`); the self-hosted Docker image still runs
+  `node:22-slim` (see `Dockerfile`) — bump it together with any future
+  runtime change. `@types/node` stays on 22 as a safe subset; better-sqlite3
+  v13 is N-API-based and loads on both Node 22 and 26.
 - **CSP and security headers are set in `vite.config.ts`** (Nitro routeRules),
   not in app code. `img-src` allowlists only `i.ytimg.com` and
   `media.rawg.io`; `frame-src` only `www.youtube-nocookie.com`. Adding any
