@@ -126,7 +126,7 @@ cookies for that member.
 | `/` | Dashboard: current game, next-pick panel, round state |
 | `/backlog` | Backlog list with casting and nope toggles |
 | `/games/new` | Add a game (RAWG search + manual form) |
-| `/games/$id` | Game detail: pitches, trailer, screenshots, voting, ratings |
+| `/games/$id` | Game detail: pitches, trailer, screenshots, voting |
 | `/games/$id/edit` | Edit game fields (title, pitch, trailer) |
 | `/finished` | Played history and group stats |
 | `/swipe` | Tinder-style deck over the backlog |
@@ -176,9 +176,7 @@ endpoints. Defined in `src/server/<domain>/fns.ts`:
 | `createGame` | games | POST | session | game form + optional numeric `rawgId` → `{ id }`; RAWG import is best-effort |
 | `updateGame` | games | POST | session | `{ id, ...form }` |
 | `deleteGame` | games | POST | admin | `{ id }` (also deletes pitches and media; storage objects removed first, rows + media-byte decrement in one batch) |
-| `startPlaying` | games | POST | session | `{ gameId }` (chosen → playing; atomically rejects a second playing game) |
-| `finishGame` | games | POST | session | `{ gameId, stars? }` (playing → finished; rating batch, then the idempotent round close — see ARCHITECTURE.md §3.5 for the ordering trade-off) |
-| `rateGame` | games | POST | session | `{ gameId, stars }` (finished games) |
+| `finishGame` | games | POST | session | `{ gameId }` (playing → finished; then the idempotent round close — see ARCHITECTURE.md §3.5 for the ordering trade-off) |
 | `addPitch` | games | POST | session | `{ gameId, text }` (one per member per game, not the creator) |
 | `editPitch` | games | POST | session | `{ id, text }` (own pitch) |
 | `deletePitch` | games | POST | session | `{ id }` (own pitch or admin) |
@@ -194,7 +192,7 @@ endpoints. Defined in `src/server/<domain>/fns.ts`:
 | `recordSwipe` | voting | POST | session | `{ gameId, liked }` (idempotent) |
 | `resetMySwipes` | voting | POST | session | `{}` |
 | `pickNow` | voting | POST | admin | forced round close into picking |
-| `confirmPick` | voting | POST | admin | `{ gameId }` → chosen, consume/halve casts, new round |
+| `confirmPick` | voting | POST | admin | `{ gameId }` → starts the game, consume/halve casts, new round; rejected while a game is playing |
 
 There is no screenshot-upload RPC and no `screenshotUrls` input. Unknown legacy
 fields are stripped by Zod and cannot trigger fetching.

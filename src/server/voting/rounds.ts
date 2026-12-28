@@ -127,15 +127,6 @@ export async function closeOpenRound(
   if (!openRound) return { roundId: null };
 
   const now = new Date();
-  const freezeWhere =
-    opts.reason === "finish"
-      ? and(
-          eq(rounds.id, openRound.id),
-          eq(rounds.status, "open"),
-          sql`NOT EXISTS (SELECT 1 FROM games WHERE status = 'chosen')`,
-        )
-      : and(eq(rounds.id, openRound.id), eq(rounds.status, "open"));
-
   const frozen = await db
     .update(rounds)
     .set({
@@ -144,7 +135,7 @@ export async function closeOpenRound(
       closedAt: now,
       triggeredBy: opts.triggeredBy ?? null,
     })
-    .where(freezeWhere)
+    .where(and(eq(rounds.id, openRound.id), eq(rounds.status, "open")))
     .returning({ id: rounds.id });
   if (frozen.length === 0) return { roundId: null };
 
@@ -226,6 +217,10 @@ export async function confirmPick(
   }
 
   const now = new Date();
+  // Guarded claim: the round flips to "done" only while the game is still
+  // backlog and no other game is playing, so a pick cannot start a game
+  // while another one is (the games_single_playing_idx unique index backs
+  // this up on the game write below).
   const claimed = await db
     .update(rounds)
     .set({ status: "done", winnerGameId: gameId })
@@ -234,12 +229,13 @@ export async function confirmPick(
         eq(rounds.id, pickingRound.id),
         eq(rounds.status, "picking"),
         sql`EXISTS (SELECT 1 FROM games WHERE id = ${gameId} AND status = 'backlog')`,
+        sql`NOT EXISTS (SELECT 1 FROM games WHERE status = 'playing')`,
       ),
     )
     .returning({ id: rounds.id });
   if (claimed.length === 0) {
-    // Another writer changed the round or game; report the same conflict the
-    // serialized transaction would have reported.
+    // Another writer changed the round, the game, or a game started playing;
+    // report the same conflict the serialized transaction would have reported.
     const currentPicking = await db
       .select()
       .from(rounds)
@@ -256,6 +252,16 @@ export async function confirmPick(
     if (currentGame.status !== "backlog") {
       throw new Error("Only backlog games can be picked.");
     }
+    const playingGame = await db
+      .select({ id: games.id })
+      .from(games)
+      .where(eq(games.status, "playing"))
+      .get();
+    if (playingGame) {
+      throw new Error(
+        "Another game is already playing. Finish it before picking the next game.",
+      );
+    }
     throw new Error("Could not confirm the pick. Try again.");
   }
 
@@ -270,10 +276,12 @@ export async function confirmPick(
     )
     .all();
 
+  // The pick now starts the game immediately (backlog → playing), so
+  // decidedAt marks when the pick was confirmed and startedAt when it began.
   const statements: BatchItem<"sqlite">[] = [
     db
       .update(games)
-      .set({ status: "chosen", decidedAt: now })
+      .set({ status: "playing", startedAt: now, decidedAt: now })
       .where(eq(games.id, gameId)),
   ];
   for (const cast of activeCasts) {

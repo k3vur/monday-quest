@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "../helpers/db";
-import { casts, gameRatings, games, inviteTokens, rounds, users, vetoes } from "../../src/server/db/schema";
+import { casts, games, inviteTokens, rounds, users, vetoes } from "../../src/server/db/schema";
 import { seed } from "../../src/server/db/seed";
 
 describe("seed", () => {
@@ -22,8 +22,8 @@ describe("seed", () => {
     expect(allGames.filter((game) => game.status === "finished")).toHaveLength(1);
 
     const finished = allGames.find((game) => game.status === "finished")!;
-    const finishedRatings = await db.select().from(gameRatings).where(eq(gameRatings.gameId, finished.id)).all();
-    expect(finishedRatings).toHaveLength(2);
+    expect(finished.startedAt).toBeInstanceOf(Date);
+    expect(finished.finishedAt).toBeInstanceOf(Date);
 
     const openRounds = await db.select().from(rounds).where(eq(rounds.status, "open")).all();
     expect(openRounds).toHaveLength(1);

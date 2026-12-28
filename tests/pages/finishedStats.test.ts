@@ -2,12 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   computeFinishedStats,
   computePlayingDays,
-  formatAverageRating,
   formatDaysCount,
   formatIsoDate,
   formatPlayedRange,
   formatPlayingDays,
-} from "../../src/components/FinishedStats.ts";
+} from "../../src/components/FinishedStats";
 
 describe("computePlayingDays", () => {
   it("counts whole days between start and finish", () => {
@@ -36,37 +35,19 @@ describe("computeFinishedStats", () => {
   it("returns empty stats when nothing is finished", () => {
     expect(computeFinishedStats([])).toEqual({
       finishedCount: 0,
-      averageRating: null,
-      ratingCount: 0,
       playingDays: 0,
       playingDaysGames: 0,
     });
   });
 
-  it("weights the average rating by each game's rating count", () => {
+  it("counts every finished game even when dates are missing", () => {
     const stats = computeFinishedStats([
-      { startedAt: null, finishedAt: null, ratingAverage: 5, ratingCount: 1 },
-      { startedAt: null, finishedAt: null, ratingAverage: 3, ratingCount: 3 },
+      { startedAt: null, finishedAt: "2026-12-05T00:00:00.000Z" },
+      { startedAt: null, finishedAt: null },
     ]);
-    expect(stats.ratingCount).toBe(4);
-    expect(stats.averageRating).toBe(3.5);
-  });
-
-  it("rounds the weighted average to two decimals", () => {
-    const stats = computeFinishedStats([
-      { startedAt: null, finishedAt: null, ratingAverage: 5, ratingCount: 1 },
-      { startedAt: null, finishedAt: null, ratingAverage: 4, ratingCount: 2 },
-    ]);
-    expect(stats.averageRating).toBe(4.33);
-  });
-
-  it("ignores games with zero ratings when averaging", () => {
-    const stats = computeFinishedStats([
-      { startedAt: null, finishedAt: null, ratingAverage: 0, ratingCount: 0 },
-      { startedAt: null, finishedAt: null, ratingAverage: 4, ratingCount: 2 },
-    ]);
-    expect(stats.averageRating).toBe(4);
-    expect(stats.ratingCount).toBe(2);
+    expect(stats.finishedCount).toBe(2);
+    expect(stats.playingDays).toBe(0);
+    expect(stats.playingDaysGames).toBe(0);
   });
 
   it("sums playing days across games with dates and skips the rest", () => {
@@ -74,20 +55,14 @@ describe("computeFinishedStats", () => {
       {
         startedAt: "2026-11-01T00:00:00.000Z",
         finishedAt: "2026-11-11T00:00:00.000Z",
-        ratingAverage: 0,
-        ratingCount: 0,
       },
       {
         startedAt: "2026-11-20T00:00:00.000Z",
         finishedAt: "2026-12-02T00:00:00.000Z",
-        ratingAverage: 0,
-        ratingCount: 0,
       },
       {
         startedAt: null,
         finishedAt: "2026-12-05T00:00:00.000Z",
-        ratingAverage: 0,
-        ratingCount: 0,
       },
     ]);
     expect(stats.finishedCount).toBe(3);
@@ -97,13 +72,6 @@ describe("computeFinishedStats", () => {
 });
 
 describe("finished formatting", () => {
-  it("formats average ratings", () => {
-    expect(formatAverageRating(null)).toBe("—");
-    expect(formatAverageRating(4)).toBe("4.0");
-    expect(formatAverageRating(4.5)).toBe("4.5");
-    expect(formatAverageRating(4.33)).toBe("4.3");
-  });
-
   it("formats day counts", () => {
     expect(formatDaysCount(0)).toBe("Less than a day");
     expect(formatDaysCount(1)).toBe("1 day");

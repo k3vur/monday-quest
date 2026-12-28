@@ -2,7 +2,6 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { GamesDeleteGameButton } from "../../../components/GamesDeleteGameButton";
 import { GamesLifecycleActions } from "../../../components/GamesLifecycleActions";
 import { GamesPitchSection } from "../../../components/GamesPitchSection";
-import { GamesRatingControl } from "../../../components/GamesRatingControl";
 import { GamesStatusBadge } from "../../../components/GamesStatusBadge";
 import { MediaListScreenshots } from "../../../components/MediaListScreenshots";
 import { MediaTrailerEmbed } from "../../../components/MediaTrailerEmbed";
@@ -134,17 +133,6 @@ function GameDetailPage() {
       ) : null}
 
       <GamesLifecycleActions gameId={game.id} status={game.status} />
-
-      {game.status === "finished" ? (
-        <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-5">
-          <GamesRatingControl
-            gameId={game.id}
-            mine={game.ratings.mine}
-            average={game.ratings.average}
-            count={game.ratings.count}
-          />
-        </section>
-      ) : null}
 
       {isBacklog && game.casters.length === 0 ? (
         <p className="text-sm text-zinc-500">Nobody has cast points here yet.</p>

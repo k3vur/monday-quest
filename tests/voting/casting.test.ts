@@ -47,11 +47,10 @@ describe("castPointsFor", () => {
   it("rejects casts on non-backlog games", async () => {
     const db = createTestDb();
     createUser(db, "u1", "Alex");
-    createGame(db, "gChosen", { status: "chosen" });
     createGame(db, "gPlaying", { status: "playing" });
     createGame(db, "gFinished", { status: "finished" });
 
-    for (const gameId of ["gChosen", "gPlaying", "gFinished"]) {
+    for (const gameId of ["gPlaying", "gFinished"]) {
       await expect(castPointsFor(db, "u1", gameId, 2)).rejects.toThrow(/Only backlog games/);
     }
     expect(await db.select().from(casts).all()).toHaveLength(0);

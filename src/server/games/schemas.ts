@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { parseYouTubeId } from "../media/images.ts";
 
-export const gameStatusSchema = z.enum(["backlog", "chosen", "playing", "finished"]);
+export const gameStatusSchema = z.enum(["backlog", "playing", "finished"]);
 
 export const gameIdSchema = z.string().trim().min(1, "Game id is required.");
 
@@ -80,24 +80,8 @@ export const deleteGameInputSchema = z.object({
   id: gameIdSchema,
 });
 
-export const startPlayingInputSchema = z.object({
-  gameId: gameIdSchema,
-});
-
-const starsSchema = z
-  .number()
-  .int("Rating must be a whole number of stars.")
-  .min(1, "Rating must be at least 1 star.")
-  .max(5, "Rating must be at most 5 stars.");
-
 export const finishGameInputSchema = z.object({
   gameId: gameIdSchema,
-  stars: starsSchema.optional(),
-});
-
-export const rateGameInputSchema = z.object({
-  gameId: gameIdSchema,
-  stars: starsSchema,
 });
 
 const pitchIdSchema = z.string().trim().min(1, "Pitch id is required.");

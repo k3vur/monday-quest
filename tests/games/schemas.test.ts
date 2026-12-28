@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createGameInputSchema, listGamesInputSchema, rateGameInputSchema, updateGameInputSchema } from "../../src/server/games/schemas";
+import { createGameInputSchema, finishGameInputSchema, listGamesInputSchema, updateGameInputSchema } from "../../src/server/games/schemas";
 
 function parseCreate(input: Record<string, unknown>) {
   return createGameInputSchema.safeParse(input);
@@ -127,14 +127,13 @@ describe("updateGameInputSchema", () => {
   });
 });
 
-describe("rateGameInputSchema", () => {
-  it("requires whole stars from 1 to 5", () => {
-    expect(rateGameInputSchema.safeParse({ gameId: "g1", stars: 1 }).success).toBe(true);
-    expect(rateGameInputSchema.safeParse({ gameId: "g1", stars: 5 }).success).toBe(true);
-    expect(rateGameInputSchema.safeParse({ gameId: "g1", stars: 0 }).success).toBe(false);
-    expect(rateGameInputSchema.safeParse({ gameId: "g1", stars: 6 }).success).toBe(false);
-    expect(rateGameInputSchema.safeParse({ gameId: "g1", stars: 2.5 }).success).toBe(false);
-    expect(rateGameInputSchema.safeParse({ gameId: "", stars: 3 }).success).toBe(false);
+describe("finishGameInputSchema", () => {
+  it("requires a non-empty gameId and strips legacy stars input", () => {
+    expect(finishGameInputSchema.parse({ gameId: "g1" })).toEqual({ gameId: "g1" });
+    expect(finishGameInputSchema.safeParse({ gameId: "" }).success).toBe(false);
+    const legacy = finishGameInputSchema.safeParse({ gameId: "g1", stars: 4 });
+    expect(legacy.success).toBe(true);
+    if (legacy.success) expect(legacy.data).not.toHaveProperty("stars");
   });
 });
 
@@ -143,6 +142,9 @@ describe("listGamesInputSchema", () => {
     expect(listGamesInputSchema.parse(undefined)).toEqual({});
     expect(listGamesInputSchema.parse({})).toEqual({});
     expect(listGamesInputSchema.parse({ status: "backlog" })).toEqual({ status: "backlog" });
+    expect(listGamesInputSchema.parse({ status: "playing" })).toEqual({ status: "playing" });
+    expect(listGamesInputSchema.parse({ status: "finished" })).toEqual({ status: "finished" });
+    expect(listGamesInputSchema.safeParse({ status: "chosen" }).success).toBe(false);
     expect(listGamesInputSchema.safeParse({ status: "nope" }).success).toBe(false);
   });
 });

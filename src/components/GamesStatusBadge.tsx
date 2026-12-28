@@ -2,14 +2,12 @@ import type { GameStatus } from "../lib/types";
 
 const STATUS_STYLES: Record<GameStatus, string> = {
   backlog: "border-zinc-700 bg-zinc-800/60 text-zinc-300",
-  chosen: "border-violet-700 bg-violet-500/15 text-violet-300",
   playing: "border-emerald-800 bg-emerald-500/15 text-emerald-300",
   finished: "border-zinc-700 bg-zinc-800 text-zinc-400",
 };
 
 const STATUS_LABELS: Record<GameStatus, string> = {
   backlog: "Backlog",
-  chosen: "Chosen",
   playing: "Playing",
   finished: "Finished",
 };

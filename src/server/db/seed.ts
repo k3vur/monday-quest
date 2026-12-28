@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { INVITE_TTL_DAYS } from "../../lib/config.ts";
 import { newId } from "../../lib/ids.ts";
-import { casts, gameRatings, games, inviteTokens, rounds, users, vetoes } from "./schema.ts";
+import { casts, games, inviteTokens, rounds, users, vetoes } from "./schema.ts";
 import type { DB } from "./client.ts";
 import { getDb } from "./client.ts";
 import { runBatch } from "./batch.ts";
@@ -137,11 +137,6 @@ export async function seed(
           createdAt: daysAgo(now, 6),
           createdBy: adminId,
         },
-      ]),
-    db.insert(gameRatings)
-      .values([
-        { gameId: finishedId, userId: adminId, stars: 5, createdAt: daysAgo(now, 7) },
-        { gameId: finishedId, userId: memberId, stars: 4, createdAt: daysAgo(now, 6) },
       ]),
     db.insert(rounds)
       .values({

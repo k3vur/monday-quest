@@ -10,7 +10,6 @@ import type { DB } from "../db/client.ts";
 import {
   appCounters,
   casts,
-  gameRatings,
   games,
   pitches,
   screenshots,
@@ -176,18 +175,6 @@ export async function getGameFor(db: DB, userId: string, id: string): Promise<Ga
     .all();
   const flaggers = flagRows.map((veto) => nameById.get(veto.userId) ?? "Unknown");
 
-  const ratingRows = await db
-    .select()
-    .from(gameRatings)
-    .where(eq(gameRatings.gameId, id))
-    .all();
-  const ratingCount = ratingRows.length;
-  const ratingTotal = ratingRows.reduce((total, row) => total + row.stars, 0);
-  const average =
-    ratingCount === 0 ? 0 : Math.round((ratingTotal / ratingCount) * 100) / 100;
-  const mine =
-    ratingRows.find((row) => row.userId === userId)?.stars ?? null;
-
   const screenshotsList = (await listGameScreenshots(db, id)).map((shot) => ({
     id: shot.id,
     url: shot.url,
@@ -219,7 +206,6 @@ export async function getGameFor(db: DB, userId: string, id: string): Promise<Ga
     casters,
     myCasts,
     flaggers,
-    ratings: { average, mine, count: ratingCount },
     pitches: pitchList,
   };
 }
@@ -305,7 +291,6 @@ export async function deleteGameFor(
     db.delete(casts).where(eq(casts.gameId, id)),
     db.delete(vetoes).where(eq(vetoes.gameId, id)),
     db.delete(swipes).where(eq(swipes.gameId, id)),
-    db.delete(gameRatings).where(eq(gameRatings.gameId, id)),
     db.delete(pitches).where(eq(pitches.gameId, id)),
     db.delete(screenshots).where(eq(screenshots.gameId, id)),
     db.delete(games).where(eq(games.id, id)),
@@ -321,44 +306,10 @@ export async function deleteGameFor(
   await runBatch(db, statements);
 }
 
-export async function startPlayingFor(db: DB, gameId: string): Promise<void> {
-  const updated = await db
-    .update(games)
-    .set({ status: "playing", startedAt: new Date() })
-    .where(
-      and(
-        eq(games.id, gameId),
-        eq(games.status, "chosen"),
-        sql`NOT EXISTS (SELECT 1 FROM games WHERE status = 'playing')`,
-      ),
-    )
-    .returning({ id: games.id });
-  if (updated.length > 0) return;
-
-  // Zero rows means the guarded write lost a race or the pre-state was
-  // invalid; re-read and surface the same error the transaction threw.
-  const game = await db.select().from(games).where(eq(games.id, gameId)).get();
-  if (!game) throw new Error("Game not found.");
-  if (game.status !== "chosen") {
-    throw new Error("Only a chosen game can be started.");
-  }
-  throw new Error("Another game is already playing. Finish it before starting this one.");
-}
-
-function assertValidStars(stars: number): void {
-  if (!Number.isInteger(stars) || stars < 1 || stars > 5) {
-    throw new Error("Rating must be between 1 and 5 stars.");
-  }
-}
-
 export async function finishGameFor(
   db: DB,
-  userId: string,
   gameId: string,
-  stars?: number,
 ): Promise<FinishGameResult> {
-  if (stars !== undefined) assertValidStars(stars);
-
   const now = new Date();
   const updated = await db
     .update(games)
@@ -371,18 +322,6 @@ export async function finishGameFor(
     throw new Error("Only a playing game can be finished.");
   }
 
-  if (stars !== undefined) {
-    await runBatch(db, [
-      db
-        .insert(gameRatings)
-        .values({ gameId, userId, stars, createdAt: now })
-        .onConflictDoUpdate({
-          target: [gameRatings.gameId, gameRatings.userId],
-          set: { stars, createdAt: now },
-        }),
-    ]);
-  }
-
   // Ordering trade-off: the guarded game update wins a double-finish race and
   // is committed before the round closes. A crash after it leaves a finished
   // game with the round still open, recoverable by the next pick/finish (an
@@ -391,29 +330,6 @@ export async function finishGameFor(
   // still-playing game. closeOpenRound is idempotent, so call it always.
   const closed = await closeOpenRound(db, { reason: "finish" });
   return { pickPending: closed.roundId !== null };
-}
-
-export async function rateGameFor(
-  db: DB,
-  userId: string,
-  gameId: string,
-  stars: number,
-): Promise<void> {
-  assertValidStars(stars);
-  const game = await db.select().from(games).where(eq(games.id, gameId)).get();
-  if (!game) throw new Error("Game not found.");
-  if (game.status !== "finished") {
-    throw new Error("Only finished games can be rated.");
-  }
-  const now = new Date();
-  await db
-    .insert(gameRatings)
-    .values({ gameId, userId, stars, createdAt: now })
-    .onConflictDoUpdate({
-      target: [gameRatings.gameId, gameRatings.userId],
-      set: { stars, createdAt: now },
-    })
-    .run();
 }
 
 export async function addPitchFor(

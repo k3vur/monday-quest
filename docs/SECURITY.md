@@ -119,16 +119,17 @@ Code: `src/server/auth/inviteFile.ts`, `setup.ts`, `src/server/db/seed.ts`.
 These rules exist for correctness under concurrency, not break-in prevention;
 they are specified in `ARCHITECTURE.md` §3/§6.2.
 
-- Starting a game is a guarded single statement — `UPDATE games SET
-  status='playing' ... WHERE status='chosen' AND NOT EXISTS (a playing game)`
-  — backed by the `games_single_playing_idx` partial unique index
-  (migration 0006); a concurrent second start is rejected rather than relying
-  on UI state. Finishing commits the guarded game finish and the rating batch
-  **then** calls the idempotent round close: a crash between them leaves a
-  finished game with the round still open (recoverable by the next finish or
-  forced close). This is a deliberate trade-off for the dual-driver port —
-  there is no all-or-nothing transaction spanning finish + rating + close
-  anymore (`ARCHITECTURE.md` §3.5 states it plainly).
+- Starting a game is part of the pick confirm: `confirmPick`'s guarded round
+  claim additionally requires `NOT EXISTS (a playing game)` — a confirm
+  while a game is playing is rejected with an explicit "Another game is
+  already playing…" error rather than relying on UI state — and the picked
+  game's `backlog → playing` update is backed by the
+  `games_single_playing_idx` partial unique index (migration 0006). Finishing
+  commits the guarded game finish **then** calls the idempotent round close:
+  a crash between them leaves a finished game with the round still open
+  (recoverable by the next finish or forced close). This is a deliberate
+  trade-off for the dual-driver port — there is no all-or-nothing transaction
+  spanning finish + close anymore (`ARCHITECTURE.md` §3.5 states it plainly).
 - Game deletion includes dependent pitches. Storage objects are removed
   before the database rows, and the rows plus the media-byte counter
   decrement go in one atomic `runBatch`; a storage failure leaves the rows

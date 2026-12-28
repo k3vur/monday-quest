@@ -12,8 +12,6 @@ import {
   finishGameInputSchema,
   getGameInputSchema,
   listGamesInputSchema,
-  rateGameInputSchema,
-  startPlayingInputSchema,
   updateGameInputSchema,
 } from "./schemas.ts";
 import {
@@ -25,8 +23,6 @@ import {
   finishGameFor,
   getGameFor,
   listGamesFor,
-  rateGameFor,
-  startPlayingFor,
   updateGameFor,
 } from "./service.ts";
 
@@ -67,28 +63,10 @@ export const deleteGame = createServerFn({ method: "POST" })
     return {};
   });
 
-export const startPlaying = createServerFn({ method: "POST" })
-  .middleware([withSession])
-  .validator(schemaValidator(startPlayingInputSchema))
-  .handler(async ({ data }) => {
-    await startPlayingFor(getDb(), data.gameId);
-    return {};
-  });
-
 export const finishGame = createServerFn({ method: "POST" })
   .middleware([withSession])
   .validator(schemaValidator(finishGameInputSchema))
-  .handler(async ({ context, data }) =>
-    await finishGameFor(getDb(), context.user.id, data.gameId, data.stars),
-  );
-
-export const rateGame = createServerFn({ method: "POST" })
-  .middleware([withSession])
-  .validator(schemaValidator(rateGameInputSchema))
-  .handler(async ({ context, data }) => {
-    await rateGameFor(getDb(), context.user.id, data.gameId, data.stars);
-    return {};
-  });
+  .handler(async ({ data }) => await finishGameFor(getDb(), data.gameId));
 
 export const addPitch = createServerFn({ method: "POST" })
   .middleware([withSession])

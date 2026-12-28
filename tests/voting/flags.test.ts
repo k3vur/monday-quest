@@ -32,11 +32,10 @@ describe("flagGameFor and unflagGameFor", () => {
   it("only allows flagging backlog games", async () => {
     const db = createTestDb();
     createUser(db, "u1", "Alex");
-    createGame(db, "gChosen", { status: "chosen" });
     createGame(db, "gPlaying", { status: "playing" });
     createGame(db, "gFinished", { status: "finished" });
 
-    for (const gameId of ["gChosen", "gPlaying", "gFinished"]) {
+    for (const gameId of ["gPlaying", "gFinished"]) {
       await expect(flagGameFor(db, "u1", gameId)).rejects.toThrow(/Only backlog games/);
       await expect(unflagGameFor(db, "u1", gameId)).rejects.toThrow(/Only backlog games/);
     }

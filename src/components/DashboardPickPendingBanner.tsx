@@ -15,7 +15,7 @@ export function DashboardPickPendingBanner({
       </p>
       <p className="mt-2 text-sm text-zinc-400">
         {isAdmin
-          ? "Confirm the next game below."
+          ? "Confirm the next game below — it starts playing right away."
           : "The frozen standings are below."}
       </p>
     </section>

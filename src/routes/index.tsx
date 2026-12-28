@@ -1,5 +1,4 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { DashboardChosenCard } from "../components/DashboardChosenCard";
 import { DashboardPickPendingBanner } from "../components/DashboardPickPendingBanner";
 import { DashboardPlayingCard } from "../components/DashboardPlayingCard";
 import { DashboardStandingsPreview } from "../components/DashboardStandingsPreview";
@@ -26,10 +25,9 @@ export const Route = createFileRoute("/")({
 function DashboardPage() {
   const { round, games, me } = Route.useLoaderData();
   const playing = games.find((game) => game.status === "playing") ?? null;
-  const chosen = games.find((game) => game.status === "chosen") ?? null;
   const gamesById = new Map(games.map((game) => [game.id, game]));
   const picking = round.round.status === "picking";
-  const betweenGames = !playing && !chosen && !picking;
+  const betweenGames = !playing && !picking;
   const standings = round.round.standings ?? [];
   const ranked = round.ranked;
 
@@ -43,9 +41,7 @@ function DashboardPage() {
               ? "Voting is closed — waiting for the admin to confirm the next game."
               : playing
                 ? "A game is on — the vote for what's next is already running."
-                : betweenGames
-                  ? "No game is on right now."
-                  : "The next game is picked and ready to go."}
+                : "No game is on right now."}
           </p>
           <p className="text-sm text-zinc-500">Signed in as {me.name}.</p>
         </div>
@@ -61,7 +57,6 @@ function DashboardPage() {
       </header>
 
       {playing ? <DashboardPlayingCard game={playing} /> : null}
-      {chosen ? <DashboardChosenCard game={chosen} /> : null}
       {picking ? <DashboardPickPendingBanner isAdmin={me.isAdmin} /> : null}
 
       {picking ? (
@@ -71,7 +66,7 @@ function DashboardPage() {
             <NextPickPanel standings={standings} backlog={ranked} />
           ) : (
             <p className="rounded-xl border border-zinc-800 bg-zinc-900 p-4 text-sm text-zinc-400">
-              The admin will confirm the next game. It will show up here as soon as it is picked.
+              The admin will confirm the next game. It starts playing as soon as it is picked.
             </p>
           )}
         </div>

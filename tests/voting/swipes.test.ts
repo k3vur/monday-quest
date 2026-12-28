@@ -29,7 +29,6 @@ function seedDeck(db: ReturnType<typeof createTestDb>) {
     pitch: "Fresh",
     createdAt: atMinutes(3),
   });
-  createGame(db, "gChosen", { status: "chosen", createdAt: atMinutes(4) });
   createGame(db, "gPlaying", { status: "playing", createdAt: atMinutes(5) });
   createGame(db, "gFinished", { status: "finished", createdAt: atMinutes(6) });
   createRound(db, "r1", "open");
@@ -160,7 +159,6 @@ describe("recordSwipeFor", () => {
     const db = createTestDb();
     seedDeck(db);
 
-    await expect(recordSwipeFor(db, "u1", "gChosen", true)).rejects.toThrow(/Only backlog games/);
     await expect(recordSwipeFor(db, "u1", "gPlaying", true)).rejects.toThrow(/Only backlog games/);
     await expect(recordSwipeFor(db, "u1", "gFinished", true)).rejects.toThrow(/Only backlog games/);
     await expect(recordSwipeFor(db, "u1", "missing", true)).rejects.toThrow(/Game not found/);

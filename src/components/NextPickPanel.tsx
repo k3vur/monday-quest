@@ -37,7 +37,7 @@ export function NextPickPanel({ standings, backlog }: NextPickPanelProps) {
       await router.invalidate();
       await navigate({ to: "/" });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not confirm the next game.");
+      setError(err instanceof Error ? err.message : "Could not pick the next game.");
       setPending(false);
     }
   }
@@ -51,7 +51,7 @@ export function NextPickPanel({ standings, backlog }: NextPickPanelProps) {
         <p className="text-sm text-zinc-400">
           {preselected
             ? "The top eligible game from the standings is pre-selected. Accept it, or pick any other backlog game instead."
-            : "Pick any backlog game to confirm as the next one."}
+            : "Pick any backlog game to play next — it starts playing as soon as you confirm."}
         </p>
       </div>
 
@@ -126,7 +126,7 @@ export function NextPickPanel({ standings, backlog }: NextPickPanelProps) {
           role="alert"
           className="rounded-lg border border-red-800 bg-red-950/50 px-3 py-2 text-sm text-red-300"
         >
-          {selectedGame.title} is blocked by {selectedFlagCount} group nope flags. Confirming it
+          {selectedGame.title} is blocked by {selectedFlagCount} group nope flags. Picking it
           overrides the group&apos;s nopes.
         </p>
       ) : null}
@@ -147,7 +147,7 @@ export function NextPickPanel({ standings, backlog }: NextPickPanelProps) {
           disabled={!selected || pending || backlog.length === 0}
           className="rounded-lg bg-violet-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {pending ? "Confirming..." : "Confirm next game"}
+          {pending ? "Picking..." : "Pick & start playing"}
         </button>
         {selected && !pending ? (
           <span className="text-xs text-zinc-500">

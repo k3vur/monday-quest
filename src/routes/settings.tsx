@@ -29,7 +29,7 @@ function SettingsPage() {
       <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-5 sm:p-6">
         <h2 className="text-sm font-semibold text-zinc-200">My name</h2>
         <p className="mt-1 text-xs text-zinc-500">
-          This is the name the group sees on votes, flags and ratings.
+          This is the name the group sees on votes and flags.
         </p>
         <SettingsNameForm currentName={me.name} />
       </section>

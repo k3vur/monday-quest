@@ -30,7 +30,7 @@ export function createGame(
   id: string,
   options: {
     title?: string;
-    status?: "backlog" | "chosen" | "playing" | "finished";
+    status?: "backlog" | "playing" | "finished";
     createdAt?: Date;
     pitch?: string;
     trailerYoutubeId?: string | null;

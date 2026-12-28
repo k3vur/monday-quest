@@ -3,7 +3,7 @@ import { BUDGET_PER_ROUND } from "../lib/config";
 
 export interface DashboardVoteCtaProps {
   unspentPoints: number;
-  prominent: boolean; // true when nothing is playing/chosen — the pick is urgent
+  prominent: boolean; // true when nothing is playing — the pick is urgent
 }
 
 // Entry point to the voting page. Prominence scales with how urgent the next

@@ -2,12 +2,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   computeFinishedStats,
   computePlayingDays,
-  formatAverageRating,
   formatDaysCount,
   formatPlayedRange,
   formatPlayingDays,
 } from "../components/FinishedStats";
-import { GamesRatingControl } from "../components/GamesRatingControl";
 import { getGame, listGames } from "../server/games/fns";
 
 export const Route = createFileRoute("/finished")({
@@ -45,8 +43,6 @@ function FinishedPage() {
     games.map((game) => ({
       startedAt: game.startedAt,
       finishedAt: game.finishedAt,
-      ratingAverage: game.ratings.average,
-      ratingCount: game.ratings.count,
     })),
   );
 
@@ -55,7 +51,7 @@ function FinishedPage() {
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Finished</h1>
         <p className="text-sm text-zinc-400">
-          Every game the group has finished, with dates played and ratings.
+          Every game the group has finished, with the dates it was played.
         </p>
       </header>
 
@@ -63,7 +59,7 @@ function FinishedPage() {
         <section className="rounded-xl border border-dashed border-zinc-800 bg-zinc-900/40 p-10 text-center">
           <h2 className="text-lg font-semibold text-zinc-100">Nothing finished yet</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-zinc-400">
-            When the game you are playing wraps up, it lands here with its dates and ratings.
+            When the game you are playing wraps up, it lands here with its dates.
           </p>
           <Link
             to="/"
@@ -74,21 +70,8 @@ function FinishedPage() {
         </section>
       ) : (
         <>
-          <section className="grid gap-3 sm:grid-cols-3" aria-label="Finished stats">
+          <section className="grid gap-3 sm:grid-cols-2" aria-label="Finished stats">
             <FinishedStatCard label="Games finished" value={String(stats.finishedCount)} />
-            <FinishedStatCard
-              label="Average rating"
-              value={
-                stats.averageRating === null
-                  ? "—"
-                  : `${formatAverageRating(stats.averageRating)} ★`
-              }
-              hint={
-                stats.ratingCount === 0
-                  ? "No ratings yet"
-                  : `across ${stats.ratingCount} ${stats.ratingCount === 1 ? "rating" : "ratings"}`
-              }
-            />
             <FinishedStatCard
               label="Total playing days"
               value={formatDaysCount(stats.playingDays)}
@@ -140,12 +123,6 @@ function FinishedPage() {
                           ) : null}
                         </p>
                       </div>
-                      <GamesRatingControl
-                        gameId={game.id}
-                        mine={game.ratings.mine}
-                        average={game.ratings.average}
-                        count={game.ratings.count}
-                      />
                     </div>
                   </div>
                 </li>

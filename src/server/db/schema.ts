@@ -27,7 +27,7 @@ export const inviteTokens = sqliteTable("invite_tokens", {
 export const games = sqliteTable("games", {
   id: text("id").primaryKey(), // nanoid
   title: text("title").notNull(),
-  status: text("status", { enum: ["backlog", "chosen", "playing", "finished"] })
+  status: text("status", { enum: ["backlog", "playing", "finished"] })
     .notNull()
     .default("backlog"),
   pitch: text("pitch").notNull().default(""),
@@ -155,19 +155,6 @@ export const pitches = sqliteTable(
     index("pitches_game_idx").on(t.gameId),
     uniqueIndex("pitches_game_user_idx").on(t.gameId, t.userId),
   ],
-);
-
-export const gameRatings = sqliteTable(
-  "game_ratings",
-  {
-    gameId: text("game_id").notNull(),
-    userId: text("user_id").notNull(),
-    stars: integer("stars").notNull(), // 1..5
-    createdAt: integer("created_at", { mode: "timestamp_ms" })
-      .notNull()
-      .$defaultFn(() => new Date()),
-  },
-  (t) => [primaryKey({ columns: [t.gameId, t.userId] })],
 );
 
 // Cross-instance app counters maintained transactionally with their related

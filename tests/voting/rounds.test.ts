@@ -193,7 +193,8 @@ describe("confirmPick", () => {
     expect(result.newRoundId).not.toBe("r1");
 
     const winner = await db.select().from(games).where(eq(games.id, "gEligible")).get();
-    expect(winner?.status).toBe("chosen");
+    expect(winner?.status).toBe("playing");
+    expect(winner?.startedAt).toBeInstanceOf(Date);
     expect(winner?.decidedAt).toBeInstanceOf(Date);
     const otherGame = await db.select().from(games).where(eq(games.id, "gOdd")).get();
     expect(otherGame?.status).toBe("backlog");
@@ -267,7 +268,7 @@ describe("confirmPick", () => {
 
     const result = await confirmPick(db, "gBlocked");
     expect(result.winnerGameId).toBe("gBlocked");
-    expect((await db.select().from(games).where(eq(games.id, "gBlocked")).get())?.status).toBe("chosen");
+    expect((await db.select().from(games).where(eq(games.id, "gBlocked")).get())?.status).toBe("playing");
     expect((await db.select().from(casts).where(eq(casts.id, "c1")).get())?.status).toBe("consumed");
     expect(await db.select().from(casts).where(eq(casts.id, "c2")).get()).toMatchObject({
       points: 1,
@@ -280,7 +281,6 @@ describe("confirmPick", () => {
   it("rejects non-backlog games, unknown games and missing picking rounds atomically", async () => {
     const db = createTestDb();
     createGame(db, "gBacklog");
-    createGame(db, "gPlaying", { status: "playing" });
     createGame(db, "gFinished", { status: "finished" });
     createRound(db, "r1", "open");
     insertCast(db, { id: "c1", userId: "u1", gameId: "gBacklog", roundId: "r1", points: 4 });
@@ -288,7 +288,6 @@ describe("confirmPick", () => {
     await expect(confirmPick(db, "gBacklog")).rejects.toThrow(/No round is waiting/);
 
     await closeRound(db, "finish");
-    await expect(confirmPick(db, "gPlaying")).rejects.toThrow(/Only backlog games/);
     await expect(confirmPick(db, "gFinished")).rejects.toThrow(/Only backlog games/);
     await expect(confirmPick(db, "missing")).rejects.toThrow(/Game not found/);
 
@@ -298,6 +297,23 @@ describe("confirmPick", () => {
     expect((await db.select().from(casts).where(eq(casts.id, "c1")).get())?.status).toBe("active");
 
     await confirmPick(db, "gBacklog");
-    await expect(confirmPick(db, "gPlaying")).rejects.toThrow(/No round is waiting/);
+    await expect(confirmPick(db, "gFinished")).rejects.toThrow(/No round is waiting/);
+  });
+
+  it("rejects the pick while another game is already playing and leaves the round picking", async () => {
+    const db = createTestDb();
+    createGame(db, "gPlaying", { status: "playing" });
+    createGame(db, "gBacklog");
+    createRound(db, "r1", "open");
+    insertCast(db, { id: "c1", userId: "u1", gameId: "gBacklog", roundId: "r1", points: 4 });
+    await closeRound(db, "finish");
+
+    await expect(confirmPick(db, "gBacklog")).rejects.toThrow(
+      /Another game is already playing\. Finish it before picking the next game\./,
+    );
+
+    expect((await db.select().from(rounds).where(eq(rounds.id, "r1")).get())?.status).toBe("picking");
+    expect((await db.select().from(games).where(eq(games.id, "gBacklog")).get())?.status).toBe("backlog");
+    expect((await db.select().from(casts).where(eq(casts.id, "c1")).get())?.status).toBe("active");
   });
 });

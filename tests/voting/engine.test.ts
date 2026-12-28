@@ -117,7 +117,7 @@ describe("per-game cap", () => {
 
 describe("cast validation", () => {
   it("rejects non-backlog games", () => {
-    for (const gameStatus of ["chosen", "playing", "finished"] as const) {
+    for (const gameStatus of ["playing", "finished"] as const) {
       expect(
         castValidationError({
           userId: "u1",

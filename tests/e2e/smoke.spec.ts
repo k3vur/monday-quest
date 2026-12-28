@@ -343,30 +343,36 @@ test.describe.serial("mondayquest smoke", () => {
       member.getByText("Vote closed — waiting for the admin to confirm the next game."),
     ).toBeVisible();
     await expect(
-      member.getByRole("button", { name: "Confirm next game" }),
+      member.getByRole("button", { name: "Pick & start playing" }),
     ).toHaveCount(0);
 
-    await admin.getByRole("button", { name: "Confirm next game" }).click();
+    await admin.getByRole("button", { name: "Pick & start playing" }).click();
     await admin.waitForURL("/");
-    await expect(admin.getByText("Up next")).toBeVisible();
+    // The confirmed pick starts playing immediately: the dashboard shows the
+    // playing card with the finish action instead of a start button.
+    await expect(admin.getByText("Now playing")).toBeVisible();
     await expect(admin.locator("article").filter({ hasText: AURORA })).toBeVisible();
     await expect(
       admin.getByRole("button", { name: "Start playing" }),
+    ).toHaveCount(0);
+    await expect(
+      admin.getByRole("button", { name: "Finish game" }),
     ).toBeVisible();
   });
 
-  test("start the chosen game, finish it with stars, finished stats and new pick screen", async () => {
-    await admin.getByRole("button", { name: "Start playing" }).click();
+  test("finish the playing game, finished stats and the new pick screen", async () => {
+    await admin.goto("/");
     await expect(admin.getByText("Now playing")).toBeVisible();
-    await expect(admin.getByText("Up next")).toHaveCount(0);
+    await expect(
+      admin.getByRole("button", { name: "Start playing" }),
+    ).toHaveCount(0);
 
-    await admin.getByRole("button", { name: "4 stars" }).click();
     await admin.getByRole("button", { name: "Finish game" }).click();
     await expect(
       admin.getByText("Vote closed — waiting for the admin to confirm the next game."),
     ).toBeVisible();
     await expect(
-      admin.getByRole("button", { name: "Confirm next game" }),
+      admin.getByRole("button", { name: "Pick & start playing" }),
     ).toBeVisible();
     await expect(
       admin.getByRole("heading", { name: "Confirm the next game" }),
@@ -376,9 +382,10 @@ test.describe.serial("mondayquest smoke", () => {
     const stats = admin.locator('[aria-label="Finished stats"]');
     await expect(stats).toBeVisible();
     await expect(stats).toContainText("Games finished");
+    await expect(stats).toContainText("Total playing days");
     const finishedRow = admin.locator("li").filter({ hasText: AURORA });
     await expect(finishedRow).toBeVisible();
-    await expect(finishedRow).toContainText("Your rating: 4/5");
+    await expect(finishedRow).toContainText(/Played \d{4}-\d{2}-\d{2} → \d{4}-\d{2}-\d{2}/);
 
     await admin.goto("/");
     await expect(

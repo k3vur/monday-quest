@@ -1,4 +1,4 @@
-export type GameStatus = "backlog" | "chosen" | "playing" | "finished";
+export type GameStatus = "backlog" | "playing" | "finished";
 
 export interface GameSummary {
   id: string; title: string;
@@ -21,7 +21,6 @@ export interface GameDetail extends GameSummary {
   casters: { userId: string; name: string; points: number }[];
   myCasts: { id: string; points: number; castAt: string }[];
   flaggers: string[]; // user names, in flag order
-  ratings: { average: number; mine: number | null; count: number };
   pitches: { id: string; text: string; authorName: string; mine: boolean; createdAt: string }[];
 }
 

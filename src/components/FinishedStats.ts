@@ -1,14 +1,10 @@
 export interface FinishedGameStatsInput {
   startedAt: string | null;
   finishedAt: string | null;
-  ratingAverage: number;
-  ratingCount: number;
 }
 
 export interface FinishedStats {
   finishedCount: number;
-  averageRating: number | null;
-  ratingCount: number;
   playingDays: number;
   playingDaysGames: number;
 }
@@ -29,16 +25,10 @@ export function computePlayingDays(
 export function computeFinishedStats(
   games: readonly FinishedGameStatsInput[],
 ): FinishedStats {
-  let ratingTotal = 0;
-  let ratingCount = 0;
   let playingDays = 0;
   let playingDaysGames = 0;
 
   for (const game of games) {
-    if (game.ratingCount > 0) {
-      ratingTotal += game.ratingAverage * game.ratingCount;
-      ratingCount += game.ratingCount;
-    }
     const days = computePlayingDays(game.startedAt, game.finishedAt);
     if (days !== null) {
       playingDays += days;
@@ -46,21 +36,11 @@ export function computeFinishedStats(
     }
   }
 
-  const averageRating =
-    ratingCount === 0 ? null : Math.round((ratingTotal / ratingCount) * 100) / 100;
-
   return {
     finishedCount: games.length,
-    averageRating,
-    ratingCount,
     playingDays,
     playingDaysGames,
   };
-}
-
-export function formatAverageRating(average: number | null): string {
-  if (average === null) return "—";
-  return average.toFixed(1);
 }
 
 export function formatDaysCount(days: number): string {

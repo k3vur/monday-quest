@@ -213,7 +213,49 @@ describe("voting concurrency guards", () => {
         .from(games)
         .where(eq(games.id, "gWinner"))
         .get(),
-    ).toMatchObject({ status: "chosen" });
+    ).toMatchObject({ status: "playing" });
+  });
+
+  it("leaves exactly one playing game when two different picks are confirmed concurrently", async () => {
+    const db = createTestDb();
+    createUser(db, "u1", "Alex");
+    createGame(db, "gA");
+    createGame(db, "gB");
+    createRound(db, "r1", "open");
+    insertCast(db, { id: "cA", userId: "u1", gameId: "gA", roundId: "r1", points: 2 });
+    insertCast(db, { id: "cB", userId: "u1", gameId: "gB", roundId: "r1", points: 3 });
+    await closeOpenRound(db, { reason: "finish" });
+
+    const results = await Promise.allSettled([
+      confirmPick(db, "gA"),
+      confirmPick(db, "gB"),
+    ]);
+
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const rejected = messages(results);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0]).toMatch(/no round is waiting for a pick/i);
+
+    const playing = await db
+      .select()
+      .from(games)
+      .where(eq(games.status, "playing"))
+      .all();
+    expect(playing).toHaveLength(1);
+    expect(["gA", "gB"]).toContain(playing[0]?.id);
+
+    const doneRounds = await db
+      .select()
+      .from(rounds)
+      .where(eq(rounds.status, "done"))
+      .all();
+    expect(doneRounds).toHaveLength(1);
+    const openRounds = await db
+      .select()
+      .from(rounds)
+      .where(eq(rounds.status, "open"))
+      .all();
+    expect(openRounds).toHaveLength(1);
   });
 
   it("two concurrent ensureOpenRound calls create exactly one open round", async () => {
