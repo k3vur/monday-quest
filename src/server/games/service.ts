@@ -23,8 +23,7 @@ import {
 } from "../media/service.ts";
 import { deleteMediaObjects } from "../media/store.ts";
 import { currentRound } from "../voting/rounds.ts";
-import { isBlocked, voteScore, voteStats } from "../voting/engine.ts";
-import { mediaThumbUrl } from "../voting/service.ts";
+import { buildVoteSummaries } from "../voting/summaries.ts";
 
 export type GameRow = typeof games.$inferSelect;
 
@@ -51,55 +50,13 @@ export interface CreateGameOptions {
   ) => Promise<{ added: number }>;
 }
 
-async function buildSummaries(
+async function summariesForCurrentRound(
   db: DB,
   userId: string,
   gameRows: readonly GameRow[],
 ): Promise<GameSummary[]> {
-  if (gameRows.length === 0) return [];
   const round = await currentRound(db);
-  const roundVotes = round
-    ? await db.select().from(votes).where(eq(votes.roundId, round.id)).all()
-    : [];
-  const allVetoes = await db.select().from(vetoes).all();
-  const allScreenshots = await db
-    .select()
-    .from(screenshots)
-    .orderBy(asc(screenshots.createdAt), asc(screenshots.id))
-    .all();
-
-  return Promise.all(gameRows.map(async (game) => {
-    const stats = voteStats(game.id, roundVotes);
-    const myVote =
-      roundVotes.find(
-        (vote) => vote.userId === userId && vote.gameId === game.id,
-      )?.level ?? null;
-    const gameFlags = allVetoes.filter((veto) => veto.gameId === game.id);
-    const flagCount = gameFlags.length;
-    const gameShots = allScreenshots.filter((shot) => shot.gameId === game.id);
-    const firstShot = gameShots[0];
-    return {
-      id: game.id,
-      title: game.title,
-      status: game.status as GameStatus,
-      pitch: game.pitch,
-      trailerYoutubeId: game.trailerYoutubeId,
-      createdAt: game.createdAt.toISOString(),
-      rawgSlug: game.rawgSlug,
-      score: voteScore(stats, game.heat),
-      loves: stats.loves,
-      oks: stats.oks,
-      heat: game.heat,
-      myVote,
-      myFlag: gameFlags.some((veto) => veto.userId === userId),
-      flagCount,
-      blocked: isBlocked(flagCount),
-      screenshotCount: gameShots.length,
-      coverThumb: firstShot
-        ? await mediaThumbUrl(game.id, firstShot.filename)
-        : null,
-    };
-  }));
+  return await buildVoteSummaries(db, userId, gameRows, round?.id ?? null);
 }
 
 function sortSummaries(
@@ -124,13 +81,13 @@ export async function listGamesFor(
   const rows = status
     ? await db.select().from(games).where(eq(games.status, status)).all()
     : await db.select().from(games).all();
-  return sortSummaries(await buildSummaries(db, userId, rows), rows);
+  return sortSummaries(await summariesForCurrentRound(db, userId, rows), rows);
 }
 
 export async function getGameFor(db: DB, userId: string, id: string): Promise<GameDetail> {
   const game = await db.select().from(games).where(eq(games.id, id)).get();
   if (!game) throw new Error("Game not found.");
-  const summary = (await buildSummaries(db, userId, [game]))[0];
+  const summary = (await summariesForCurrentRound(db, userId, [game]))[0];
   if (!summary) throw new Error("Game not found.");
 
   const userRows = await db.select().from(users).all();

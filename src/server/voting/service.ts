@@ -1,24 +1,20 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { LOVE_LIMIT, NOPE_LIMIT } from "../../lib/config.ts";
 import { newId } from "../../lib/ids.ts";
-import type { GameStatus, GameSummary, SwipeCard } from "../../lib/types.ts";
+import type { GameSummary, SwipeCard } from "../../lib/types.ts";
 import { splitVotingTiers, votingTiersOrdered } from "../../components/VotingOrder.ts";
 import type { DB } from "../db/client.ts";
 import { games, rounds, screenshots, swipes, vetoes, votes } from "../db/schema.ts";
 import {
   flagValidationError,
-  isBlocked,
   lovesLeft,
   memberFlagCount,
-  voteScore,
-  voteStats,
   voteValidationError,
   type StandingEntry,
   type VoteLevel,
 } from "./engine.ts";
 import { ensureOpenRound, currentRound, parseStandings } from "./rounds.ts";
-
-export type GameRow = typeof games.$inferSelect;
+import { buildVoteSummaries, mediaThumbUrl, mediaUrl } from "./summaries.ts";
 
 export interface SetVoteResult {
   lovesLeft: number;
@@ -33,70 +29,6 @@ export interface RoundState {
     standings?: StandingEntry[];
   };
   ranked: GameSummary[];
-}
-
-export function mediaUrl(gameId: string, filename: string): string {
-  return `/media/${gameId}/${filename}`;
-}
-
-export function mediaThumbUrl(gameId: string, filename: string): string {
-  const thumb = filename.endsWith(".webp")
-    ? `${filename.slice(0, -".webp".length)}_t.webp`
-    : `${filename}_t.webp`;
-  return `/media/${gameId}/${thumb}`;
-}
-
-async function buildSummaries(
-  db: DB,
-  userId: string,
-  gameRows: readonly GameRow[],
-  roundId: string,
-): Promise<GameSummary[]> {
-  if (gameRows.length === 0) return [];
-  const roundVotes = await db
-    .select()
-    .from(votes)
-    .where(eq(votes.roundId, roundId))
-    .all();
-  const allVetoes = await db.select().from(vetoes).all();
-  const allScreenshots = await db
-    .select()
-    .from(screenshots)
-    .orderBy(asc(screenshots.createdAt), asc(screenshots.id))
-    .all();
-
-  return gameRows.map((game) => {
-    const stats = voteStats(game.id, roundVotes);
-    const myVote =
-      roundVotes.find(
-        (vote) => vote.userId === userId && vote.gameId === game.id,
-      )?.level ?? null;
-    const gameFlags = allVetoes.filter((veto) => veto.gameId === game.id);
-    const flagCount = gameFlags.length;
-    const gameShots = allScreenshots.filter((shot) => shot.gameId === game.id);
-    const firstShot = gameShots[0];
-    return {
-      id: game.id,
-      title: game.title,
-      status: game.status as GameStatus,
-      pitch: game.pitch,
-      trailerYoutubeId: game.trailerYoutubeId,
-      createdAt: game.createdAt.toISOString(),
-      rawgSlug: game.rawgSlug,
-      score: voteScore(stats, game.heat),
-      loves: stats.loves,
-      oks: stats.oks,
-      heat: game.heat,
-      myVote,
-      myFlag: gameFlags.some((veto) => veto.userId === userId),
-      flagCount,
-      blocked: isBlocked(flagCount),
-      screenshotCount: gameShots.length,
-      coverThumb: firstShot
-        ? mediaThumbUrl(game.id, firstShot.filename)
-        : null,
-    };
-  });
 }
 
 export async function getRoundStateFor(
@@ -125,7 +57,7 @@ export async function getRoundStateFor(
   const createdAtById = new Map(
     backlogGames.map((game) => [game.id, game.createdAt.getTime()]),
   );
-  const ranked = (await buildSummaries(db, userId, backlogGames, current.id)).sort(
+  const ranked = (await buildVoteSummaries(db, userId, backlogGames, current.id)).sort(
     (a, b) =>
       b.score - a.score ||
       (createdAtById.get(a.id) ?? 0) - (createdAtById.get(b.id) ?? 0),
@@ -366,7 +298,7 @@ export async function getSwipeDeckFor(
   const round = (await currentRound(db)) ?? (await ensureOpenRound(db));
 
   const summaryById = new Map(
-    (await buildSummaries(db, userId, deckGames, round.id)).map((summary) => [
+    (await buildVoteSummaries(db, userId, deckGames, round.id)).map((summary) => [
       summary.id,
       summary,
     ]),
