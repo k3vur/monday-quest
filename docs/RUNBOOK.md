@@ -176,7 +176,7 @@ endpoints. Defined in `src/server/<domain>/fns.ts`:
 | `createGame` | games | POST | session | game form + optional numeric `rawgId` → `{ id }`; RAWG import is best-effort |
 | `updateGame` | games | POST | session | `{ id, ...form }` |
 | `deleteGame` | games | POST | admin | `{ id }` (also deletes pitches and media; storage objects removed first, rows + media-byte decrement in one batch) |
-| `finishGame` | games | POST | session | `{ gameId }` → `{}` (playing → finished; the vote stays open — no round close) |
+| `finishGame` | games | POST | admin | `{ gameId }` → `{}` (playing → finished; the vote stays open — no round close) |
 | `addPitch` | games | POST | session | `{ gameId, text }` (one per member per game, not the creator) |
 | `editPitch` | games | POST | session | `{ id, text }` (own pitch) |
 | `deletePitch` | games | POST | session | `{ id }` (own pitch or admin) |

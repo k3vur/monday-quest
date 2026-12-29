@@ -64,7 +64,7 @@ export const deleteGame = createServerFn({ method: "POST" })
   });
 
 export const finishGame = createServerFn({ method: "POST" })
-  .middleware([withSession])
+  .middleware([withAdmin])
   .validator(schemaValidator(finishGameInputSchema))
   .handler(async ({ data }) => {
     await finishGameFor(getDb(), data.gameId);

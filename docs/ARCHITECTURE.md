@@ -56,7 +56,7 @@ games is silently lost while new releases dominate by hype.
   (games finished, total playing days).
 
 **Users.** ~5–10 friends. Everyone is an equal member; one admin exists for
-invites and an emergency "pick now" action.
+invites, finishing the playing game, and an emergency "pick now" action.
 
 **Non-goals (do not build).** Multi-group support, realtime websockets,
 comment threads, match/session scheduling, calendar features, cloud storage,
@@ -197,15 +197,15 @@ round's **close** and the **pick** are two separate steps:
 
 ### 3.5 Status transitions & roles
 
-- `finishGame(gameId)` — playing → finished, sets `finishedAt`. Any member.
+- `finishGame(gameId)` — playing → finished, sets `finishedAt`. Admin only.
   A single guarded write that never touches the round (the round stays open,
   §3.2); returns `{}`. A crash mid-finish simply leaves the game playing —
   the write is retryable.
 - **Member** (everyone): add/edit games (open to all), import RAWG images when
   adding a game, delete their own imported media, add/edit/delete their own
-  pitch on games they did not suggest, cast/revoke points, flag/unflag,
-  finish.
-- **Admin** (first user): additionally "pick now" (forced close) and
+  pitch on games they did not suggest, cast/revoke points, flag/unflag.
+- **Admin** (first user): additionally finish the playing game, "pick now"
+  (forced close), and
   **confirming the pick** — accepting the pre-selected top game or choosing
   any backlog game instead; the confirm **starts the game**. Plus
   create/clear invite tokens, delete any screenshot, delete games. Casting
@@ -706,7 +706,7 @@ per-process token buckets on sqlite and durable fixed windows in the
 | `resetMySwipes` | voting | `{}` → `{}` (clears my swipes) |
 | `pickNow` | voting | `{}` (**admin**) → `{}` (forced close into picking, §3.2) |
 | `confirmPick` | voting | `{ gameId }` (**admin**) → `{ winnerGameId }` (any backlog game; performs the §3.2 confirm: start the game, consume, halve, new round; rejected while a game is playing) |
-| `finishGame` | games | `{ gameId }` → `{}` (playing → finished; the round stays open — no round close, §3.5) |
+| `finishGame` | games | `{ gameId }` (**admin**) → `{}` (playing → finished; the round stays open — no round close, §3.5) |
 
 Voting logic lives in `src/server/voting/engine.ts` (pure functions, fully
 unit-tested — see §11); round-close and status-transition logic lives in
