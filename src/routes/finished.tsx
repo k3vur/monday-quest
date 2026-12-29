@@ -48,13 +48,6 @@ function FinishedPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Finished</h1>
-        <p className="text-sm text-zinc-400">
-          Every game the group has finished, with the dates it was played.
-        </p>
-      </header>
-
       {games.length === 0 ? (
         <section className="rounded-xl border border-dashed border-zinc-800 bg-zinc-900/40 p-10 text-center">
           <h2 className="text-lg font-semibold text-zinc-100">Nothing finished yet</h2>

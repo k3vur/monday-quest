@@ -45,6 +45,7 @@ async function joinViaToken(page: Page, token: string, name: string): Promise<vo
   await page.fill('input[name="name"]', name);
   await page.getByRole("button", { name: "Join", exact: true }).click();
   await page.waitForURL("/");
+  await page.goto("/settings");
   await expect(page.getByText(`Signed in as ${name}`)).toBeVisible();
 }
 
@@ -372,9 +373,6 @@ test.describe.serial("mondayquest smoke", () => {
     // state. Carried-over casts don't count against the fresh round's
     // budget, so the prominent CTA uses the haven't-voted variant.
     await expect(
-      admin.getByText("No game is on — voting for the next game is open."),
-    ).toBeVisible();
-    await expect(
       admin.getByRole("heading", { name: "You haven't voted yet — pick the next game" }),
     ).toBeVisible();
     await expect(
@@ -399,7 +397,7 @@ test.describe.serial("mondayquest smoke", () => {
     // Voting stays open for members too.
     await member.goto("/");
     await expect(
-      member.getByText("No game is on — voting for the next game is open."),
+      member.getByRole("link", { name: "Cast your points" }),
     ).toBeVisible();
 
     await admin.goto("/finished");
@@ -501,6 +499,7 @@ test.describe.serial("mondayquest smoke", () => {
     await expect(member.locator('input[name="name"]')).toHaveAttribute("readonly", "");
     await member.getByRole("button", { name: "Sign back in" }).click();
     await member.waitForURL("/");
+    await member.goto("/settings");
     await expect(member.getByText("Signed in as Sam")).toBeVisible();
     const newCookie = (await memberContext.cookies()).find(
       (cookie) => cookie.name === "gb_session",

@@ -2,22 +2,18 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { GamesGameCard } from "../components/GamesGameCard";
 import { splitVotingTiers } from "../components/VotingOrder";
 import { BUDGET_PER_ROUND } from "../lib/config";
-import { getMe } from "../server/auth/fns";
 import { getRound } from "../server/voting/fns";
 
 export const Route = createFileRoute("/vote")({
   loader: async () => {
-    const [round, me] = await Promise.all([
-      getRound({ data: {} }),
-      getMe({ data: {} }),
-    ]);
-    return { round, me };
+    const round = await getRound({ data: {} });
+    return { round };
   },
   component: VotePage,
 });
 
 function VotePage() {
-  const { round, me } = Route.useLoaderData();
+  const { round } = Route.useLoaderData();
   const picking = round.round.status === "picking";
   const unspentPoints = round.round.unspentPoints;
   const cutoffMs = Date.parse(round.round.openedAt);
@@ -27,21 +23,15 @@ function VotePage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Vote</h1>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        {!picking ? (
           <p className="text-sm text-zinc-400">
-            Signed in as {me.name}. Cast points to pick the next game.
+            {round.ranked.length > 0
+              ? `You have ${unspentPoints} of ${BUDGET_PER_ROUND} points left to cast.`
+              : "No backlog games are up for a vote yet."}
           </p>
-          {!picking ? (
-            <p className="text-sm text-zinc-400">
-              {round.ranked.length > 0
-                ? `You have ${unspentPoints} of ${BUDGET_PER_ROUND} points left to cast.`
-                : "No backlog games are up for a vote yet."}
-            </p>
-          ) : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+        ) : null}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <Link
             to="/swipe"
             className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-violet-500 hover:text-violet-200"
@@ -88,28 +78,18 @@ function VotePage() {
 
           {fresh.length > 0 ? (
             <section className="space-y-4">
-              <div className="space-y-0.5">
-                <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
-                  Added this round
-                </h2>
-                <p className="text-sm text-zinc-400">Fresh additions — take a look.</p>
-              </div>
+              <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
+                Added this round
+              </h2>
               <GameGrid games={fresh} unspentPoints={unspentPoints} topScore={topScore} />
             </section>
           ) : null}
 
           {older.length > 0 ? (
             <section className="space-y-4">
-              <div className="space-y-0.5">
-                <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
-                  {fresh.length > 0 ? "The older backlog" : "The backlog"}
-                </h2>
-                <p className="text-sm text-zinc-400">
-                  {fresh.length > 0
-                    ? "Sorted by their current score."
-                    : "Nothing new lately — these are sorted by score."}
-                </p>
-              </div>
+              <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
+                {fresh.length > 0 ? "The older backlog" : "The backlog"}
+              </h2>
               <GameGrid games={older} unspentPoints={unspentPoints} topScore={topScore} />
             </section>
           ) : null}

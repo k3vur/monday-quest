@@ -19,13 +19,6 @@ function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Settings</h1>
-        <p className="text-sm text-zinc-400">
-          Your name, your session, and for admins the invite links for the group.
-        </p>
-      </header>
-
       <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-5 sm:p-6">
         <h2 className="text-sm font-semibold text-zinc-200">My name</h2>
         <p className="mt-1 text-xs text-zinc-500">
