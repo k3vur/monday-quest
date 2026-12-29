@@ -1,11 +1,11 @@
 import type { DB } from "../../src/server/db/client";
 import {
-  casts,
   games,
   rounds,
   screenshots,
   users,
   vetoes,
+  votes,
 } from "../../src/server/db/schema";
 
 export const BASE_TIME = new Date("2026-01-10T12:00:00Z");
@@ -34,6 +34,7 @@ export function createGame(
     createdAt?: Date;
     pitch?: string;
     trailerYoutubeId?: string | null;
+    heat?: number;
   } = {},
 ): void {
   db.insert(games)
@@ -43,6 +44,7 @@ export function createGame(
       status: options.status ?? "backlog",
       pitch: options.pitch ?? "",
       trailerYoutubeId: options.trailerYoutubeId ?? null,
+      heat: options.heat ?? 0,
       createdBy: "admin",
       createdAt: options.createdAt ?? atMinutes(0),
     })
@@ -65,28 +67,24 @@ export function createRound(
     .run();
 }
 
-export function insertCast(
+export function insertVote(
   db: DB,
   options: {
     id: string;
     userId: string;
     gameId: string;
     roundId: string;
-    points: number;
-    carried?: boolean;
-    status?: "active" | "revoked" | "consumed";
+    level: "ok" | "love";
     castAt?: Date;
   },
 ): void {
-  db.insert(casts)
+  db.insert(votes)
     .values({
       id: options.id,
       userId: options.userId,
       gameId: options.gameId,
       roundId: options.roundId,
-      points: options.points,
-      carried: options.carried ?? false,
-      status: options.status ?? "active",
+      level: options.level,
       castAt: options.castAt ?? atMinutes(0),
     })
     .run();

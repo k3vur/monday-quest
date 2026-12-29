@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { users } from "../db/schema.ts";
 import type { DB } from "../db/client.ts";
-import { getUnspentPoints } from "../voting/rounds.ts";
+import { getLovesLeft } from "../voting/rounds.ts";
 import { BadRequestError } from "../errors.ts";
 
 export type UserRow = typeof users.$inferSelect;
@@ -61,6 +61,6 @@ export async function incrementSessionVersion(db: DB, userId: string): Promise<v
   if (updated.length !== 1) throw new Error("User not found.");
 }
 
-export async function computeUnspentPoints(db: DB, userId: string): Promise<number> {
-  return await getUnspentPoints(db, userId);
+export async function computeLovesLeft(db: DB, userId: string): Promise<number> {
+  return await getLovesLeft(db, userId);
 }

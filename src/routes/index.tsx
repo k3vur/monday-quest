@@ -55,7 +55,7 @@ function DashboardPage() {
       ) : (
         <>
           <DashboardVoteCta
-            unspentPoints={round.round.unspentPoints}
+            lovesLeft={round.round.lovesLeft}
             prominent={betweenGames}
           />
           <DashboardStandingsPreview ranked={ranked} />

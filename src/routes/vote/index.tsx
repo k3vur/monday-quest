@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { GamesGameCard } from "../../components/GamesGameCard";
 import { splitVotingTiers } from "../../components/VotingOrder";
-import { BUDGET_PER_ROUND } from "../../lib/config";
+import { LOVE_LIMIT } from "../../lib/config";
 import { getRound } from "../../server/voting/fns";
 
 export const Route = createFileRoute("/vote/")({
@@ -15,7 +15,7 @@ export const Route = createFileRoute("/vote/")({
 function VotePage() {
   const { round } = Route.useLoaderData();
   const picking = round.round.status === "picking";
-  const unspentPoints = round.round.unspentPoints;
+  const lovesLeft = round.round.lovesLeft;
   const cutoffMs = Date.parse(round.round.openedAt);
   const { fresh, older } = splitVotingTiers(round.ranked, cutoffMs);
   const topScore = round.ranked.reduce((max, game) => Math.max(max, game.score), 0);
@@ -27,7 +27,7 @@ function VotePage() {
         {!picking ? (
           <p className="text-sm text-zinc-400">
             {round.ranked.length > 0
-              ? `You have ${unspentPoints} of ${BUDGET_PER_ROUND} points left to cast.`
+              ? `You have ${lovesLeft} of ${LOVE_LIMIT} loves left — oks are unlimited.`
               : "No backlog games are up for a vote yet."}
           </p>
         ) : null}
@@ -72,7 +72,7 @@ function VotePage() {
         <>
           {nobodyVoted ? (
             <p className="rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3 text-sm text-zinc-400">
-              Nobody has voted yet — cast points on the games you want to play.
+            Nobody has voted yet — mark the games you want to play.
             </p>
           ) : null}
 
@@ -81,7 +81,7 @@ function VotePage() {
               <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
                 Added this round
               </h2>
-              <GameGrid games={fresh} unspentPoints={unspentPoints} topScore={topScore} />
+              <GameGrid games={fresh} lovesLeft={lovesLeft} topScore={topScore} />
             </section>
           ) : null}
 
@@ -90,7 +90,7 @@ function VotePage() {
               <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
                 {fresh.length > 0 ? "The older backlog" : "The backlog"}
               </h2>
-              <GameGrid games={older} unspentPoints={unspentPoints} topScore={topScore} />
+              <GameGrid games={older} lovesLeft={lovesLeft} topScore={topScore} />
             </section>
           ) : null}
         </>
@@ -101,18 +101,18 @@ function VotePage() {
 
 interface GameGridProps {
   games: ReturnType<typeof splitVotingTiers>["fresh"];
-  unspentPoints: number;
+  lovesLeft: number;
   topScore: number;
 }
 
-function GameGrid({ games, unspentPoints, topScore }: GameGridProps) {
+function GameGrid({ games, lovesLeft, topScore }: GameGridProps) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {games.map((game) => (
         <div key={game.id} className="relative">
           <GamesGameCard
             game={game}
-            unspentPoints={unspentPoints}
+            lovesLeft={lovesLeft}
             maxScore={topScore}
           />
           {game.blocked ? (

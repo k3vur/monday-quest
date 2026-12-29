@@ -1,6 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
-  BUDGET_PER_ROUND,
+  HEAT_DIVISOR,
+  LOVE_LIMIT,
+  LOVE_WEIGHT,
   NOPE_BLOCK_THRESHOLD,
   NOPE_LIMIT,
 } from "../../lib/config";
@@ -13,27 +15,34 @@ function HowVotingWorksPage() {
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">How voting works</h1>
         <p className="text-sm text-zinc-400">
-          Everyone gets a points budget each round and spreads it over backlog games; the
-          highest-backed eligible game is what the group plays next.
+          Mark each backlog game ok or love. The highest-backed eligible game is preselected when
+          the admin picks — but the group can always decide otherwise.
         </p>
       </header>
 
       <ul className="list-disc space-y-2.5 pl-5 text-sm text-zinc-300 marker:text-zinc-500">
         <li>
-          {`You get ${BUDGET_PER_ROUND} points per round; spread them across backlog games and change them any time while voting is open.`}
+          {`You get ${LOVE_LIMIT} loves per round, each worth ${LOVE_WEIGHT} points — they are the real signal. Pick the two games you most want to play.`}
         </li>
         <li>
-          Voting is always open while a game is being played — one round runs until the admin
-          picks.
+          Ok votes are unlimited and worth 1 point each. They are the tie-breaker: a game everyone
+          is fine with can beat a game only two people love.
         </li>
         <li>
-          When the group is ready, the admin closes the round and confirms the next game; the top
-          eligible game is preselected, but any backlog game can be picked.
+          Votes change freely — add, swap or remove them any time until the admin closes the round.
         </li>
         <li>
-          {`Any member can "nope" a backlog game (up to ${NOPE_LIMIT} active); a game with ${NOPE_BLOCK_THRESHOLD} nopes is blocked from being picked.`}
+          One round runs per playthrough and is always open while a game is being played. When the
+          group is ready, the admin closes the round and confirms the next game; the top eligible
+          game is preselected, but any backlog game can be picked.
         </li>
-        <li>Tinder Mode likes are for discovery only — only points count as votes.</li>
+        <li>
+          {`Any member can "nope" a backlog game (up to ${NOPE_LIMIT} active); a game with ${NOPE_BLOCK_THRESHOLD} nopes is blocked from being preselected — an admin can still override it deliberately.`}
+        </li>
+        <li>
+          {`Heat: games that did well but didn't win keep ${HEAT_DIVISOR === 2 ? "half" : `1/${HEAT_DIVISOR}`} of their score as warmth ("+N past") and fade each round. It is the group's memory of past support.`}
+        </li>
+        <li>Tinder Mode likes are for discovery only — only ok and love votes count.</li>
       </ul>
 
       <div>

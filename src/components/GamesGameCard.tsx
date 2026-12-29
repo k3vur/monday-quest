@@ -4,22 +4,22 @@ import type { GameSummary } from "../lib/types";
 import { rawgGameUrl } from "../lib/rawg";
 import { GamesStatusBadge } from "./GamesStatusBadge";
 import { MediaTrailerEmbed } from "./MediaTrailerEmbed";
-import { VotingCastStepper } from "./VotingCastStepper";
 import { VotingNopeToggle } from "./VotingNopeToggle";
 import { VotingScoreBar } from "./VotingScoreBar";
+import { VotingVoteControls } from "./VotingVoteControls";
 
 export interface GamesGameCardProps {
   game: GameSummary;
-  unspentPoints: number;
+  lovesLeft: number;
   maxScore?: number;
-  // Read-only variant for the scoreboard page: no casting controls, just
-  // points and flags.
+  // Read-only variant for the scoreboard page: no voting controls, just
+  // my vote and flags.
   readOnly?: boolean;
 }
 
 export function GamesGameCard({
   game,
-  unspentPoints,
+  lovesLeft,
   maxScore,
   readOnly = false,
 }: GamesGameCardProps) {
@@ -108,9 +108,11 @@ export function GamesGameCard({
         ) : null}
         {readOnly ? (
           <p className="text-xs text-zinc-500">
-            {game.myPoints > 0 ? (
+            {game.myVote !== null ? (
               <>
-                <span className="font-semibold text-zinc-300">{game.myPoints} pts</span> from you
+                <span className="font-semibold text-zinc-300">
+                  {game.myVote === "love" ? "♥ from you" : "ok from you"}
+                </span>
                 {game.flagCount > 0 ? " · " : null}
               </>
             ) : null}
@@ -122,10 +124,10 @@ export function GamesGameCard({
           </p>
         ) : isBacklog ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <VotingCastStepper
+            <VotingVoteControls
               gameId={game.id}
-              myPoints={game.myPoints}
-              unspentPoints={unspentPoints}
+              myVote={game.myVote}
+              lovesLeft={lovesLeft}
             />
             <VotingNopeToggle
               gameId={game.id}

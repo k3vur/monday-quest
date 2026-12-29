@@ -3,13 +3,11 @@ import { getDb } from "../db/client.ts";
 import { withAdmin, withSession } from "../auth/fns.ts";
 import { schemaValidator } from "../auth/schemas.ts";
 import {
-  castPointsInputSchema,
   confirmPickInputSchema,
   emptyInputSchema,
   flagGameInputSchema,
-  gameIdInputSchema,
   recordSwipeInputSchema,
-  revokePointsInputSchema,
+  setVoteInputSchema,
   unflagGameInputSchema,
 } from "./schemas.ts";
 import {
@@ -17,18 +15,16 @@ import {
   forceCloseRoundFor,
 } from "./rounds.ts";
 import {
-  castPointsFor,
   flagGameFor,
   getRoundStateFor,
   getSwipeDeckFor,
   recordSwipeFor,
   resetMySwipesFor,
-  revokePointsFor,
-  uncastPointFor,
+  setVoteFor,
   unflagGameFor,
 } from "./service.ts";
 
-export { getUnspentPoints } from "./rounds.ts";
+export { getLovesLeft } from "./rounds.ts";
 
 export const getRound = createServerFn({ method: "GET" })
   .middleware([withSession])
@@ -37,25 +33,11 @@ export const getRound = createServerFn({ method: "GET" })
     await getRoundStateFor(await getDb(), context.user.id),
   );
 
-export const castPoints = createServerFn({ method: "POST" })
+export const setVote = createServerFn({ method: "POST" })
   .middleware([withSession])
-  .validator(schemaValidator(castPointsInputSchema))
+  .validator(schemaValidator(setVoteInputSchema))
   .handler(async ({ context, data }) =>
-    await castPointsFor(await getDb(), context.user.id, data.gameId, data.points),
-  );
-
-export const revokePoints = createServerFn({ method: "POST" })
-  .middleware([withSession])
-  .validator(schemaValidator(revokePointsInputSchema))
-  .handler(async ({ context, data }) =>
-    await revokePointsFor(await getDb(), context.user.id, data.castId),
-  );
-
-export const uncastPoint = createServerFn({ method: "POST" })
-  .middleware([withSession])
-  .validator(schemaValidator(gameIdInputSchema))
-  .handler(async ({ context, data }) =>
-    await uncastPointFor(await getDb(), context.user.id, data.gameId),
+    await setVoteFor(await getDb(), context.user.id, data.gameId, data.level),
   );
 
 export const flagGame = createServerFn({ method: "POST" })

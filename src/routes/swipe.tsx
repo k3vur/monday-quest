@@ -24,7 +24,7 @@ export const Route = createFileRoute("/swipe")({
     return {
       deck: deckResult.deck,
       ranked: round.ranked,
-      unspentPoints: round.round.unspentPoints,
+      lovesLeft: round.round.lovesLeft,
     };
   },
   component: SwipePage,
@@ -180,7 +180,7 @@ function SwipePage() {
       <SwipeReview
         liked={session.liked}
         ranked={data.ranked}
-        unspentPoints={data.unspentPoints}
+        lovesLeft={data.lovesLeft}
         onRefresh={refreshBudget}
       />
     );

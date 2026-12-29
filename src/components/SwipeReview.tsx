@@ -1,20 +1,20 @@
 import { Link } from "@tanstack/react-router";
-import { BUDGET_PER_ROUND } from "../lib/config";
+import { LOVE_LIMIT } from "../lib/config";
 import type { GameSummary, SwipeCard } from "../lib/types";
 import { mergeLikedCards } from "./SwipeSession";
-import { VotingCastStepper } from "./VotingCastStepper";
+import { VotingVoteControls } from "./VotingVoteControls";
 
 export interface SwipeReviewProps {
   liked: readonly SwipeCard[];
   ranked: readonly GameSummary[];
-  unspentPoints: number;
+  lovesLeft: number;
   onRefresh: () => void;
 }
 
 export function SwipeReview({
   liked,
   ranked,
-  unspentPoints,
+  lovesLeft,
   onRefresh,
 }: SwipeReviewProps) {
   const cards = mergeLikedCards(liked, ranked);
@@ -24,18 +24,17 @@ export function SwipeReview({
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Your likes</h1>
         <p className="text-sm text-zinc-400">
-          Assign points from your budget to the games you liked. Liking alone never votes — you
-          can keep changing your points from the backlog later.
+          Mark the games you liked — ok or love. You can change votes any time until the pick.
         </p>
       </header>
 
       <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3">
-        <p className="text-sm font-semibold text-zinc-200">Remaining budget</p>
+        <p className="text-sm font-semibold text-zinc-200">Loves left</p>
         <p className="text-sm text-zinc-400">
           <span className="text-lg font-semibold tabular-nums text-violet-300">
-            {unspentPoints}
+            {lovesLeft}
           </span>{" "}
-          / {BUDGET_PER_ROUND} points left
+          / {LOVE_LIMIT}
         </p>
       </section>
 
@@ -75,6 +74,7 @@ export function SwipeReview({
                   </Link>
                   <p className="mt-0.5 text-xs text-zinc-500">
                     {card.score} {card.score === 1 ? "point" : "points"} from the group
+                    {card.heat > 0 ? ` · +${card.heat} past` : ""}
                   </p>
                   {card.blocked ? (
                     <span className="mt-1 inline-flex rounded-full border border-red-700 bg-red-950/70 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-red-300">
@@ -83,10 +83,10 @@ export function SwipeReview({
                   ) : null}
                 </div>
               </div>
-              <VotingCastStepper
+              <VotingVoteControls
                 gameId={card.id}
-                myPoints={card.myPoints}
-                unspentPoints={unspentPoints}
+                myVote={card.myVote}
+                lovesLeft={lovesLeft}
                 onDone={onRefresh}
               />
             </li>

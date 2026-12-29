@@ -5,7 +5,8 @@ import { GamesStatusBadge } from "../../../components/GamesStatusBadge";
 import { MediaListScreenshots } from "../../../components/MediaListScreenshots";
 import { MediaTrailerEmbed } from "../../../components/MediaTrailerEmbed";
 import { rawgGameUrl } from "../../../lib/rawg";
-import { VotingCastStepper } from "../../../components/VotingCastStepper";
+import { LOVE_LIMIT } from "../../../lib/config";
+import { VotingVoteControls } from "../../../components/VotingVoteControls";
 import { VotingNopeToggle } from "../../../components/VotingNopeToggle";
 import { VotingScoreBar } from "../../../components/VotingScoreBar";
 import { getMe } from "../../../server/auth/fns";
@@ -97,8 +98,8 @@ function GameDetailPage() {
             <div className="space-y-1">
               <h2 className="text-sm font-semibold text-zinc-200">Vote for this game</h2>
               <p className="text-xs text-zinc-500">
-                {game.score} {game.score === 1 ? "point" : "points"} from the group ·{" "}
-                {me.unspentPoints} left in your budget
+                {game.score} {game.score === 1 ? "point" : "points"} from the group
+                {game.heat > 0 ? ` · +${game.heat} past` : ""} · {me.lovesLeft} of {LOVE_LIMIT} loves left
               </p>
             </div>
             <VotingNopeToggle gameId={game.id} myFlag={game.myFlag} flagCount={game.flagCount} />
@@ -108,10 +109,10 @@ function GameDetailPage() {
             maxScore={Math.max(game.score, 1)}
             blocked={game.blocked}
           />
-          <VotingCastStepper
+          <VotingVoteControls
             gameId={game.id}
-            myPoints={game.myPoints}
-            unspentPoints={me.unspentPoints}
+            myVote={game.myVote}
+            lovesLeft={me.lovesLeft}
           />
         </section>
       ) : null}
@@ -131,18 +132,20 @@ function GameDetailPage() {
         </section>
       ) : null}
 
-      {isBacklog && game.casters.length === 0 ? (
-        <p className="text-sm text-zinc-500">Nobody has cast points here yet.</p>
+      {isBacklog && game.voters.length === 0 ? (
+        <p className="text-sm text-zinc-500">Nobody has voted here yet.</p>
       ) : null}
 
-      {game.casters.length > 0 ? (
+      {game.voters.length > 0 ? (
         <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-5">
-          <h2 className="text-sm font-semibold text-zinc-200">Who cast points here</h2>
+          <h2 className="text-sm font-semibold text-zinc-200">Who voted</h2>
           <ul className="mt-3 space-y-1.5">
-            {game.casters.map((caster) => (
-              <li key={caster.userId} className="flex items-center justify-between gap-3 text-sm">
-                <span className="text-zinc-300">{caster.name}</span>
-                <span className="font-semibold tabular-nums text-violet-300">{caster.points}</span>
+            {game.voters.map((voter) => (
+              <li key={voter.userId} className="flex items-center justify-between gap-3 text-sm">
+                <span className="text-zinc-300">{voter.name}</span>
+                <span className="font-semibold text-violet-300">
+                  {voter.level === "love" ? "♥" : "ok"}
+                </span>
               </li>
             ))}
           </ul>

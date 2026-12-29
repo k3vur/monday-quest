@@ -35,7 +35,7 @@ import {
   updateNameInputSchema,
 } from "./schemas.ts";
 import {
-  computeUnspentPoints,
+  computeLovesLeft,
   incrementSessionVersion,
   listUserSummaries,
   updateUserName,
@@ -86,7 +86,7 @@ export const getMe = createServerFn({ method: "GET" })
       id: context.user.id,
       name: context.user.name,
       isAdmin: context.user.isAdmin,
-      unspentPoints: await computeUnspentPoints(db, context.user.id),
+      lovesLeft: await computeLovesLeft(db, context.user.id),
     };
   });
 

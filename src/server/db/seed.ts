@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { INVITE_TTL_DAYS } from "../../lib/config.ts";
 import { newId } from "../../lib/ids.ts";
-import { casts, games, inviteTokens, rounds, users, vetoes } from "./schema.ts";
+import { votes, games, inviteTokens, rounds, users, vetoes } from "./schema.ts";
 import type { DB } from "./client.ts";
 import { getDb } from "./client.ts";
 import { runBatch } from "./batch.ts";
@@ -104,6 +104,7 @@ export async function seed(
           pitch: "Poker roguelike deckbuilder. Dangerously easy to lose an evening to.",
           trailerYoutubeId: null,
           coverUrl: null,
+          heat: 2,
           createdAt: daysAgo(now, 18),
           createdBy: adminId,
         },
@@ -144,76 +145,62 @@ export async function seed(
         status: "open",
         openedAt: daysAgo(now, 12),
       }),
-    db.insert(casts)
+    db.insert(votes)
       .values([
-        {
-          id: newId(),
-          userId: adminId,
-          gameId: hadesId,
-          roundId,
-          points: 2,
-          carried: true,
-          status: "active",
-          castAt: daysAgo(now, 14),
-        },
         {
           id: newId(),
           userId: adminId,
           gameId: balatroId,
           roundId,
-          points: 3,
-          carried: false,
-          status: "active",
+          level: "love",
           castAt: daysAgo(now, 5),
+        },
+        {
+          id: newId(),
+          userId: adminId,
+          gameId: hadesId,
+          roundId,
+          level: "love",
+          castAt: daysAgo(now, 4),
         },
         {
           id: newId(),
           userId: adminId,
           gameId: splitId,
           roundId,
-          points: 2,
-          carried: false,
-          status: "active",
+          level: "ok",
           castAt: daysAgo(now, 4),
-        },
-        {
-          id: newId(),
-          userId: memberId,
-          gameId: hadesId,
-          roundId,
-          points: 3,
-          carried: false,
-          status: "active",
-          castAt: daysAgo(now, 6),
         },
         {
           id: newId(),
           userId: memberId,
           gameId: balatroId,
           roundId,
-          points: 2,
-          carried: false,
-          status: "active",
+          level: "love",
           castAt: daysAgo(now, 3),
+        },
+        {
+          id: newId(),
+          userId: memberId,
+          gameId: hadesId,
+          roundId,
+          level: "ok",
+          castAt: daysAgo(now, 2),
+        },
+        {
+          id: newId(),
+          userId: memberId,
+          gameId: splitId,
+          roundId,
+          level: "ok",
+          castAt: daysAgo(now, 2),
         },
         {
           id: newId(),
           userId: memberId,
           gameId: bluePrinceId,
           roundId,
-          points: 2,
-          carried: false,
-          status: "active",
-          castAt: daysAgo(now, 2),
-        },
-        {
-          id: newId(),
-          userId: memberId,
-          gameId: liesOfPId,
-          roundId,
-          points: 1,
-          carried: false,
-          status: "active",
+          level: "ok",
           castAt: daysAgo(now, 1),
         },
       ]),

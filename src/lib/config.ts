@@ -1,6 +1,3 @@
-export const BUDGET_PER_ROUND = 10;
-export const PER_GAME_CAP = 5;
-export const CARRYOVER_DIVISOR = 2; // floor(points / divisor) on round close
 export const LOVE_LIMIT = 2;        // max love votes per member per round
 export const LOVE_WEIGHT = 2;       // score contribution of a love vote (an ok is 1)
 export const HEAT_DIVISOR = 2;      // heat = floor(frozenScore / divisor) on pick confirm

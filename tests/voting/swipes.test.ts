@@ -2,21 +2,21 @@ import { describe, expect, it } from "vitest";
 import { createTestDb } from "../helpers/db";
 import { swipes } from "../../src/server/db/schema";
 import {
-  castPointsFor,
   getRoundStateFor,
   getSwipeDeckFor,
   recordSwipeFor,
   resetMySwipesFor,
+  setVoteFor,
 } from "../../src/server/voting/service";
-import { getUnspentPoints } from "../../src/server/voting/rounds";
+import { getLovesLeft } from "../../src/server/voting/rounds";
 import {
   atMinutes,
   createGame,
   createRound,
   createUser,
-  insertCast,
   insertFlag,
   insertScreenshot,
+  insertVote,
 } from "./helpers";
 
 function seedDeck(db: ReturnType<typeof createTestDb>) {
@@ -32,8 +32,8 @@ function seedDeck(db: ReturnType<typeof createTestDb>) {
   createGame(db, "gPlaying", { status: "playing", createdAt: atMinutes(5) });
   createGame(db, "gFinished", { status: "finished", createdAt: atMinutes(6) });
   createRound(db, "r1", "open");
-  insertCast(db, { id: "c1", userId: "u1", gameId: "gNew", roundId: "r1", points: 2 });
-  insertCast(db, { id: "c2", userId: "u2", gameId: "gNew", roundId: "r1", points: 3 });
+  insertVote(db, { id: "v1", userId: "u1", gameId: "gNew", roundId: "r1", level: "love" });
+  insertVote(db, { id: "v2", userId: "u2", gameId: "gNew", roundId: "r1", level: "love" });
   insertFlag(db, "gNew", "u2");
   insertScreenshot(db, {
     id: "s2",
@@ -73,8 +73,11 @@ describe("getSwipeDeckFor", () => {
       trailerYoutubeId: null,
       createdAt: "2026-01-10T12:03:00.000Z",
       rawgSlug: null,
-      score: 5,
-      myPoints: 2,
+      score: 4,
+      loves: 2,
+      oks: 0,
+      heat: 0,
+      myVote: "love",
       myFlag: false,
       flagCount: 1,
       blocked: false,
@@ -123,9 +126,9 @@ describe("getSwipeDeckFor", () => {
     createGame(db, "gOldTie", { createdAt: atMinutes(-20) });
     createGame(db, "gFresh", { createdAt: atMinutes(5) });
     createGame(db, "gFresher", { createdAt: atMinutes(9) });
-    insertCast(db, { id: "c1", userId: "u1", gameId: "gOldHigh", roundId: "r1", points: 5 });
-    insertCast(db, { id: "c2", userId: "u1", gameId: "gOldTie", roundId: "r1", points: 5 });
-    insertCast(db, { id: "c3", userId: "u1", gameId: "gOldLow", roundId: "r1", points: 1 });
+    insertVote(db, { id: "v1", userId: "u1", gameId: "gOldHigh", roundId: "r1", level: "love" });
+    insertVote(db, { id: "v2", userId: "u1", gameId: "gOldTie", roundId: "r1", level: "love" });
+    insertVote(db, { id: "v3", userId: "u1", gameId: "gOldLow", roundId: "r1", level: "ok" });
 
     expect((await getSwipeDeckFor(db, "u1")).map((card) => card.id)).toEqual([
       "gFresher",
@@ -165,29 +168,29 @@ describe("recordSwipeFor", () => {
     expect(await db.select().from(swipes).all()).toHaveLength(0);
   });
 
-  it("never votes by itself and review casting uses normal budget and cap rules", async () => {
+  it("never votes by itself and review voting uses normal love-limit rules", async () => {
     const db = createTestDb();
     seedDeck(db);
 
     await recordSwipeFor(db, "u1", "gOld", true);
-    expect(await getUnspentPoints(db, "u1")).toBe(8);
+    expect(await getLovesLeft(db, "u1")).toBe(1);
     const beforeState = await getRoundStateFor(db, "u1");
     expect(beforeState.ranked.find((game) => game.id === "gOld")?.score).toBe(0);
 
-    expect((await castPointsFor(db, "u1", "gOld", 4)).unspentPoints).toBe(4);
-    await expect(castPointsFor(db, "u1", "gOld", 2)).rejects.toThrow(/at most 5 points/);
-    expect((await castPointsFor(db, "u1", "gMid", 4)).unspentPoints).toBe(0);
-    await expect(castPointsFor(db, "u1", "gNew", 3)).rejects.toThrow(/only have 0 points/);
-    await expect(castPointsFor(db, "u1", "gMid", 1)).rejects.toThrow(/only have 0 points/);
+    expect((await setVoteFor(db, "u1", "gOld", "love")).lovesLeft).toBe(0);
+    await expect(setVoteFor(db, "u1", "gMid", "love")).rejects.toThrow(
+      /at most 2 games per round/,
+    );
+    await setVoteFor(db, "u1", "gMid", "ok");
 
     const state = await getRoundStateFor(db, "u1");
     expect(state.ranked.find((game) => game.id === "gOld")).toMatchObject({
-      score: 4,
-      myPoints: 4,
+      score: 2,
+      myVote: "love",
     });
     expect(state.ranked.find((game) => game.id === "gMid")).toMatchObject({
-      score: 4,
-      myPoints: 4,
+      score: 1,
+      myVote: "ok",
     });
   });
 });

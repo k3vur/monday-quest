@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "../helpers/db";
-import { casts, games, inviteTokens, rounds, users, vetoes } from "../../src/server/db/schema";
+import { votes, games, inviteTokens, rounds, users, vetoes } from "../../src/server/db/schema";
 import { seed } from "../../src/server/db/seed";
 
 describe("seed", () => {
@@ -28,10 +28,17 @@ describe("seed", () => {
     const openRounds = await db.select().from(rounds).where(eq(rounds.status, "open")).all();
     expect(openRounds).toHaveLength(1);
 
-    const allCasts = await db.select().from(casts).all();
-    expect(allCasts.length).toBeGreaterThan(0);
-    expect(allCasts.every((cast) => cast.status === "active")).toBe(true);
-    expect(allCasts.every((cast) => cast.roundId === openRounds[0]!.id)).toBe(true);
+    const allVotes = await db.select().from(votes).all();
+    expect(allVotes.length).toBeGreaterThan(0);
+    expect(allVotes.every((vote) => vote.roundId === openRounds[0]!.id)).toBe(true);
+    const loveVotes = allVotes.filter((vote) => vote.level === "love");
+    for (const userId of [allUsers[0]!.id, allUsers[1]!.id]) {
+      expect(
+        loveVotes.filter((vote) => vote.userId === userId).length,
+      ).toBeLessThanOrEqual(2);
+    }
+    const balatro = allGames.find((game) => game.title === "Balatro")!;
+    expect(balatro.heat).toBe(2);
 
     const allFlags = await db.select().from(vetoes).all();
     expect(allFlags).toHaveLength(2);

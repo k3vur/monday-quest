@@ -38,6 +38,9 @@ export const games = sqliteTable("games", {
   startedAt: integer("started_at", { mode: "timestamp_ms" }),
   finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
   decidedAt: integer("decided_at", { mode: "timestamp_ms" }),
+  // Warmth carried from past rounds: set to floor(frozenScore / HEAT_DIVISOR)
+  // on every pick confirm, reset when the game is picked.
+  heat: integer("heat").notNull().default(0),
   createdBy: text("created_by").notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
@@ -91,26 +94,22 @@ export const rounds = sqliteTable("rounds", {
     .where(sql`${t.status} IN ('open', 'picking')`),
 ]);
 
-export const casts = sqliteTable(
-  "casts",
+export const votes = sqliteTable(
+  "votes",
   {
     id: text("id").primaryKey(), // nanoid
     userId: text("user_id").notNull(),
     gameId: text("game_id").notNull(),
     roundId: text("round_id").notNull(),
-    points: integer("points").notNull(),
-    carried: boolean("carried").notNull().default(false),
-    status: text("status", { enum: ["active", "revoked", "consumed"] }).notNull()
-      .default("active"),
+    level: text("level", { enum: ["ok", "love"] }).notNull(),
     castAt: integer("cast_at", { mode: "timestamp_ms" })
       .notNull()
       .$defaultFn(() => new Date()),
-    revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
-    consumedAt: integer("consumed_at", { mode: "timestamp_ms" }),
   },
   (t) => [
-    index("casts_game_status_idx").on(t.gameId, t.status),
-    index("casts_user_round_idx").on(t.userId, t.roundId),
+    // One vote per member per game per round — level changes overwrite in place.
+    uniqueIndex("votes_member_game_round_idx").on(t.userId, t.gameId, t.roundId),
+    index("votes_game_round_idx").on(t.gameId, t.roundId),
   ],
 );
 

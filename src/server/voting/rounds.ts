@@ -1,16 +1,17 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { BUDGET_PER_ROUND } from "../../lib/config.ts";
+import { LOVE_LIMIT } from "../../lib/config.ts";
 import { newId } from "../../lib/ids.ts";
 import type { DB } from "../db/client.ts";
 import { runBatch } from "../db/batch.ts";
-import { casts, games, rounds, vetoes } from "../db/schema.ts";
+import { games, rounds, vetoes, votes } from "../db/schema.ts";
 import {
   buildStandings,
-  carryoverPoints,
+  lovesLeft,
+  nextHeat,
   preSelectGameId as preSelectFromStandings,
-  score,
-  unspentBudget,
+  voteScore,
+  voteStats,
   type StandingEntry,
 } from "./engine.ts";
 
@@ -44,10 +45,15 @@ export function parseStandings(
       ) {
         continue;
       }
+      // Snapshots written before the ok/love model lack the vote components;
+      // they read back with zeros so older rounds keep rendering.
       entries.push({
         gameId: record.gameId,
         score: record.score,
         flagCount: record.flagCount,
+        loves: typeof record.loves === "number" ? record.loves : 0,
+        oks: typeof record.oks === "number" ? record.oks : 0,
+        heat: typeof record.heat === "number" ? record.heat : 0,
       });
     }
     return entries;
@@ -139,17 +145,17 @@ export async function closeOpenRound(
     .returning({ id: rounds.id });
   if (frozen.length === 0) return { roundId: null };
 
-  // Casting is now blocked by the round-status guards on the cast/revoke
-  // writes, so this snapshot is stable until the pick is confirmed.
+  // Voting is now blocked by the round-status guards on the vote writes, so
+  // this snapshot is stable until the pick is confirmed.
   const backlogGames = await db
     .select()
     .from(games)
     .where(eq(games.status, "backlog"))
     .all();
-  const activeCasts = await db
+  const roundVotes = await db
     .select()
-    .from(casts)
-    .where(eq(casts.status, "active"))
+    .from(votes)
+    .where(eq(votes.roundId, openRound.id))
     .all();
   const allVetoes = await db.select().from(vetoes).all();
 
@@ -159,12 +165,18 @@ export async function closeOpenRound(
   }
 
   const standings = buildStandings(
-    backlogGames.map((game) => ({
-      gameId: game.id,
-      score: score(game.id, activeCasts),
-      flagCount: flagCounts.get(game.id) ?? 0,
-      createdAt: game.createdAt,
-    })),
+    backlogGames.map((game) => {
+      const stats = voteStats(game.id, roundVotes);
+      return {
+        gameId: game.id,
+        score: voteScore(stats, game.heat),
+        flagCount: flagCounts.get(game.id) ?? 0,
+        loves: stats.loves,
+        oks: stats.oks,
+        heat: game.heat,
+        createdAt: game.createdAt,
+      };
+    }),
   );
 
   await db
@@ -287,44 +299,30 @@ export async function confirmPick(
   const nextRound = await ensureOpenRound(db);
   const newRoundId = nextRound.id;
 
-  const activeCasts = await db
-    .select()
-    .from(casts)
-    .where(
-      and(eq(casts.status, "active"), eq(casts.roundId, pickingRound.id)),
-    )
-    .all();
+  const standings = parseStandings(pickingRound.standingsJson);
 
   // The pick now starts the game immediately (backlog → playing), so
   // decidedAt marks when the pick was confirmed and startedAt when it began.
+  // Warmth carries as one integer per game: the winner resets, every other
+  // standing game keeps floor(frozenScore / HEAT_DIVISOR); the closed round's
+  // votes are deleted — the standings snapshot is the history. Games added
+  // while picking are absent from the snapshot and keep their heat untouched.
   const statements: BatchItem<"sqlite">[] = [
     db
       .update(games)
-      .set({ status: "playing", startedAt: now, decidedAt: now })
+      .set({ status: "playing", startedAt: now, decidedAt: now, heat: 0 })
       .where(eq(games.id, gameId)),
   ];
-  for (const cast of activeCasts) {
-    if (cast.gameId === gameId) {
-      statements.push(
-        db
-          .update(casts)
-          .set({ status: "consumed", consumedAt: now })
-          .where(eq(casts.id, cast.id)),
-      );
-      continue;
-    }
-    const nextPoints = carryoverPoints(cast.points);
-    if (nextPoints === null) {
-      statements.push(db.delete(casts).where(eq(casts.id, cast.id)));
-    } else {
-      statements.push(
-        db
-          .update(casts)
-          .set({ points: nextPoints, carried: true, roundId: newRoundId })
-          .where(eq(casts.id, cast.id)),
-      );
-    }
+  for (const entry of standings) {
+    if (entry.gameId === gameId) continue;
+    statements.push(
+      db
+        .update(games)
+        .set({ heat: nextHeat(entry.score) })
+        .where(eq(games.id, entry.gameId)),
+    );
   }
+  statements.push(db.delete(votes).where(eq(votes.roundId, pickingRound.id)));
   await runBatch(db, statements);
 
   return { winnerGameId: gameId, newRoundId };
@@ -350,13 +348,13 @@ export async function preSelectedGameId(
   );
 }
 
-export async function getUnspentPoints(db: DB, userId: string): Promise<number> {
+export async function getLovesLeft(db: DB, userId: string): Promise<number> {
   const round = await currentRound(db);
-  if (!round) return BUDGET_PER_ROUND;
-  const activeCasts = await db
+  if (!round) return LOVE_LIMIT;
+  const roundVotes = await db
     .select()
-    .from(casts)
-    .where(and(eq(casts.roundId, round.id), eq(casts.status, "active")))
+    .from(votes)
+    .where(eq(votes.roundId, round.id))
     .all();
-  return unspentBudget(userId, activeCasts, round.id);
+  return lovesLeft(userId, roundVotes, round.id);
 }

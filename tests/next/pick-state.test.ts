@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { preselectedPickId } from "../../src/components/NextPickState";
 
 const standings = [
-  { gameId: "blocked-top", score: 12, flagCount: 2 },
-  { gameId: "deleted", score: 9, flagCount: 0 },
-  { gameId: "eligible-second", score: 7, flagCount: 1 },
-  { gameId: "eligible-third", score: 3, flagCount: 0 },
+  { gameId: "blocked-top", score: 12, flagCount: 2, loves: 0, oks: 0, heat: 0 },
+  { gameId: "deleted", score: 9, flagCount: 0, loves: 0, oks: 0, heat: 0 },
+  { gameId: "eligible-second", score: 7, flagCount: 1, loves: 0, oks: 0, heat: 0 },
+  { gameId: "eligible-third", score: 3, flagCount: 0, loves: 0, oks: 0, heat: 0 },
 ];
 
 describe("preselectedPickId", () => {
@@ -21,8 +21,8 @@ describe("preselectedPickId", () => {
 
   it("returns null when every backlog game in the standings is blocked", () => {
     const blockedStandings = [
-      { gameId: "a", score: 5, flagCount: 2 },
-      { gameId: "b", score: 4, flagCount: 3 },
+      { gameId: "a", score: 5, flagCount: 2, loves: 0, oks: 0, heat: 0 },
+      { gameId: "b", score: 4, flagCount: 3, loves: 0, oks: 0, heat: 0 },
     ];
     const backlogIds = new Set(["a", "b"]);
     expect(preselectedPickId(blockedStandings, backlogIds)).toBeNull();

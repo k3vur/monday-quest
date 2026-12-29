@@ -8,16 +8,9 @@ export const gameIdInputSchema = z.object({
   gameId: gameIdSchema,
 });
 
-export const castPointsInputSchema = z.object({
+export const setVoteInputSchema = z.object({
   gameId: gameIdSchema,
-  points: z
-    .number()
-    .int("Points must be a whole number.")
-    .min(1, "Cast at least 1 point."),
-});
-
-export const revokePointsInputSchema = z.object({
-  castId: z.string().trim().min(1, "Cast id is required."),
+  level: z.enum(["ok", "love", "none"]),
 });
 
 export const flagGameInputSchema = z.object({

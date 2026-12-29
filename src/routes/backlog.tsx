@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { formatAddedDate, scoreRanks } from "../components/BacklogSorting";
 import { GamesGameCard } from "../components/GamesGameCard";
 import { splitVotingTiers } from "../components/VotingOrder";
-import { BUDGET_PER_ROUND } from "../lib/config";
+import { LOVE_LIMIT } from "../lib/config";
 import { getRound } from "../server/voting/fns";
 
 export const Route = createFileRoute("/backlog")({
@@ -14,7 +14,7 @@ export const Route = createFileRoute("/backlog")({
     }
     return {
       ranked: roundState.ranked,
-      unspentPoints: roundState.round.unspentPoints,
+      lovesLeft: roundState.round.lovesLeft,
       picking: roundState.round.status === "picking",
       openedAt: roundState.round.openedAt,
       createdAtById,
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/backlog")({
 });
 
 function BacklogPage() {
-  const { ranked, unspentPoints, picking, openedAt, createdAtById } =
+  const { ranked, lovesLeft, picking, openedAt, createdAtById } =
     Route.useLoaderData();
   const ranks = scoreRanks(ranked, createdAtById);
   const topScore = ranked.reduce((max, game) => Math.max(max, game.score), 0);
@@ -35,16 +35,16 @@ function BacklogPage() {
     <div className="mx-auto max-w-5xl space-y-6">
       <header className="flex flex-wrap items-center justify-end gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-400">
-          Unspent points
+          Loves left
           <span className="font-semibold tabular-nums text-violet-300">
-            {unspentPoints} / {BUDGET_PER_ROUND}
+            {lovesLeft} / {LOVE_LIMIT}
           </span>
         </span>
         <Link
           to="/vote"
           className="rounded-lg bg-violet-500 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-violet-400"
         >
-          Cast points
+          Vote
         </Link>
       </header>
 
@@ -134,7 +134,7 @@ function ScoreSection({
               </div>
               <GamesGameCard
                 game={game}
-                unspentPoints={0}
+                lovesLeft={0}
                 maxScore={topScore}
                 readOnly
               />

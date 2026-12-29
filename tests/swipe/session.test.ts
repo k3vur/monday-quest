@@ -18,7 +18,10 @@ function summary(id: string, overrides: Partial<GameSummary> = {}): GameSummary 
     createdAt: "2026-01-01T00:00:00.000Z",
     rawgSlug: null,
     score: 0,
-    myPoints: 0,
+    loves: 0,
+    oks: 0,
+    heat: 0,
+    myVote: null,
     myFlag: false,
     flagCount: 0,
     blocked: false,
@@ -146,17 +149,17 @@ describe("swipe session", () => {
 
   it("merges fresh ranked summaries into liked cards for review", () => {
     const liked = [
-      card("a", { myPoints: 0, score: 2 }),
-      card("c", { myPoints: 0, score: 1 }),
+      card("a", { myVote: null, score: 2 }),
+      card("c", { myVote: null, score: 1 }),
     ];
     const ranked: GameSummary[] = [
-      summary("a", { myPoints: 3, score: 5 }),
-      summary("b", { myPoints: 0, score: 0 }),
+      summary("a", { myVote: "love", score: 5 }),
+      summary("b", { myVote: null, score: 0 }),
     ];
     const merged = mergeLikedCards(liked, ranked);
-    expect(merged.map((c) => [c.id, c.myPoints, c.score])).toEqual([
-      ["a", 3, 5],
-      ["c", 0, 1],
+    expect(merged.map((c) => [c.id, c.myVote, c.score])).toEqual([
+      ["a", "love", 5],
+      ["c", null, 1],
     ]);
     expect(merged[0]?.screenshots).toEqual(liked[0]?.screenshots);
   });

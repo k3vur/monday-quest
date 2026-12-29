@@ -7,7 +7,6 @@ import { eq, sql } from "drizzle-orm";
 import type { DB } from "../../src/server/db/client";
 import {
   appCounters,
-  casts,
   games,
   pitches,
   rounds,
@@ -15,9 +14,10 @@ import {
   swipes,
   users,
   vetoes,
+  votes,
 } from "../../src/server/db/schema";
 import { saveMedia } from "../../src/server/media/store";
-import { castPointsFor } from "../../src/server/voting/service";
+import { setVoteFor } from "../../src/server/voting/service";
 import {
   createGameFor,
   deleteGameFor,
@@ -82,48 +82,46 @@ function seedGame(db: DB, input: GameSeed): void {
     .run();
 }
 
-function seedCast(
+function seedVote(
   db: DB,
   input: {
     id: string;
     userId: string;
     gameId: string;
     roundId?: string;
-    points: number;
-    status?: "active" | "revoked" | "consumed";
-    carried?: boolean;
+    level: "ok" | "love";
     castAt?: Date;
   },
 ): void {
-  db.insert(casts)
+  db.insert(votes)
     .values({
       id: input.id,
       userId: input.userId,
       gameId: input.gameId,
       roundId: input.roundId ?? "r1",
-      points: input.points,
-      carried: input.carried ?? false,
-      status: input.status ?? "active",
+      level: input.level,
       castAt: input.castAt ?? atMinutes(0),
     })
     .run();
 }
 
 describe("listGamesFor", () => {
-  it("builds summaries with scores, my points, flags, thumbs and score ordering", async () => {
+  it("builds summaries with scores, vote components, flags, thumbs and score ordering", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, { id: "g1", title: "Alpha", createdAt: atMinutes(0) });
     seedGame(db, { id: "g2", title: "Beta", createdAt: atMinutes(1) });
     seedGame(db, { id: "g3", title: "Gamma", status: "finished", createdAt: atMinutes(2) });
+    db.insert(rounds)
+      .values({ id: "r1", status: "open", openedAt: atMinutes(0) })
+      .run();
 
-    seedCast(db, { id: "c1", userId: "u1", gameId: "g1", points: 2 });
-    seedCast(db, { id: "c2", userId: "u1", gameId: "g1", points: 1 });
-    seedCast(db, { id: "c3", userId: "u2", gameId: "g1", points: 2 });
-    seedCast(db, { id: "c4", userId: "u1", gameId: "g1", points: 5, status: "revoked" });
-    seedCast(db, { id: "c5", userId: "u2", gameId: "g2", points: 4 });
-    seedCast(db, { id: "c6", userId: "u1", gameId: "g2", points: 9, status: "consumed" });
-    seedCast(db, { id: "c7", userId: "u3", gameId: "g3", points: 7 });
+    seedVote(db, { id: "v1", userId: "u1", gameId: "g1", level: "love" });
+    seedVote(db, { id: "v2", userId: "u2", gameId: "g1", level: "love" });
+    seedVote(db, { id: "v3", userId: "u3", gameId: "g1", level: "ok" });
+    seedVote(db, { id: "v4", userId: "u2", gameId: "g2", level: "love" });
+    seedVote(db, { id: "v5", userId: "u1", gameId: "g2", level: "ok" });
+    seedVote(db, { id: "v6", userId: "u3", gameId: "g3", level: "love", roundId: "rOld" });
 
     db.insert(vetoes)
       .values([
@@ -156,9 +154,9 @@ describe("listGamesFor", () => {
 
     const all = await listGamesFor(db, "u1");
     expect(all.map((game) => [game.id, game.score])).toEqual([
-      ["g3", 7],
       ["g1", 5],
-      ["g2", 4],
+      ["g2", 3],
+      ["g3", 0],
     ]);
 
     const byId = new Map(all.map((game) => [game.id, game]));
@@ -171,7 +169,10 @@ describe("listGamesFor", () => {
       createdAt: "2026-01-10T12:00:00.000Z",
       rawgSlug: null,
       score: 5,
-      myPoints: 3,
+      loves: 2,
+      oks: 1,
+      heat: 0,
+      myVote: "love",
       myFlag: false,
       flagCount: 1,
       blocked: false,
@@ -179,8 +180,11 @@ describe("listGamesFor", () => {
       coverThumb: "/media/g1/early_t.webp",
     });
     expect(byId.get("g2")).toMatchObject({
-      score: 4,
-      myPoints: 0,
+      score: 3,
+      loves: 1,
+      oks: 1,
+      heat: 0,
+      myVote: "ok",
       myFlag: true,
       flagCount: 2,
       blocked: true,
@@ -188,8 +192,10 @@ describe("listGamesFor", () => {
       coverThumb: null,
     });
     expect(byId.get("g3")).toMatchObject({
-      score: 7,
-      myPoints: 0,
+      score: 0,
+      loves: 0,
+      oks: 0,
+      myVote: null,
       myFlag: false,
       flagCount: 0,
       blocked: false,
@@ -204,7 +210,7 @@ describe("listGamesFor", () => {
 });
 
 describe("getGameFor", () => {
-  it("returns the full detail DTO with creator name, casters and flags", async () => {
+  it("returns the full detail DTO with creator name, voters and flags", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, {
@@ -215,11 +221,12 @@ describe("getGameFor", () => {
       pitch: "Pitch text",
       trailerYoutubeId: "dQw4w9WgXcQ",
     });
+    db.insert(rounds)
+      .values({ id: "r1", status: "open", openedAt: atMinutes(0) })
+      .run();
 
-    seedCast(db, { id: "c1", userId: "u1", gameId: "g1", points: 2, castAt: atMinutes(10) });
-    seedCast(db, { id: "c2", userId: "u1", gameId: "g1", points: 1, castAt: atMinutes(12) });
-    seedCast(db, { id: "c3", userId: "u2", gameId: "g1", points: 2, castAt: atMinutes(11) });
-    seedCast(db, { id: "c4", userId: "u3", gameId: "g1", points: 4, status: "revoked" });
+    seedVote(db, { id: "v1", userId: "u1", gameId: "g1", level: "love", castAt: atMinutes(10) });
+    seedVote(db, { id: "v2", userId: "u2", gameId: "g1", level: "ok", castAt: atMinutes(11) });
 
     db.insert(vetoes)
       .values([
@@ -246,8 +253,11 @@ describe("getGameFor", () => {
       status: "backlog",
       pitch: "Pitch text",
       trailerYoutubeId: "dQw4w9WgXcQ",
-      score: 5,
-      myPoints: 3,
+      score: 3,
+      loves: 1,
+      oks: 1,
+      heat: 0,
+      myVote: "love",
       myFlag: false,
       flagCount: 2,
       blocked: true,
@@ -265,19 +275,15 @@ describe("getGameFor", () => {
           caption: "Cover",
         },
       ],
-      casters: [
-        { userId: "u1", name: "Alex", points: 3 },
-        { userId: "u2", name: "Sam", points: 2 },
-      ],
-      myCasts: [
-        { id: "c1", points: 2, castAt: atMinutes(10).toISOString() },
-        { id: "c2", points: 1, castAt: atMinutes(12).toISOString() },
+      voters: [
+        { userId: "u1", name: "Alex", level: "love" },
+        { userId: "u2", name: "Sam", level: "ok" },
       ],
       flaggers: ["Sam", "Jo"],
     });
   });
 
-  it("reports no casts and the lifecycle dates for a finished game", async () => {
+  it("reports no voters and the lifecycle dates for a finished game", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, {
@@ -292,8 +298,8 @@ describe("getGameFor", () => {
     expect(detail.startedAt).toBe(atMinutes(100).toISOString());
     expect(detail.finishedAt).toBe(atMinutes(500).toISOString());
     expect(detail.createdBy).toBe("Sam");
-    expect(detail.casters).toEqual([]);
-    expect(detail.myCasts).toEqual([]);
+    expect(detail.voters).toEqual([]);
+    expect(detail.myVote).toBeNull();
     expect(detail.flaggers).toEqual([]);
     expect(detail.screenshots).toEqual([]);
   });
@@ -386,19 +392,19 @@ describe("finishGameFor", () => {
     expect(await db.select().from(games).where(eq(games.status, "playing")).all()).toEqual([]);
 
     // Finishing no longer closes the round: the pick is frozen only by the
-    // admin's forced close, and casting continues in the meantime.
+    // admin's forced close, and voting continues in the meantime.
     const round = await db.select().from(rounds).where(eq(rounds.id, "r1")).get();
     expect(round?.status).toBe("open");
     expect(round?.closedReason).toBeNull();
     expect(round?.closedAt).toBeNull();
 
-    // Casting still works on a backlog game in the still-open round.
-    const cast = await castPointsFor(db, "u2", "g2", 2);
-    expect(cast.unspentPoints).toBe(8);
-    const castRows = await db.select().from(casts).where(eq(casts.gameId, "g2")).all();
-    expect(castRows).toHaveLength(1);
-    expect(castRows[0]?.roundId).toBe("r1");
-    expect(castRows[0]?.status).toBe("active");
+    // Voting still works on a backlog game in the still-open round.
+    const vote = await setVoteFor(db, "u2", "g2", "love");
+    expect(vote.lovesLeft).toBe(1);
+    const voteRows = await db.select().from(votes).where(eq(votes.gameId, "g2")).all();
+    expect(voteRows).toHaveLength(1);
+    expect(voteRows[0]?.roundId).toBe("r1");
+    expect(voteRows[0]?.level).toBe("love");
   });
 
   it("finishes a playing game even when no round is open", async () => {
@@ -457,9 +463,8 @@ describe("deleteGameFor", () => {
       ])
       .run();
 
-    seedCast(db, { id: "c1", userId: "u1", gameId: "g1", points: 3 });
-    seedCast(db, { id: "c2", userId: "u2", gameId: "g1", points: 2, status: "consumed" });
-    seedCast(db, { id: "c3", userId: "u1", gameId: "g2", points: 1 });
+    seedVote(db, { id: "v1", userId: "u1", gameId: "g1", level: "love" });
+    seedVote(db, { id: "v2", userId: "u1", gameId: "g2", level: "ok" });
     db.insert(vetoes)
       .values([
         { gameId: "g1", userId: "u2", createdAt: atMinutes(1) },
@@ -511,7 +516,7 @@ describe("deleteGameFor", () => {
     await deleteGameFor(db, "g1");
 
     expect(await db.select().from(games).where(eq(games.id, "g1")).get()).toBeUndefined();
-    expect(await db.select().from(casts).where(eq(casts.gameId, "g1")).all()).toHaveLength(0);
+    expect(await db.select().from(votes).where(eq(votes.gameId, "g1")).all()).toHaveLength(0);
     expect(await db.select().from(vetoes).where(eq(vetoes.gameId, "g1")).all()).toHaveLength(0);
     expect(await db.select().from(swipes).where(eq(swipes.gameId, "g1")).all()).toHaveLength(0);
     expect(await db.select().from(pitches).where(eq(pitches.gameId, "g1")).all()).toHaveLength(0);
@@ -524,7 +529,7 @@ describe("deleteGameFor", () => {
     ).toBe(7);
 
     expect(await db.select().from(games).where(eq(games.id, "g2")).get()).toBeDefined();
-    expect(await db.select().from(casts).where(eq(casts.gameId, "g2")).all()).toHaveLength(1);
+    expect(await db.select().from(votes).where(eq(votes.gameId, "g2")).all()).toHaveLength(1);
     expect(await db.select().from(vetoes).where(eq(vetoes.gameId, "g2")).all()).toHaveLength(1);
     expect(await db.select().from(swipes).where(eq(swipes.gameId, "g2")).all()).toHaveLength(1);
     expect(await db.select().from(pitches).where(eq(pitches.gameId, "g2")).all()).toHaveLength(1);

@@ -9,20 +9,21 @@ import { runBatch } from "../db/batch.ts";
 import type { DB } from "../db/client.ts";
 import {
   appCounters,
-  casts,
   games,
   pitches,
   screenshots,
   swipes,
   users,
   vetoes,
+  votes,
 } from "../db/schema.ts";
 import {
   importRawgScreenshots,
   listGameScreenshots,
 } from "../media/service.ts";
 import { deleteMediaObjects } from "../media/store.ts";
-import { isBlocked } from "../voting/engine.ts";
+import { currentRound } from "../voting/rounds.ts";
+import { isBlocked, voteScore, voteStats } from "../voting/engine.ts";
 import { mediaThumbUrl } from "../voting/service.ts";
 
 export type GameRow = typeof games.$inferSelect;
@@ -56,11 +57,10 @@ async function buildSummaries(
   gameRows: readonly GameRow[],
 ): Promise<GameSummary[]> {
   if (gameRows.length === 0) return [];
-  const activeCasts = await db
-    .select()
-    .from(casts)
-    .where(eq(casts.status, "active"))
-    .all();
+  const round = await currentRound(db);
+  const roundVotes = round
+    ? await db.select().from(votes).where(eq(votes.roundId, round.id)).all()
+    : [];
   const allVetoes = await db.select().from(vetoes).all();
   const allScreenshots = await db
     .select()
@@ -69,10 +69,11 @@ async function buildSummaries(
     .all();
 
   return Promise.all(gameRows.map(async (game) => {
-    const gameCasts = activeCasts.filter((cast) => cast.gameId === game.id);
-    const myPoints = gameCasts
-      .filter((cast) => cast.userId === userId)
-      .reduce((total, cast) => total + cast.points, 0);
+    const stats = voteStats(game.id, roundVotes);
+    const myVote =
+      roundVotes.find(
+        (vote) => vote.userId === userId && vote.gameId === game.id,
+      )?.level ?? null;
     const gameFlags = allVetoes.filter((veto) => veto.gameId === game.id);
     const flagCount = gameFlags.length;
     const gameShots = allScreenshots.filter((shot) => shot.gameId === game.id);
@@ -85,8 +86,11 @@ async function buildSummaries(
       trailerYoutubeId: game.trailerYoutubeId,
       createdAt: game.createdAt.toISOString(),
       rawgSlug: game.rawgSlug,
-      score: gameCasts.reduce((total, cast) => total + cast.points, 0),
-      myPoints,
+      score: voteScore(stats, game.heat),
+      loves: stats.loves,
+      oks: stats.oks,
+      heat: game.heat,
+      myVote,
       myFlag: gameFlags.some((veto) => veto.userId === userId),
       flagCount,
       blocked: isBlocked(flagCount),
@@ -132,35 +136,26 @@ export async function getGameFor(db: DB, userId: string, id: string): Promise<Ga
   const userRows = await db.select().from(users).all();
   const nameById = new Map(userRows.map((row) => [row.id, row.name]));
 
-  const activeCasts = await db
-    .select()
-    .from(casts)
-    .where(and(eq(casts.gameId, id), eq(casts.status, "active")))
-    .all();
+  const round = await currentRound(db);
+  const gameVotes = round
+    ? await db
+        .select()
+        .from(votes)
+        .where(and(eq(votes.gameId, id), eq(votes.roundId, round.id)))
+        .all()
+    : [];
 
-  const pointsByUser = new Map<string, number>();
-  for (const cast of activeCasts) {
-    pointsByUser.set(cast.userId, (pointsByUser.get(cast.userId) ?? 0) + cast.points);
-  }
-  const casters = [...pointsByUser.entries()]
-    .map(([casterId, points]) => ({
-      userId: casterId,
-      name: nameById.get(casterId) ?? "Unknown",
-      points,
+  const voters = gameVotes
+    .map((vote) => ({
+      userId: vote.userId,
+      name: nameById.get(vote.userId) ?? "Unknown",
+      level: vote.level,
     }))
-    .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
-
-  const myCasts = activeCasts
-    .filter((cast) => cast.userId === userId)
     .sort(
       (a, b) =>
-        a.castAt.getTime() - b.castAt.getTime() || a.id.localeCompare(b.id),
-    )
-    .map((cast) => ({
-      id: cast.id,
-      points: cast.points,
-      castAt: cast.castAt.toISOString(),
-    }));
+        Number(b.level === "love") - Number(a.level === "love") ||
+        a.name.localeCompare(b.name),
+    );
 
   const flagRows = await db
     .select()
@@ -198,8 +193,7 @@ export async function getGameFor(db: DB, userId: string, id: string): Promise<Ga
     createdBy: nameById.get(game.createdBy) ?? "Unknown",
     createdById: game.createdBy,
     screenshots: screenshotsList,
-    casters,
-    myCasts,
+    voters,
     flaggers,
     pitches: pitchList,
   };
@@ -283,7 +277,7 @@ export async function deleteGameFor(
   // deletion retryable (no untracked objects, no orphaned metadata).
   await removeMedia(id);
   const statements: BatchItem<"sqlite">[] = [
-    db.delete(casts).where(eq(casts.gameId, id)),
+    db.delete(votes).where(eq(votes.gameId, id)),
     db.delete(vetoes).where(eq(vetoes.gameId, id)),
     db.delete(swipes).where(eq(swipes.gameId, id)),
     db.delete(pitches).where(eq(pitches.gameId, id)),

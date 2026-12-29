@@ -11,7 +11,7 @@ import {
   createGame,
   createRound,
   createUser,
-  insertCast,
+  insertVote,
 } from "./helpers";
 
 describe("flagGameFor and unflagGameFor", () => {
@@ -100,13 +100,13 @@ describe("flagGameFor and unflagGameFor", () => {
     createGame(db, "g1", { createdAt: atMinutes(1) });
     createGame(db, "g2", { createdAt: atMinutes(2) });
     createRound(db, "r1", "open");
-    insertCast(db, { id: "c1", userId: "u1", gameId: "g1", roundId: "r1", points: 3 });
+    insertVote(db, { id: "v1", userId: "u1", gameId: "g1", roundId: "r1", level: "love" });
 
     await flagGameFor(db, "u1", "g1");
     let state = await getRoundStateFor(db, "u1");
     let summary = state.ranked.find((game) => game.id === "g1");
     expect(summary).toMatchObject({
-      score: 3,
+      score: 2,
       myFlag: true,
       flagCount: 1,
       blocked: false,
@@ -120,7 +120,7 @@ describe("flagGameFor and unflagGameFor", () => {
     state = await getRoundStateFor(db, "u1");
     summary = state.ranked.find((game) => game.id === "g1");
     expect(summary).toMatchObject({
-      score: 3,
+      score: 2,
       myFlag: true,
       flagCount: 2,
       blocked: true,
@@ -130,7 +130,7 @@ describe("flagGameFor and unflagGameFor", () => {
     state = await getRoundStateFor(db, "u1");
     summary = state.ranked.find((game) => game.id === "g1");
     expect(summary).toMatchObject({
-      score: 3,
+      score: 2,
       myFlag: false,
       flagCount: 1,
       blocked: false,
