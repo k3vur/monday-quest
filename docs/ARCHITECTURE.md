@@ -892,6 +892,10 @@ or none.
 
 ## 12. Work packages (for parallel subagents)
 
+> Historical plan from the original build, pre-ok/love voting — it still
+> names `/next`, `castPoints` and the points budget. §7 and §8 describe the
+> current system; do not implement from this section.
+
 **Historical original implementation plan.** The phases below are retained for
 context only. Where they mention manual uploads, log-based setup, 90-day
 sessions, client screenshot URLs, or older fixed files, the current contracts in
