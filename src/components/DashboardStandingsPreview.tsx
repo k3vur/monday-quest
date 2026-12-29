@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { GameSummary } from "../lib/types";
+import { VotingBreakdownBadge } from "./VotingBreakdownBadge";
 import { VotingScoreBar } from "./VotingScoreBar";
 
 export interface DashboardStandingsPreviewProps {
@@ -8,7 +9,7 @@ export interface DashboardStandingsPreviewProps {
 }
 
 // Compact live scoreboard for the landing page: the current top games of the
-// always-open vote. Read-only — casting lives on /vote, details on /backlog.
+// always-open vote. Read-only — voting lives on /vote, details on /backlog.
 export function DashboardStandingsPreview({
   ranked,
   limit = 5,
@@ -23,7 +24,7 @@ export function DashboardStandingsPreview({
         <div>
           <h2 className="text-sm font-semibold text-zinc-200">The vote so far</h2>
           <p className="mt-0.5 text-xs text-zinc-500">
-            Live standings — they change as the group casts points.
+            Live standings — they change as the group votes.
           </p>
         </div>
         <Link
@@ -60,13 +61,16 @@ export function DashboardStandingsPreview({
                 </span>
               )}
             </Link>
-            <Link
-              to="/games/$id"
-              params={{ id: game.id }}
-              className="min-w-0 flex-1 truncate text-sm font-medium text-zinc-200 transition-colors hover:text-violet-300"
-            >
-              {game.title}
-            </Link>
+            <span className="flex min-w-0 flex-1 items-center gap-2">
+              <Link
+                to="/games/$id"
+                params={{ id: game.id }}
+                className="min-w-0 truncate text-sm font-medium text-zinc-200 transition-colors hover:text-violet-300"
+              >
+                {game.title}
+              </Link>
+              <VotingBreakdownBadge loves={game.loves} oks={game.oks} heat={game.heat} />
+            </span>
             {game.blocked ? (
               <span
                 title="Blocked by nope flags"

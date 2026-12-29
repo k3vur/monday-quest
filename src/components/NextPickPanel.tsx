@@ -5,6 +5,7 @@ import type { GameSummary } from "../lib/types";
 import type { StandingEntry } from "../server/voting/engine";
 import { confirmPick } from "../server/voting/fns";
 import { preselectedPickId } from "./NextPickState";
+import { VotingBreakdownBadge } from "./VotingBreakdownBadge";
 
 export interface NextPickPanelProps {
   standings: readonly StandingEntry[];
@@ -110,9 +111,18 @@ export function NextPickPanel({ standings, backlog }: NextPickPanelProps) {
                       </span>
                     ) : null}
                   </span>
-                  <span className="mt-0.5 block text-xs text-zinc-500">
-                    {score} {score === 1 ? "point" : "points"} · {flagCount}{" "}
-                    {flagCount === 1 ? "nope flag" : "nope flags"}
+                  <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-500">
+                    <span className="tabular-nums">
+                      {score} {score === 1 ? "point" : "points"}
+                    </span>
+                    <VotingBreakdownBadge
+                      loves={standing?.loves ?? game.loves}
+                      oks={standing?.oks ?? game.oks}
+                      heat={standing?.heat ?? game.heat}
+                    />
+                    <span>
+                      {flagCount} {flagCount === 1 ? "nope" : "nopes"}
+                    </span>
                   </span>
                 </span>
               </label>

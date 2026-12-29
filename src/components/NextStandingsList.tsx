@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { NOPE_BLOCK_THRESHOLD } from "../lib/config";
 import type { GameSummary } from "../lib/types";
 import type { StandingEntry } from "../server/voting/engine";
+import { VotingBreakdownBadge } from "./VotingBreakdownBadge";
 import { VotingScoreBar } from "./VotingScoreBar";
 
 export interface NextStandingsListProps {
@@ -66,6 +67,7 @@ export function NextStandingsList({ standings, gamesById }: NextStandingsListPro
                     </span>
                   )}
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-500">
+                    <VotingBreakdownBadge loves={entry.loves} oks={entry.oks} heat={entry.heat} />
                     <span>
                       {entry.flagCount} {entry.flagCount === 1 ? "nope flag" : "nope flags"}
                     </span>

@@ -50,7 +50,7 @@ function FinishGamePanel() {
       <div className="space-y-1">
         <p className="text-sm font-semibold text-zinc-200">Finished this game?</p>
         <p className="text-xs text-zinc-500">
-          Finishing keeps the vote open — cast your points for the next game.
+          Finishing keeps the vote open — vote for the next game.
         </p>
       </div>
       <button
@@ -78,7 +78,7 @@ function PickNowPanel() {
   async function handlePickNow() {
     if (pending) return;
     const confirmed = window.confirm(
-      "Close voting now? Everyone's points freeze and the standings become final.",
+      "Close voting now? Everyone's votes freeze and the standings become final.",
     );
     if (!confirmed) return;
     setPending(true);

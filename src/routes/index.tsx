@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { DashboardLifecyclePanel } from "../components/DashboardLifecyclePanel";
 import { DashboardPickPendingBanner } from "../components/DashboardPickPendingBanner";
 import { DashboardPlayingCard } from "../components/DashboardPlayingCard";
@@ -33,6 +33,14 @@ function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
+      <div className="flex justify-end">
+        <Link
+          to="/games/new"
+          className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-violet-500 hover:text-violet-200"
+        >
+          + Add game
+        </Link>
+      </div>
       {playing ? <DashboardPlayingCard game={playing} /> : null}
       {picking ? <DashboardPickPendingBanner isAdmin={me.isAdmin} /> : null}
       <DashboardLifecyclePanel

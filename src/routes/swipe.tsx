@@ -145,7 +145,7 @@ function SwipePage() {
           You&apos;ve seen every backlog game
         </h1>
         <p className="text-sm text-zinc-400">
-          Reset your swipes to go through the backlog again, or assign points from the backlog page.
+          Reset your swipes to go through the backlog again, or vote from the backlog page.
         </p>
         {error ? (
           <p
@@ -258,8 +258,8 @@ function SwipePage() {
       </div>
 
       <p className="text-center text-xs text-zinc-500">
-        Drag the card, use ← / →, or tap Pass or Like. Liking never votes — you assign points at the
-        end.
+        Drag the card, use ← / →, or tap Pass or Like. Liking never votes — you ok or love the games you
+        liked at the end.
       </p>
     </div>
   );
