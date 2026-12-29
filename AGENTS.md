@@ -2,7 +2,7 @@
 
 Invite-only web app for a gaming group, production on Cloudflare Workers:
 persistent game backlog, one always-open
-points vote for the next game, lifecycle-tied picks, swipe mode. Stack: TanStack
+ok/love vote for the next game, lifecycle-tied picks, swipe mode. Stack: TanStack
 Start (React 19, file-based routes, server functions, Nitro), Zod, Tailwind CSS
 v4 (dark-only). Package manager is **pnpm**. The database layer is
 **dual-driver**: env `DB_DRIVER` selects better-sqlite3 (local dev, tests,
@@ -147,7 +147,7 @@ src/
                      #   limits stay in-memory per-isolate; constants in
                      #   src/lib/config.ts
     entry.ts         # Nitro request-body cap and loopback-only proxy trust
-  lib/               # config.ts (domain constants: budgets, caps, quotas,
+  lib/               # config.ts (domain constants: vote limits, caps, quotas,
                       #   rate limits, TTLs), types.ts, ids.ts, rateLimit.ts
 patches/             # pnpm patch for drizzle-orm@0.45.4
 drizzle/             # generated SQL migrations
@@ -176,7 +176,7 @@ tests/               # mirrors src structure by domain
   `BacklogSorting.ts`, `NextPickState.ts`, `SwipeSession.ts`, …), colocated with
   the feature and unit-tested directly with plain object fixtures. Keep new
   logic out of `.tsx` files.
-- **Components are named `FeatureThing.tsx`** (`GamesGameForm`, `VotingCastStepper`).
+- **Components are named `FeatureThing.tsx`** (`GamesGameForm`, `VotingVoteControls`).
 - **Imports**: server-side files import with explicit `.ts` extensions
   (`from "../db/client.ts"`) — tsconfig has `allowImportingTsExtensions` and
   `verbatimModuleSyntax` (use `import type` for types). Path aliases `#/*` and
@@ -247,7 +247,7 @@ tests/               # mirrors src structure by domain
   not only by the UI. Finishing commits the guarded game finish + rating
   batch, **then** calls the idempotent `closeOpenRound` (a crash between them
   leaves a finished game with the round still open — recoverable;
-  `ARCHITECTURE.md` §3.5). Casting/flagging only applies to `backlog` games.
+  `ARCHITECTURE.md` §3.5). Voting/flagging only applies to `backlog` games.
   Voting round bootstrap is lazy — reading round state opens a round if none
   is open.
 - **Never reintroduce `db.transaction` in services** — D1 has no interactive
@@ -256,7 +256,7 @@ tests/               # mirrors src structure by domain
   fragments as `runBatch` items** — they execute eagerly on sqlite and lack
   the `.stmt` form D1's batch expects (`src/server/db/batch.ts` documents
   this).
-- Domain constants (budget, caps, flag limits, TTLs) are defined **only** in
+- Domain constants (vote limits, caps, flag limits, TTLs) are defined **only** in
   `src/lib/config.ts` — never hardcode them elsewhere.
 - `pnpm db:seed` refuses to run once any user exists; it's demo-only, never
   production, and writes its single invite batch via `runBatch`. It writes

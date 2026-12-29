@@ -124,7 +124,7 @@ cookies for that member.
 | Route | Purpose |
 |-------|---------|
 | `/` | Dashboard: current game, voting CTA / pick-pending panel, round state |
-| `/backlog` | Backlog list with casting and nope toggles |
+| `/backlog` | Backlog list with voting and nope toggles |
 | `/games/new` | Add a game (RAWG search + manual form) |
 | `/games/$id` | Game detail: pitches, trailer, screenshots, voting |
 | `/games/$id/edit` | Edit game fields (title, pitch, trailer) |
@@ -162,7 +162,7 @@ endpoints. Defined in `src/server/<domain>/fns.ts`:
 |----------|--------|--------|------|----------------|
 | `joinWithInvite` | auth | POST | — | `{ token, name }` → session cookie |
 | `logout` | auth | POST | session | increments session version and clears cookie |
-| `getMe` | auth | GET | session | `{ id, name, isAdmin, unspentPoints }` |
+| `getMe` | auth | GET | session | `{ id, name, isAdmin, lovesLeft }` |
 | `updateMyName` | auth | POST | session | `{ name }` |
 | `createInviteToken` | auth | POST | admin | `{}` → `{ token }` |
 | `createReInviteToken` | auth | POST | admin | `{ userId }` → reserved `{ token }` |
@@ -184,9 +184,7 @@ endpoints. Defined in `src/server/<domain>/fns.ts`:
 | `deleteScreenshot` | media | POST | session | `{ id }` (importer or admin) |
 | `listScreenshots` | media | GET | session | `{ gameId }` → screenshot rows |
 | `getRound` | voting | GET | session | round state + ranked backlog |
-| `castPoints` | voting | POST | session | `{ gameId, points }` → `{ unspentPoints }` |
-| `uncastPoint` | voting | POST | session | `{ gameId }` (−1 stepper) |
-| `revokePoints` | voting | POST | session | `{ castId }` |
+| `setVote` | voting | POST | session | `{ gameId, level: ok \| love \| none }` → `{ lovesLeft }` (love limit 2 per round, guard-enforced) |
 | `flagGame` / `unflagGame` | voting | POST | session | `{ gameId }` (max 2 active flags) |
 | `getSwipeDeck` | voting | GET | session | unswiped backlog cards |
 | `recordSwipe` | voting | POST | session | `{ gameId, liked }` (idempotent) |
@@ -320,6 +318,14 @@ while they contain valid links.
   sanitizing loopback proxy — do not enable it for direct untrusted clients.
 - **E2E port conflict** — Playwright uses fixed port 4173; stop anything
   listening there before `pnpm test:e2e`.
+- **Voting reset rollout (ok/love model)** — the ok/love voting change
+  (votes table, `games.heat`) shipped against a **reset** database: remote
+  D1 was wiped (all tables incl. `d1_migrations`), CI re-applied every
+  migration, and the first admin re-joined via the `SETUP_INVITE_TOKEN`
+  link (secret re-added first if it had been deleted — CF-DEPLOY.md §3;
+  delete it again after joining). No data was migrated. Between the wipe
+  and the new worker deploying, the old worker errors on every request —
+  accepted, there was nothing to serve.
 - Logs: Workers — `pnpm exec cf observability tail --worker mondayquest`
   (observability is enabled in `wrangler.jsonc`); local node server —
   stdout/stderr. Setup, admin-recovery, and demo tokens must never appear there.
