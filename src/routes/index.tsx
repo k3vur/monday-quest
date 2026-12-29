@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { DashboardLifecyclePanel } from "../components/DashboardLifecyclePanel";
 import { DashboardPickPendingBanner } from "../components/DashboardPickPendingBanner";
 import { DashboardPlayingCard } from "../components/DashboardPlayingCard";
 import { DashboardStandingsPreview } from "../components/DashboardStandingsPreview";
 import { DashboardVoteCta } from "../components/DashboardVoteCta";
-import { NextPickNowButton } from "../components/NextPickNowButton";
 import { NextPickPanel } from "../components/NextPickPanel";
 import { NextStandingsList } from "../components/NextStandingsList";
 import { getMe } from "../server/auth/fns";
@@ -33,14 +33,13 @@ function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      {!picking && me.isAdmin ? (
-        <header className="flex flex-wrap items-center justify-end gap-2">
-          <NextPickNowButton />
-        </header>
-      ) : null}
-
       {playing ? <DashboardPlayingCard game={playing} /> : null}
       {picking ? <DashboardPickPendingBanner isAdmin={me.isAdmin} /> : null}
+      <DashboardLifecyclePanel
+        isAdmin={me.isAdmin}
+        playing={playing !== null}
+        picking={picking}
+      />
 
       {picking ? (
         <div className="space-y-5">

@@ -1,6 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { GamesDeleteGameButton } from "../../../components/GamesDeleteGameButton";
-import { GamesLifecycleActions } from "../../../components/GamesLifecycleActions";
 import { GamesPitchSection } from "../../../components/GamesPitchSection";
 import { GamesStatusBadge } from "../../../components/GamesStatusBadge";
 import { MediaListScreenshots } from "../../../components/MediaListScreenshots";
@@ -131,8 +130,6 @@ function GameDetailPage() {
           </p>
         </section>
       ) : null}
-
-      <GamesLifecycleActions gameId={game.id} status={game.status} />
 
       {isBacklog && game.casters.length === 0 ? (
         <p className="text-sm text-zinc-500">Nobody has cast points here yet.</p>

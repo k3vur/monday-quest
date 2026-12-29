@@ -359,6 +359,9 @@ test.describe.serial("mondayquest smoke", () => {
     await expect(
       admin.getByRole("button", { name: "Finish game" }),
     ).toBeVisible();
+    await expect(admin.getByRole("button", { name: "Pick now" })).toHaveCount(0);
+    await member.goto("/");
+    await expect(member.getByRole("button", { name: "Finish game" })).toHaveCount(0);
   });
 
   test("finish the playing game, finished stats and the new pick screen", async () => {
