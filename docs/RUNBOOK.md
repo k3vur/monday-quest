@@ -191,7 +191,7 @@ endpoints. Defined in `src/server/<domain>/fns.ts`:
 | `getSwipeDeck` | voting | GET | session | unswiped backlog cards |
 | `recordSwipe` | voting | POST | session | `{ gameId, liked }` (idempotent) |
 | `resetMySwipes` | voting | POST | session | `{}` |
-| `pickNow` | voting | POST | admin | forced round close into picking |
+| `pickNow` | voting | POST | admin | forced round close into picking (rejected while a game is playing) |
 | `confirmPick` | voting | POST | admin | `{ gameId }` → starts the game, consume/halve casts, new round; rejected while a game is playing |
 
 There is no screenshot-upload RPC and no `screenshotUrls` input. Unknown legacy

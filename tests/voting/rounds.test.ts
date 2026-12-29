@@ -6,6 +6,7 @@ import {
   closeRound,
   confirmPick,
   ensureOpenRound,
+  forceCloseRoundFor,
   preSelectedGameId,
 } from "../../src/server/voting/rounds";
 import { getRoundStateFor } from "../../src/server/voting/service";
@@ -107,6 +108,48 @@ describe("closeRound", () => {
     createRound(db, "rPick", "picking");
     expect(await closeRound(db, "forced", "admin-1")).toBeNull();
     expect(await db.select().from(rounds).all()).toHaveLength(1);
+  });
+});
+
+describe("forceCloseRoundFor", () => {
+  it("rejects the forced close while a game is playing", async () => {
+    const db = createTestDb();
+    createUser(db, "admin-1", "Alex", true);
+    createGame(db, "gBacklog");
+    createGame(db, "gPlaying", { status: "playing" });
+    createRound(db, "r1", "open");
+
+    await expect(forceCloseRoundFor(db, "admin-1")).rejects.toThrow(
+      "Another game is already playing. Finish it before picking the next game.",
+    );
+
+    const round = await db.select().from(rounds).where(eq(rounds.id, "r1")).get();
+    expect(round?.status).toBe("open");
+    expect(round?.closedReason).toBeNull();
+    expect(round?.standingsJson).toBeNull();
+  });
+
+  it("freezes the round with the forced reason when no game is playing", async () => {
+    const db = createTestDb();
+    createUser(db, "admin-1", "Alex", true);
+    createUser(db, "u2", "Sam");
+    createGame(db, "g1", { createdAt: atMinutes(1) });
+    createGame(db, "g2", { createdAt: atMinutes(2) });
+    createGame(db, "gFinished", { status: "finished" });
+    createRound(db, "r1", "open");
+    insertCast(db, { id: "c1", userId: "u2", gameId: "g2", roundId: "r1", points: 3 });
+
+    expect(await forceCloseRoundFor(db, "admin-1")).toEqual({ roundId: "r1" });
+
+    const round = await db.select().from(rounds).where(eq(rounds.id, "r1")).get();
+    expect(round?.status).toBe("picking");
+    expect(round?.closedReason).toBe("forced");
+    expect(round?.triggeredBy).toBe("admin-1");
+    expect(round?.closedAt).toBeInstanceOf(Date);
+    expect(JSON.parse(round?.standingsJson ?? "[]")).toEqual([
+      { gameId: "g2", score: 3, flagCount: 0 },
+      { gameId: "g1", score: 0, flagCount: 0 },
+    ]);
   });
 });
 

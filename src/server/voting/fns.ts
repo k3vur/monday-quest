@@ -12,7 +12,10 @@ import {
   revokePointsInputSchema,
   unflagGameInputSchema,
 } from "./schemas.ts";
-import { closeOpenRound, confirmPick as confirmPickInRound } from "./rounds.ts";
+import {
+  confirmPick as confirmPickInRound,
+  forceCloseRoundFor,
+} from "./rounds.ts";
 import {
   castPointsFor,
   flagGameFor,
@@ -98,10 +101,7 @@ export const pickNow = createServerFn({ method: "POST" })
   .middleware([withAdmin])
   .validator(schemaValidator(emptyInputSchema))
   .handler(async ({ context }) => {
-    await closeOpenRound(await getDb(), {
-      reason: "forced",
-      triggeredBy: context.user.id,
-    });
+    await forceCloseRoundFor(await getDb(), context.user.id);
     return {};
   });
 

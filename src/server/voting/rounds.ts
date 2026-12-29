@@ -182,6 +182,25 @@ export async function closeOpenRound(
   return { roundId: openRound.id };
 }
 
+export async function forceCloseRoundFor(
+  db: DB,
+  userId: string,
+): Promise<{ roundId: string | null }> {
+  // The forced close is only available between games; a playing game must be
+  // finished first so the pick confirm cannot be blocked by it.
+  const playingGame = await db
+    .select({ id: games.id })
+    .from(games)
+    .where(eq(games.status, "playing"))
+    .get();
+  if (playingGame) {
+    throw new Error(
+      "Another game is already playing. Finish it before picking the next game.",
+    );
+  }
+  return closeOpenRound(db, { reason: "forced", triggeredBy: userId });
+}
+
 export async function closeRound(
   db: DB,
   reason: "finish" | "forced",

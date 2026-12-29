@@ -119,18 +119,21 @@ round's **close** and the **pick** are two separate steps:
 
 - **Open:** members distribute points over backlog games (§3.4). Casting is
   allowed only while a round is open.
-- **Close, forced (the only close):** an admin presses **"Pick now"** at any
-  time — used when the current game drags or the group wants to switch
-  mid-playthrough. Closing only **freezes** the round: scores are
-  snapshotted to `standingsJson` (per game: score and flag count, sorted by
-  score desc, ties by earlier `createdAt`), and the round enters status
-  `picking` with `closedReason = "forced"`. No points change yet, casting is
-  disabled. The close is `closeOpenRound(db, { reason, triggeredBy? })` — an
-  idempotent freeze-then-snapshot close: the guarded status flip (one
-  UPDATE ... WHERE status='open') blocks concurrent casting, so the snapshot
-  reads that follow are stable. A forced close while a game is playing still
-  freezes the round into `picking`, but the pick confirm is rejected until
-  the current game finishes (see the confirm guard below).
+- **Close, forced (the only close):** an admin presses **"Pick now"** only
+  while no game is playing (between games) — used when the group is ready to
+  pick the next game. If a game is playing the server rejects the forced
+  close with "Another game is already playing. Finish it before picking the
+  next game." (`forceCloseRoundFor`). Closing only **freezes** the round:
+  scores are snapshotted to `standingsJson` (per game: score and flag count,
+  sorted by score desc, ties by earlier `createdAt`), and the round enters
+  status `picking` with `closedReason = "forced"`. No points change yet,
+  casting is disabled. The close is `closeOpenRound(db, { reason,
+  triggeredBy? })` — an idempotent freeze-then-snapshot close: the guarded
+  status flip (one UPDATE ... WHERE status='open') blocks concurrent casting,
+  so the snapshot reads that follow are stable. The pick confirm is still
+  rejected until the current game finishes (see the confirm guard below);
+  that guard also covers legacy rounds frozen while a game was still playing,
+  but the forced close can no longer create that state.
 - **A finish does not close the round:** `finishGame` never touches the
   round. After a finish the round stays open, casting continues, and the
   dashboard emphasizes voting — strongest for members who haven't cast
@@ -704,7 +707,7 @@ per-process token buckets on sqlite and durable fixed windows in the
 | `getSwipeDeck` | voting | `{}` → `{ deck: SwipeCard[] }` (backlog, not yet swiped by me, newest first) |
 | `recordSwipe` | voting | `{ gameId, liked }` → `{}` (idempotent per user+game) |
 | `resetMySwipes` | voting | `{}` → `{}` (clears my swipes) |
-| `pickNow` | voting | `{}` (**admin**) → `{}` (forced close into picking, §3.2) |
+| `pickNow` | voting | `{}` (**admin**) → `{}` (forced close into picking only while no game is playing, §3.2) |
 | `confirmPick` | voting | `{ gameId }` (**admin**) → `{ winnerGameId }` (any backlog game; performs the §3.2 confirm: start the game, consume, halve, new round; rejected while a game is playing) |
 | `finishGame` | games | `{ gameId }` (**admin**) → `{}` (playing → finished; the round stays open — no round close, §3.5) |
 
@@ -1128,7 +1131,8 @@ source:
 - Voting: casting validates budget/per-game cap/round+game status inside one
   guarded INSERT..SELECT..WHERE; flag writes enforce `NOPE_LIMIT` in the
   guard. `closeOpenRound(db, { reason, triggeredBy? })` is the idempotent
-  freeze-then-snapshot close; `confirmPick` claims the round transition
+  freeze-then-snapshot close and `forceCloseRoundFor(db, userId)` rejects the
+  forced close while a game is playing; `confirmPick` claims the round transition
   guarded (additionally requiring that no game is playing), then applies
   consume/halve/delete plus the game-start update in one batch. Concurrency
   tests: `tests/voting/concurrency.test.ts`.
