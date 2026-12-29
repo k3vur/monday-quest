@@ -46,10 +46,12 @@ export function DashboardPlayingCard({ game }: DashboardPlayingCardProps) {
                 {game.title}
               </Link>
             </h2>
+            {game.coverThumb ? (
+              <GamesCopyCoverButton coverUrl={game.coverThumb} />
+            ) : null}
           </div>
         </div>
       </article>
-      {game.coverThumb ? <GamesCopyCoverButton coverUrl={game.coverThumb} /> : null}
       <GamesLifecycleActions gameId={game.id} status={game.status} />
     </section>
   );
