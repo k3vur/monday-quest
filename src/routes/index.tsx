@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { DashboardPickPendingBanner } from "../components/DashboardPickPendingBanner";
 import { DashboardPlayingCard } from "../components/DashboardPlayingCard";
 import { DashboardStandingsPreview } from "../components/DashboardStandingsPreview";
@@ -33,15 +33,11 @@ function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <header className="flex flex-wrap items-center justify-end gap-2">
-        <Link
-          to="/swipe"
-          className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-violet-500 hover:text-violet-200"
-        >
-          Swipe →
-        </Link>
-        {!picking && me.isAdmin ? <NextPickNowButton /> : null}
-      </header>
+      {!picking && me.isAdmin ? (
+        <header className="flex flex-wrap items-center justify-end gap-2">
+          <NextPickNowButton />
+        </header>
+      ) : null}
 
       {playing ? <DashboardPlayingCard game={playing} /> : null}
       {picking ? <DashboardPickPendingBanner isAdmin={me.isAdmin} /> : null}

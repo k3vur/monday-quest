@@ -384,7 +384,7 @@ test.describe.serial("mondayquest smoke", () => {
       admin.getByRole("link", { name: "Cast your points" }),
     ).toBeVisible();
     await expect(
-      admin.getByRole("link", { name: "Swipe the backlog" }),
+      admin.getByRole("link", { name: "Tinder Mode" }),
     ).toBeVisible();
     // No pick is pending yet — only the admin's forced close freezes the round.
     await expect(

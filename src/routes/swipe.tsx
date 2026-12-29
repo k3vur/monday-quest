@@ -126,7 +126,7 @@ function SwipePage() {
           Backlog is empty
         </h1>
         <p className="text-sm text-zinc-400">
-          The backlog is empty — add games to start swiping.
+          The backlog is empty — add games to start Tinder Mode.
         </p>
         <Link
           to="/games/new"
@@ -194,7 +194,7 @@ function SwipePage() {
     <div className="mx-auto max-w-xl space-y-4 overflow-x-hidden">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Swipe</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Tinder Mode</h1>
           <p className="text-sm text-zinc-400">Like or pass on backlog games.</p>
         </div>
         <div className="flex items-center gap-3">

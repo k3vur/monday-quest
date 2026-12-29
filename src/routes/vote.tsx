@@ -36,7 +36,7 @@ function VotePage() {
             to="/swipe"
             className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-violet-500 hover:text-violet-200"
           >
-            Swipe →
+            Tinder Mode →
           </Link>
           <Link
             to="/backlog"

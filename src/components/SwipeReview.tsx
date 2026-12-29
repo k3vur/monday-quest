@@ -43,7 +43,7 @@ export function SwipeReview({
         <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-900/60 p-5 text-center">
           <p className="text-sm font-semibold text-zinc-200">No likes this session.</p>
           <p className="mt-1 text-sm text-zinc-400">
-            You passed on everything you saw. Swipe again later or browse the backlog directly.
+            You passed on everything you saw. Run Tinder Mode again later or browse the backlog directly.
           </p>
         </div>
       ) : (
