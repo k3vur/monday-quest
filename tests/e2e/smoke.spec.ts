@@ -108,6 +108,10 @@ function backlogCard(page: Page, title: string) {
   return page.locator("article").filter({ hasText: title });
 }
 
+function voteRow(page: Page, title: string) {
+  return page.getByRole("listitem").filter({ hasText: title });
+}
+
 test.describe.serial("mondayquest smoke", () => {
   test("first admin joins via the boot setup invite link", async ({ browser }) => {
     adminContext = await browser.newContext();
@@ -228,55 +232,73 @@ test.describe.serial("mondayquest smoke", () => {
     await admin.goto("/backlog");
     const auroraCard = backlogCard(admin, AURORA);
     await expect(auroraCard).toBeVisible();
-    // The scores page is read-only: casting lives on the vote page.
+    // The scores page is read-only: voting lives on the vote page.
     await expect(
-      auroraCard.getByRole("button", { name: "Cast one point" }),
+      auroraCard.getByRole("button", { name: "♥ Love" }),
     ).toHaveCount(0);
+    await expect(auroraCard.getByRole("button", { name: "Ok", exact: true })).toHaveCount(0);
   });
 
-  test("both cast points on the vote page; two nopes block the top game", async () => {
+  test("both vote on the vote page; two nopes block the top game", async () => {
     await admin.goto("/vote");
     const nav = admin.locator("nav a");
     await expect(nav.filter({ hasText: "Vote" })).toHaveClass(/bg-violet-500\/15/);
     await expect(nav.filter({ hasText: "Scores" })).not.toHaveClass(/bg-violet-500\/15/);
+    await expect(admin.getByText("You have 2 of 2 loves left — oks are unlimited.")).toBeVisible();
 
-    await backlogCard(admin, DOOM).getByRole("button", { name: "Cast 3" }).click();
+    await voteRow(admin, DOOM).getByRole("button", { name: "♥ Love" }).click();
+    await expect(voteRow(admin, DOOM).getByRole("button", { name: "♥ Love" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(admin.getByText("You have 1 of 2 loves left — oks are unlimited.")).toBeVisible();
+
+    await voteRow(admin, AURORA).getByRole("button", { name: "♥ Love" }).click();
     await expect(
-      backlogCard(admin, DOOM).getByLabel("My points on this game"),
-    ).toHaveText("3");
-    await backlogCard(admin, AURORA).getByRole("button", { name: "Cast one point" }).click();
+      voteRow(admin, AURORA).getByRole("button", { name: "♥ Love" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(admin.getByText("You have 0 of 2 loves left — oks are unlimited.")).toBeVisible();
+
+    // Oks are unlimited even with both loves spent.
+    await voteRow(admin, PIXEL).getByRole("button", { name: "Ok", exact: true }).click();
     await expect(
-      backlogCard(admin, AURORA).getByLabel("My points on this game"),
-    ).toHaveText("1");
+      voteRow(admin, PIXEL).getByRole("button", { name: "Ok", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    // The love limit is spent — the third game's Love button is disabled with
+    // the maxed hint.
+    const thirdLove = voteRow(admin, PIXEL).getByRole("button", { name: "♥ Love" });
+    await expect(thirdLove).toBeDisabled();
+    await expect(thirdLove).toHaveAttribute("title", "Loves used");
 
     await member.goto("/vote");
-    await backlogCard(member, DOOM).getByRole("button", { name: "Cast one point" }).click();
+    await voteRow(member, DOOM).getByRole("button", { name: "Ok", exact: true }).click();
     await expect(
-      backlogCard(member, DOOM).locator('[role="progressbar"]'),
-    ).toHaveAttribute("aria-valuenow", "4");
-    await backlogCard(member, AURORA).getByRole("button", { name: "Cast one point" }).click();
+      voteRow(member, DOOM).locator('[role="progressbar"]'),
+    ).toHaveAttribute("aria-valuenow", "3");
+    await voteRow(member, AURORA).getByRole("button", { name: "Ok", exact: true }).click();
     await expect(
-      backlogCard(member, AURORA).locator('[role="progressbar"]'),
-    ).toHaveAttribute("aria-valuenow", "2");
+      voteRow(member, AURORA).locator('[role="progressbar"]'),
+    ).toHaveAttribute("aria-valuenow", "3");
 
-    await backlogCard(member, DOOM).getByRole("button", { name: /Nope|Noped/ }).click();
-    const memberNope = backlogCard(member, DOOM).getByRole("button", { name: /Noped/ });
+    await voteRow(member, DOOM).getByRole("button", { name: /Nope|Noped/ }).click();
+    const memberNope = voteRow(member, DOOM).getByRole("button", { name: /Noped/ });
     await expect(memberNope).toBeVisible();
     await expect(memberNope).toContainText("Noped");
     await expect(memberNope.locator("span").last()).toHaveText("1");
 
     await admin.goto("/vote");
     await expect(
-      backlogCard(admin, DOOM).locator('[role="progressbar"]'),
-    ).toHaveAttribute("aria-valuenow", "4");
-    await backlogCard(admin, DOOM).getByRole("button", { name: /Nope|Noped/ }).click();
-    const adminNope = backlogCard(admin, DOOM).getByRole("button", { name: /Noped/ });
+      voteRow(admin, DOOM).locator('[role="progressbar"]'),
+    ).toHaveAttribute("aria-valuenow", "3");
+    await voteRow(admin, DOOM).getByRole("button", { name: /Nope|Noped/ }).click();
+    const adminNope = voteRow(admin, DOOM).getByRole("button", { name: /Noped/ });
     await expect(adminNope).toBeVisible();
     await expect(adminNope.locator("span").last()).toHaveText("2");
-    await expect(backlogCard(admin, DOOM)).toContainText("Blocked");
+    await expect(voteRow(admin, DOOM)).toContainText("Blocked");
   });
 
-  test("member swipes the deck, reviews likes, casts from the review screen", async () => {
+  test("member swipes the deck, reviews likes, votes from the review screen", async () => {
     await member.goto("/swipe");
     await expect(member.getByText(/1 \/ 3/)).toBeVisible();
 
@@ -304,15 +326,24 @@ test.describe.serial("mondayquest smoke", () => {
     }
     await expect(member.getByRole("heading", { name: "Your likes" })).toBeVisible();
 
-    const budget = member.locator("section").filter({ hasText: "Remaining budget" });
-    const memberSpentSoFar = await budget.locator("span").first().textContent();
-    expect(Number(memberSpentSoFar)).toBe(8);
+    const loves = member.locator("section").filter({ hasText: "Loves left" });
+    await expect(loves).toBeVisible();
+    await expect(loves.locator("span").first()).toHaveText("2");
 
     const likedRow = member.locator("li").filter({ hasText: PIXEL });
     await expect(likedRow).toBeVisible();
-    await likedRow.getByRole("button", { name: "Cast one point" }).click();
-    await expect(budget.locator("span").first()).toHaveText("7");
-    await expect(likedRow.getByLabel("My points on this game")).toHaveText("1");
+    await likedRow.getByRole("button", { name: "♥ Love" }).click();
+    await expect(loves.locator("span").first()).toHaveText("1");
+    await expect(
+      likedRow.getByRole("button", { name: "♥ Love" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    // Un-pressing the love frees the slot again.
+    await likedRow.getByRole("button", { name: "♥ Love" }).click();
+    await expect(loves.locator("span").first()).toHaveText("2");
+    await expect(
+      likedRow.getByRole("button", { name: "♥ Love" }),
+    ).toHaveAttribute("aria-pressed", "false");
   });
 
   test("admin forces the pick; member waits; admin confirms the top eligible game", async () => {
@@ -326,6 +357,7 @@ test.describe.serial("mondayquest smoke", () => {
     const standings = admin.locator("section").filter({ hasText: "Frozen standings" });
     await expect(standings).toContainText(DOOM);
     await expect(standings).toContainText(AURORA);
+    await expect(standings).toContainText("1♥ · 1 ok");
     await expect(
       admin.locator("li").filter({ hasText: DOOM }).filter({ hasText: "Blocked" }),
     ).toBeVisible();
@@ -373,18 +405,18 @@ test.describe.serial("mondayquest smoke", () => {
 
     await admin.getByRole("button", { name: "Finish game" }).click();
     // Finishing keeps the round open — the dashboard shows the open-vote
-    // state. Carried-over casts don't count against the fresh round's
-    // budget, so the prominent CTA uses the haven't-voted variant.
+    // state. The closed round's votes were deleted at the pick confirm, so
+    // loves are fresh and the prominent CTA uses the haven't-voted variant.
     await expect(
-      admin.getByRole("heading", { name: "You haven't voted yet — pick the next game" }),
+      admin.getByRole("heading", { name: "You haven't used your loves yet — pick your two favorites" }),
     ).toBeVisible();
     await expect(
       admin.getByText(
-        "No game is on right now. Your points decide what the group plays next. 10 of 10 points left to cast.",
+        "No game is on right now. Your loves decide what the group plays next. 2 of 2 loves left — oks are unlimited.",
       ),
     ).toBeVisible();
     await expect(
-      admin.getByRole("link", { name: "Cast your points" }),
+      admin.getByRole("main").getByRole("link", { name: "Vote" }),
     ).toBeVisible();
     await expect(
       admin.getByRole("link", { name: "Tinder Mode" }),
@@ -400,7 +432,7 @@ test.describe.serial("mondayquest smoke", () => {
     // Voting stays open for members too.
     await member.goto("/");
     await expect(
-      member.getByRole("link", { name: "Cast your points" }),
+      member.getByRole("main").getByRole("link", { name: "Vote" }),
     ).toBeVisible();
 
     await admin.goto("/finished");
@@ -429,10 +461,12 @@ test.describe.serial("mondayquest smoke", () => {
       admin.getByRole("heading", { name: "Confirm the next game" }),
     ).toBeVisible();
 
-    // Doom carries one halved point but stays blocked by the group's two
-    // nopes, so Pixel is the pre-selected top eligible game.
+    // Doom carries one heat point (floor(3 / 2) from its love + ok round) but
+    // stays blocked by the group's two nopes, so Pixel is the pre-selected
+    // top eligible game.
     const doomRow = admin.locator("label").filter({ hasText: DOOM });
     const pixelRow = admin.locator("label").filter({ hasText: PIXEL });
+    await expect(doomRow).toContainText("+1 past");
     await expect(doomRow).toContainText("Blocked");
     await expect(doomRow.locator('input[type="radio"]')).not.toBeChecked();
     await expect(pixelRow.locator('input[type="radio"]')).toBeChecked();

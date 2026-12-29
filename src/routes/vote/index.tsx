@@ -81,7 +81,7 @@ function VotePage() {
               <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
                 Added this round
               </h2>
-              <div className="space-y-2">
+              <ul className="space-y-2">
                 {fresh.map((game) => (
                   <VotingGameRow
                     key={game.id}
@@ -90,7 +90,7 @@ function VotePage() {
                     maxScore={topScore}
                   />
                 ))}
-              </div>
+              </ul>
             </section>
           ) : null}
 
@@ -99,7 +99,7 @@ function VotePage() {
               <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
                 {fresh.length > 0 ? "The older backlog" : "The backlog"}
               </h2>
-              <div className="space-y-2">
+              <ul className="space-y-2">
                 {older.map((game) => (
                   <VotingGameRow
                     key={game.id}
@@ -108,7 +108,7 @@ function VotePage() {
                     maxScore={topScore}
                   />
                 ))}
-              </div>
+              </ul>
             </section>
           ) : null}
         </>

@@ -15,7 +15,7 @@ export interface VotingGameRowProps {
 // score bar, and the three vote actions. Pointy, not a poster.
 export function VotingGameRow({ game, lovesLeft, maxScore }: VotingGameRowProps) {
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 transition-colors hover:border-zinc-700">
+    <li className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 transition-colors hover:border-zinc-700">
       <Link
         to="/games/$id"
         params={{ id: game.id }}
@@ -64,6 +64,6 @@ export function VotingGameRow({ game, lovesLeft, maxScore }: VotingGameRowProps)
           flagCount={game.flagCount}
         />
       </div>
-    </div>
+    </li>
   );
 }
