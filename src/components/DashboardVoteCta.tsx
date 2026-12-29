@@ -6,9 +6,10 @@ export interface DashboardVoteCtaProps {
   prominent: boolean; // true when nothing is playing — the pick is urgent
 }
 
-// Entry point to the voting page. Prominence scales with how urgent the next
-// pick is: a big panel between games, a quiet link while a game is still
-// being played.
+// Entry point to the voting page. Prominence scales with urgency: a quiet
+// link while a game is being played, a panel between games — strongest for
+// members who haven't voted yet, since the vote is already running and their
+// points decide the next pick.
 export function DashboardVoteCta({ unspentPoints, prominent }: DashboardVoteCtaProps) {
   const budgetLine =
     unspentPoints > 0
@@ -30,14 +31,38 @@ export function DashboardVoteCta({ unspentPoints, prominent }: DashboardVoteCtaP
     );
   }
 
+  const border = unspentPoints === BUDGET_PER_ROUND ? "border-violet-500" : "border-violet-700/60";
+
   return (
-    <section className="rounded-xl border border-violet-700/60 bg-violet-500/10 p-5">
-      <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
-        We&apos;re between games — pick the next one
-      </h2>
-      <p className="mt-1 text-sm text-zinc-400">
-        Your points decide what the group plays next. {budgetLine}.
-      </p>
+    <section className={`rounded-xl border ${border} bg-violet-500/10 p-5`}>
+      {unspentPoints === BUDGET_PER_ROUND ? (
+        <>
+          <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
+            You haven&apos;t voted yet — pick the next game
+          </h2>
+          <p className="mt-1 text-sm text-zinc-400">
+            No game is on right now. Your points decide what the group plays next. {budgetLine}.
+          </p>
+        </>
+      ) : unspentPoints > 0 ? (
+        <>
+          <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
+            We&apos;re between games — pick the next one
+          </h2>
+          <p className="mt-1 text-sm text-zinc-400">
+            Your points decide what the group plays next. {budgetLine}.
+          </p>
+        </>
+      ) : (
+        <>
+          <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
+            We&apos;re between games — pick the next one
+          </h2>
+          <p className="mt-1 text-sm text-zinc-400">
+            All your points are cast. The admin picks and starts the next game when the group is ready.
+          </p>
+        </>
+      )}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Link
           to="/vote"

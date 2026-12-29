@@ -125,11 +125,8 @@ they are specified in `ARCHITECTURE.md` §3/§6.2.
   already playing…" error rather than relying on UI state — and the picked
   game's `backlog → playing` update is backed by the
   `games_single_playing_idx` partial unique index (migration 0006). Finishing
-  commits the guarded game finish **then** calls the idempotent round close:
-  a crash between them leaves a finished game with the round still open
-  (recoverable by the next finish or forced close). This is a deliberate
-  trade-off for the dual-driver port — there is no all-or-nothing transaction
-  spanning finish + close anymore (`ARCHITECTURE.md` §3.5 states it plainly).
+  a game is one guarded write (playing → finished) with no cross-statement
+  ordering at all — it never touches the round (`ARCHITECTURE.md` §3.5).
 - Game deletion includes dependent pitches. Storage objects are removed
   before the database rows, and the rows plus the media-byte counter
   decrement go in one atomic `runBatch`; a storage failure leaves the rows
@@ -229,7 +226,7 @@ Code: `src/server/entry.ts`, `src/server/rateLimit.ts`, `src/lib/rateLimit.ts`,
 | Setup bootstrap is lazy on the d1 driver | Public join/invite-lookup requests may trigger env-token validation and stale-row cleanup per isolate — never token generation, never file writes. `SETUP_INVITE_TOKEN` is the only d1 bootstrap path; there is no generated-token/file fallback like sqlite's `setup-invite.txt`. |
 | Nitro's 1 MiB request-body cap is not enforced on the Workers preset | Only same-origin (CSRF-passing) bodies reach parsing, so the exposed actor is an authenticated member (Tier 2). Zod length caps bound every field. Cross-origin large bodies still fail at the 403 CSRF check. |
 | Join links are consumed before the user INSERT (guarded statements, no interactive transaction) | A crash between the claim and the insert leaves the link marked used with no account; the joiner needs a new link. This is the safe direction — no partial user can be signed into. |
-| Game finish and round close are separate commits | A crash after the finish commits leaves a finished game with the round still open; the next finish or an admin forced close recovers it (`ARCHITECTURE.md` §3.5). |
+| Game finish is a single guarded write with no round interaction | A crash mid-finish simply leaves the game playing and the write retryable; the round stays open (the only close is the admin's forced one, `ARCHITECTURE.md` §3.2/§3.5). |
 | Generated setup tokens expire after 24 hours and bootstrap runs at boot (sqlite) | If setup sits idle past expiry, restart before any user joins to replace the token/file. On d1 there is no expiry concern for the env token, but losing it means re-creating the secret and redeploying. |
 | CSP permits inline scripts/styles | XSS injection requires member-supplied content, so with benevolent members this is Tier 2 (lower priority than the auth gate). Preserve output encoding as cheap hygiene; CSP relaxation is a deliberate, lower-priority decision. Nonce-based CSP is future work, not current protection. |
 | RAWG imports are best-effort | A game can exist without images. Check the sanitized operational log and RAWG connectivity/key rather than assuming import success. |

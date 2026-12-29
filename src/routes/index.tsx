@@ -41,7 +41,7 @@ function DashboardPage() {
               ? "Voting is closed — waiting for the admin to confirm the next game."
               : playing
                 ? "A game is on — the vote for what's next is already running."
-                : "No game is on right now."}
+                : "No game is on — voting for the next game is open."}
           </p>
           <p className="text-sm text-zinc-500">Signed in as {me.name}.</p>
         </div>

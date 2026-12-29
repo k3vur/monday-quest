@@ -16,8 +16,8 @@ import {
   users,
   vetoes,
 } from "../../src/server/db/schema";
-import { closeOpenRound } from "../../src/server/voting/rounds";
 import { saveMedia } from "../../src/server/media/store";
+import { castPointsFor } from "../../src/server/voting/service";
 import {
   createGameFor,
   deleteGameFor,
@@ -368,67 +368,51 @@ describe("createGameFor and updateGameFor", () => {
 });
 
 describe("finishGameFor", () => {
-  it("finishes a playing game with no game left playing and closes the open round into picking", async () => {
+  it("finishes a playing game and leaves the open round open for casting", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, { id: "g1", status: "playing", startedAt: atMinutes(0) });
+    seedGame(db, { id: "g2" });
     db.insert(rounds)
       .values({ id: "r1", status: "open", openedAt: atMinutes(0) })
       .run();
 
     const result = await finishGameFor(db, "g1");
-    expect(result).toEqual({ pickPending: true });
+    expect(result).toBeUndefined();
 
     const row = await db.select().from(games).where(eq(games.id, "g1")).get();
     expect(row?.status).toBe("finished");
     expect(row?.finishedAt).toBeInstanceOf(Date);
     expect(await db.select().from(games).where(eq(games.status, "playing")).all()).toEqual([]);
 
+    // Finishing no longer closes the round: the pick is frozen only by the
+    // admin's forced close, and casting continues in the meantime.
     const round = await db.select().from(rounds).where(eq(rounds.id, "r1")).get();
-    expect(round?.status).toBe("picking");
-    expect(round?.closedReason).toBe("finish");
-    expect(round?.closedAt).toBeInstanceOf(Date);
+    expect(round?.status).toBe("open");
+    expect(round?.closedReason).toBeNull();
+    expect(round?.closedAt).toBeNull();
+
+    // Casting still works on a backlog game in the still-open round.
+    const cast = await castPointsFor(db, "u2", "g2", 2);
+    expect(cast.unspentPoints).toBe(8);
+    const castRows = await db.select().from(casts).where(eq(casts.gameId, "g2")).all();
+    expect(castRows).toHaveLength(1);
+    expect(castRows[0]?.roundId).toBe("r1");
+    expect(castRows[0]?.status).toBe("active");
   });
 
-  it("commits the finish before closing the round, leaving the round recoverable on close failure", async () => {
+  it("finishes a playing game even when no round is open", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, { id: "g1", status: "playing" });
-    db.insert(rounds)
-      .values({ id: "r1", status: "open", openedAt: atMinutes(0) })
-      .run();
-    db.run(sql`
-      CREATE TRIGGER fail_round_close BEFORE UPDATE ON rounds
-      BEGIN SELECT RAISE(ABORT, 'close failed'); END
-    `);
 
-    // New ordering: the guarded game update is committed first. A close
-    // failure leaves the round open with a finished game (recoverable
-    // via forced close/pick), instead of the old rollback coupling that could
-    // strand a picking round with a still-playing game.
-    await expect(finishGameFor(db, "g1")).rejects.toThrow();
+    expect(await finishGameFor(db, "g1")).toBeUndefined();
     expect(await db.select().from(games).where(eq(games.id, "g1")).get()).toMatchObject({
       status: "finished",
     });
     expect((await db.select().from(games).where(eq(games.id, "g1")).get())?.finishedAt).toBeInstanceOf(
       Date,
     );
-    expect((await db.select().from(rounds).where(eq(rounds.id, "r1")).get())?.status).toBe("open");
-
-    db.run(sql`DROP TRIGGER fail_round_close`);
-    // The game is already finished (so a direct retry is rejected), but the
-    // idempotent round close recovers the pending pick.
-    await expect(finishGameFor(db, "g1")).rejects.toThrow(/only a playing game/i);
-    expect(await closeOpenRound(db, { reason: "finish" })).toEqual({ roundId: "r1" });
-    expect((await db.select().from(rounds).where(eq(rounds.id, "r1")).get())?.status).toBe("picking");
-  });
-
-  it("returns pickPending false when there is no open round to close", async () => {
-    const db = createTestDb();
-    seedUsers(db);
-    seedGame(db, { id: "g1", status: "playing" });
-
-    expect(await finishGameFor(db, "g1")).toEqual({ pickPending: false });
     expect(await db.select().from(rounds).all()).toHaveLength(0);
   });
 

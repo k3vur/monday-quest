@@ -49,8 +49,8 @@ describe("games concurrency guards", () => {
     expect((await db.select().from(games).where(eq(games.id, "g1")).get())?.status).toBe(
       "finished",
     );
-    expect((await db.select().from(rounds).where(eq(rounds.id, "r1")).get())?.status).toBe(
-      "picking",
-    );
+    // Finishing no longer closes the round: it stays open for casting until
+    // the admin's forced close freezes the pick.
+    expect((await db.select().from(rounds).where(eq(rounds.id, "r1")).get())?.status).toBe("open");
   });
 });

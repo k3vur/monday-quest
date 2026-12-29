@@ -35,7 +35,7 @@ export function GamesLifecycleActions({ gameId, status }: GamesLifecycleActionsP
         <div className="space-y-1">
           <p className="text-sm font-semibold text-zinc-200">Finished this game?</p>
           <p className="text-xs text-zinc-500">
-            Finishing closes the vote and opens the pick for the next game.
+            Finishing keeps the vote open — cast your points for the next game.
           </p>
         </div>
         <button

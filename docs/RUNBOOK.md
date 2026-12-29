@@ -123,7 +123,7 @@ cookies for that member.
 
 | Route | Purpose |
 |-------|---------|
-| `/` | Dashboard: current game, next-pick panel, round state |
+| `/` | Dashboard: current game, voting CTA / pick-pending panel, round state |
 | `/backlog` | Backlog list with casting and nope toggles |
 | `/games/new` | Add a game (RAWG search + manual form) |
 | `/games/$id` | Game detail: pitches, trailer, screenshots, voting |
@@ -176,7 +176,7 @@ endpoints. Defined in `src/server/<domain>/fns.ts`:
 | `createGame` | games | POST | session | game form + optional numeric `rawgId` → `{ id }`; RAWG import is best-effort |
 | `updateGame` | games | POST | session | `{ id, ...form }` |
 | `deleteGame` | games | POST | admin | `{ id }` (also deletes pitches and media; storage objects removed first, rows + media-byte decrement in one batch) |
-| `finishGame` | games | POST | session | `{ gameId }` (playing → finished; then the idempotent round close — see ARCHITECTURE.md §3.5 for the ordering trade-off) |
+| `finishGame` | games | POST | session | `{ gameId }` → `{}` (playing → finished; the vote stays open — no round close) |
 | `addPitch` | games | POST | session | `{ gameId, text }` (one per member per game, not the creator) |
 | `editPitch` | games | POST | session | `{ id, text }` (own pitch) |
 | `deletePitch` | games | POST | session | `{ id }` (own pitch or admin) |

@@ -23,7 +23,6 @@ import {
 } from "../media/service.ts";
 import { deleteMediaObjects } from "../media/store.ts";
 import { isBlocked } from "../voting/engine.ts";
-import { closeOpenRound } from "../voting/rounds.ts";
 import { mediaThumbUrl } from "../voting/service.ts";
 
 export type GameRow = typeof games.$inferSelect;
@@ -49,10 +48,6 @@ export interface CreateGameOptions {
     userId: string,
     rawgId: number,
   ) => Promise<{ added: number }>;
-}
-
-export interface FinishGameResult {
-  pickPending: boolean;
 }
 
 async function buildSummaries(
@@ -306,10 +301,7 @@ export async function deleteGameFor(
   await runBatch(db, statements);
 }
 
-export async function finishGameFor(
-  db: DB,
-  gameId: string,
-): Promise<FinishGameResult> {
+export async function finishGameFor(db: DB, gameId: string): Promise<void> {
   const now = new Date();
   const updated = await db
     .update(games)
@@ -321,15 +313,6 @@ export async function finishGameFor(
     if (!game) throw new Error("Game not found.");
     throw new Error("Only a playing game can be finished.");
   }
-
-  // Ordering trade-off: the guarded game update wins a double-finish race and
-  // is committed before the round closes. A crash after it leaves a finished
-  // game with the round still open, recoverable by the next pick/finish (an
-  // admin forced close or the next lifecycle action closes it). The old order
-  // could roll back the finish and strand a round in 'picking' with a
-  // still-playing game. closeOpenRound is idempotent, so call it always.
-  const closed = await closeOpenRound(db, { reason: "finish" });
-  return { pickPending: closed.roundId !== null };
 }
 
 export async function addPitchFor(

@@ -368,14 +368,38 @@ test.describe.serial("mondayquest smoke", () => {
     ).toHaveCount(0);
 
     await admin.getByRole("button", { name: "Finish game" }).click();
+    // Finishing keeps the round open — the dashboard shows the open-vote
+    // state. Carried-over casts don't count against the fresh round's
+    // budget, so the prominent CTA uses the haven't-voted variant.
+    await expect(
+      admin.getByText("No game is on — voting for the next game is open."),
+    ).toBeVisible();
+    await expect(
+      admin.getByRole("heading", { name: "You haven't voted yet — pick the next game" }),
+    ).toBeVisible();
+    await expect(
+      admin.getByText(
+        "No game is on right now. Your points decide what the group plays next. 10 of 10 points left to cast.",
+      ),
+    ).toBeVisible();
+    await expect(
+      admin.getByRole("link", { name: "Cast your points" }),
+    ).toBeVisible();
+    await expect(
+      admin.getByRole("link", { name: "Swipe the backlog" }),
+    ).toBeVisible();
+    // No pick is pending yet — only the admin's forced close freezes the round.
     await expect(
       admin.getByText("Vote closed — waiting for the admin to confirm the next game."),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(
       admin.getByRole("button", { name: "Pick & start playing" }),
-    ).toBeVisible();
+    ).toHaveCount(0);
+
+    // Voting stays open for members too.
+    await member.goto("/");
     await expect(
-      admin.getByRole("heading", { name: "Confirm the next game" }),
+      member.getByText("No game is on — voting for the next game is open."),
     ).toBeVisible();
 
     await admin.goto("/finished");
@@ -387,9 +411,15 @@ test.describe.serial("mondayquest smoke", () => {
     await expect(finishedRow).toBeVisible();
     await expect(finishedRow).toContainText(/Played \d{4}-\d{2}-\d{2} → \d{4}-\d{2}-\d{2}/);
 
+    // The admin freezes the still-open round into a pending pick.
     await admin.goto("/");
+    admin.once("dialog", (dialog) => dialog.accept());
+    await admin.getByRole("button", { name: "Pick now" }).click();
     await expect(
-      admin.getByText("Voting is closed — waiting for the admin to confirm the next game."),
+      admin.getByText("Vote closed — waiting for the admin to confirm the next game."),
+    ).toBeVisible();
+    await expect(
+      admin.getByRole("button", { name: "Pick & start playing" }),
     ).toBeVisible();
     await expect(
       admin.getByRole("heading", { name: "Frozen standings" }),
@@ -398,11 +428,33 @@ test.describe.serial("mondayquest smoke", () => {
       admin.getByRole("heading", { name: "Confirm the next game" }),
     ).toBeVisible();
 
+    // Doom carries one halved point but stays blocked by the group's two
+    // nopes, so Pixel is the pre-selected top eligible game.
+    const doomRow = admin.locator("label").filter({ hasText: DOOM });
+    const pixelRow = admin.locator("label").filter({ hasText: PIXEL });
+    await expect(doomRow).toContainText("Blocked");
+    await expect(doomRow.locator('input[type="radio"]')).not.toBeChecked();
+    await expect(pixelRow.locator('input[type="radio"]')).toBeChecked();
+    await expect(pixelRow).toContainText("Top eligible");
+
     await member.goto("/");
     await expect(
       member.getByText("Vote closed — waiting for the admin to confirm the next game."),
     ).toBeVisible();
     await expect(member.getByText("The admin will confirm the next game.")).toBeVisible();
+
+    await admin.getByRole("button", { name: "Pick & start playing" }).click();
+    await admin.waitForURL("/");
+    // The confirmed pick starts playing immediately: the dashboard shows the
+    // playing card with the finish action instead of a start button.
+    await expect(admin.getByText("Now playing")).toBeVisible();
+    await expect(admin.locator("article").filter({ hasText: PIXEL })).toBeVisible();
+    await expect(
+      admin.getByRole("button", { name: "Start playing" }),
+    ).toHaveCount(0);
+    await expect(
+      admin.getByRole("button", { name: "Finish game" }),
+    ).toBeVisible();
   });
 
   test("logout revokes old cookies and a reserved re-invite restores the member", async ({

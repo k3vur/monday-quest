@@ -30,12 +30,12 @@ games is silently lost while new releases dominate by hype.
 - There is exactly **one vote, always running**: the vote for the *next* game.
   A voting round opens fresh as soon as a pick is made, and everyone gets a
   points budget to distribute over backlog games, changeable anytime.
-- **Picking is tied to the lifecycle, not to a separate poll:** when the
-  current game is marked finished, the round closes automatically and voting
-  freezes. The admin then confirms the next game on a **pick screen** that
-  shows the final standings with the **most-voted eligible game
+- **Picking is admin-triggered, not tied to a lifecycle event:** the round's
+  only close is the admin's **"Pick now"**, which freezes voting into a pick
+  screen that shows the final standings with the **most-voted eligible game
   pre-selected** — one click accepts the group's vote, or the admin can
-  override with any other backlog game.
+  override with any other backlog game. Finishing a game does not close
+  anything; the vote keeps running.
 - **Backlog memory:** when a round closes, points on non-winning games carry
   into the next round **halved**. Games people keep voting on stay warm;
   unloved games cool off and quietly leave the conversation. Nobody ever has
@@ -69,7 +69,7 @@ toggle frameworks (ship dark-only, see §7).
 
 | Topic        | Decision |
 |--------------|----------|
-| Voting model | One always-open round per playthrough; fresh points budget per round; non-winning votes halve into the next round; close on finish, admin confirms the pick with the top game pre-selected |
+| Voting model | One always-open round per playthrough; fresh points budget per round; non-winning votes halve into the next round; the only close is the admin's forced "Pick now", then the admin confirms the pick with the top game pre-selected |
 | Nope flags   | Max 2 active per member; ≥2 flags block a game from winning; visible with names |
 | Stack        | TanStack Start (TypeScript, file-based routes, server functions, Nitro) |
 | Database     | Dual driver via env `DB_DRIVER`: better-sqlite3 + Drizzle for local dev, tests, and e2e (single file `data/app.db`), Cloudflare D1 (binding `DB`) for Workers; both expose the same async Drizzle surface, `runBatch` for atomic multi-statement writes |
@@ -103,9 +103,9 @@ backlog ──(confirm pick: starts the game)──▶ playing ──(finish)─
   picking the next game."), backed by the `games_single_playing_idx` partial
   unique index (migration 0006) on the game write — and not merely by the
   UI.
-- After `finishGame` no game is playing until the admin confirms the pick;
-  the round stays in `picking` (casting disabled) for that window — voting
-  for the next round is paused between finish and pick-confirm.
+- After `finishGame` no game is playing until the admin confirms the pick —
+  but the round stays **open**: "between games" means the vote keeps
+  running, not that casting is paused.
 - `finished` games never re-enter the backlog (v1; replay is a non-goal).
 - Point casting and flagging only apply to `backlog` games.
 
@@ -119,20 +119,22 @@ round's **close** and the **pick** are two separate steps:
 
 - **Open:** members distribute points over backlog games (§3.4). Casting is
   allowed only while a round is open.
-- **Close, automatic:** triggered by `finishGame` (§3.5). Closing only
-  **freezes** the round: scores are snapshotted to `standingsJson` (per game:
-  score and flag count, sorted by score desc, ties by earlier `createdAt`),
-  and the round enters status `picking`. No points change yet, casting is
+- **Close, forced (the only close):** an admin presses **"Pick now"** at any
+  time — used when the current game drags or the group wants to switch
+  mid-playthrough. Closing only **freezes** the round: scores are
+  snapshotted to `standingsJson` (per game: score and flag count, sorted by
+  score desc, ties by earlier `createdAt`), and the round enters status
+  `picking` with `closedReason = "forced"`. No points change yet, casting is
   disabled. The close is `closeOpenRound(db, { reason, triggeredBy? })` — an
   idempotent freeze-then-snapshot close: the guarded status flip (one
   UPDATE ... WHERE status='open') blocks concurrent casting, so the snapshot
-  reads that follow are stable. A finish always closes an open round; there
-  is no skip condition.
-- **Close, forced:** an admin may press **"Pick now"** at any time — same
-  freeze (`closedReason = "forced"`). Used when the current game drags or the
-  group wants to switch mid-playthrough. A forced close while a game is
-  playing still freezes the round into `picking`, but the pick confirm is
-  rejected until the current game finishes (see the confirm guard below).
+  reads that follow are stable. A forced close while a game is playing still
+  freezes the round into `picking`, but the pick confirm is rejected until
+  the current game finishes (see the confirm guard below).
+- **A finish does not close the round:** `finishGame` never touches the
+  round. After a finish the round stays open, casting continues, and the
+  dashboard emphasizes voting — strongest for members who haven't cast
+  anything this round (§7).
 - **Picking:** the pick screen shows the frozen standings to everyone; the
   admin sees them as a selectable list with the **top-scored eligible game
   pre-selected** (eligible = flag count < `NOPE_BLOCK_THRESHOLD`). One click
@@ -196,16 +198,9 @@ round's **close** and the **pick** are two separate steps:
 ### 3.5 Status transitions & roles
 
 - `finishGame(gameId)` — playing → finished, sets `finishedAt`. Any member.
-  The guarded game finish commits **before** the round close, which then
-  runs idempotently via `closeOpenRound({ reason: "finish" })` and enters
-  `picking` (§3.2) — a finish always closes an open round; there is no skip
-  condition. Returns `{ pickPending }` (true when this finish closed an open
-  round into `picking`; false when a forced close had already frozen it).
-  **Atomicity trade-off:** there is no all-or-nothing transaction spanning
-  finish + close. A crash after the finish commits leaves a finished game
-  with the round still open — recoverable, because the next finish or an
-  admin forced close closes it (and the old ordering could instead strand a
-  `picking` round behind a still-playing game after a rollback).
+  A single guarded write that never touches the round (the round stays open,
+  §3.2); returns `{}`. A crash mid-finish simply leaves the game playing —
+  the write is retryable.
 - **Member** (everyone): add/edit games (open to all), import RAWG images when
   adding a game, delete their own imported media, add/edit/delete their own
   pitch on games they did not suggest, cast/revoke points, flag/unflag,
@@ -437,6 +432,8 @@ Notes:
   `carried` stays true) and re-pointed to the new round id; fresh casts in
   the new round are new rows. Between close and confirmation, points are
   frozen and casting is disabled.
+- `closedReason` keeps `"finish"` in its enum for legacy rows, but only
+  `"forced"` is ever written now — the close is always the admin's (§3.2).
 - `swipes` feed the swipe deck (§7): the deck is backlog games the user has
   not swiped yet, newest first. Likes never vote by themselves.
 - `pitches` are member pitches, distinct from the suggester's `games.pitch`:
@@ -641,12 +638,12 @@ my own flag state shows as a toggleable "Nope" button on game cards.
 
 | Route | Purpose |
 |-------|---------|
-| `/` | **Dashboard**: current `playing` game card (with the Finish button and a "copy cover image" button) — after a pick is confirmed the picked game simply is the playing card; when a pick is pending, a banner "vote closed — waiting for the admin to confirm the next game" plus the frozen standings and (admin) the pick panel; otherwise a voting CTA whose prominence scales with state (big "Cast your points" panel between games, quiet link with remaining budget while a game is playing) and a live top-5 standings preview linking to `/backlog`. |
-| `/vote` | **Active casting page** for the always-open round: the full backlog grid with cast/revoke steppers (±1, with a "cast 3" shortcut) and nope toggles, in the canonical two-tier order ("Added this round" / "The older backlog"); header "closes when we finish `<playing game>`" or, when idle, "we're between games"; admin-only "Pick now" button (with confirm). Cards have an inline trailer toggle and a RAWG link. During `picking` the page shows a closed notice linking back to `/`. |
+| `/` | **Dashboard**: current `playing` game card (with the Finish button and a "copy cover image" button) — after a pick is confirmed the picked game simply is the playing card; when a pick is pending (**only after a forced close**), a banner "vote closed — waiting for the admin to confirm the next game" plus the frozen standings and (admin) the pick panel; otherwise a voting CTA whose prominence scales with state: while a game is playing, a quiet link with remaining budget; between games, a prominent panel — strongest for members who haven't cast anything this round (`unspentPoints === BUDGET_PER_ROUND`, heading "You haven't voted yet — pick the next game"), standard while points remain, calm once all points are cast — plus a live top-5 standings preview linking to `/backlog`. |
+| `/vote` | **Active casting page** for the always-open round: the full backlog grid with cast/revoke steppers (±1, with a "cast 3" shortcut) and nope toggles, in the canonical two-tier order ("Added this round" / "The older backlog"); header "vote for the next game while we play `<playing game>`" or, when idle, "we're between games"; admin-only "Pick now" button (with confirm). Cards have an inline trailer toggle and a RAWG link. During `picking` the page shows a closed notice linking back to `/`. |
 | `/backlog` | **Scores** — read-only scoreboard: rank, cover, title, score bar, added date, my points, flag counts; two-tier order like `/vote`; **no casting UI** (a "Cast points" button links to `/vote"). Also the anchor for the dashboard's "All scores" link. |
 | `/games/new`, `/games/$id/edit` | Create is **RAWG-only**: search, pick a match — the results list is replaced in the same card by a selected-game panel (cover, title, "← Change selection" link) holding the optional pitch and the save button; typing a new query also returns to the results. The match's title, `rawgId` and `rawgSlug` are submitted and cover + screenshots are imported; no title/trailer fields at add time. Edit form: title*, pitch (textarea), trailer URL; no manual upload zone. |
 | `/games/$id` | **Pitch page**: title, status badge, trailer embed, screenshot gallery (lightbox optional, thumbs → full file), pitch text, cast/revoke stepper, nope toggle, score, "who cast points here" list (name + points). |
-| `/next` | **The vote for the next game** (the always-open round): ranked voted backlog games with score bars and cast steppers; blocked games with badge; header "closes when we finish `<playing game>`" or, when idle, "we're between games — points count toward the next pick"; admin-only "Pick now" button (with confirm). **Picking state** (after close): everyone sees the frozen standings with scores and flags; admins see a selectable list with the top eligible game pre-selected (blocked games selectable but warned) and a "Confirm next game" button. |
+| `/next` | **The vote for the next game** (the always-open round): ranked voted backlog games with score bars and cast steppers; blocked games with badge; header "vote for the next game while we play `<playing game>`" or, when idle, "we're between games — points count toward the next pick"; admin-only "Pick now" button (with confirm). **Picking state** (after close): everyone sees the frozen standings with scores and flags; admins see a selectable list with the top eligible game pre-selected (blocked games selectable but warned) and a "Confirm next game" button. |
 | `/swipe` | **Tinder mode**: full-screen card per unswiped backlog game — cover/screenshots (tap-through gallery), trailer embed (click-to-play), title (links to the detail page), RAWG details link, pitch, current score — in the canonical two-tier order. Right swipe (or → / like button) = like, left = pass; mobile touch-drag and arrow keys. Progress counter ("7 / 23"). **End of deck — or "Done" anytime — shows a review screen of liked games** with a cast stepper each and my remaining budget; assigning points uses the normal cast rules. Liking alone never votes. Empty deck → "you've seen every backlog game" + "Start over" (clears my swipes). |
 | `/finished` | List of finished games with dates played and days spent per game. Header stats: games finished, total playing days (Σ finished−startedAt, where `startedAt` is the pick confirmation). |
 | `/settings` | My name (editable), logout. Admin: member list, invite + reserved re-invite management (create → copyable link, used/expired state, clear expired). |
@@ -709,11 +706,11 @@ per-process token buckets on sqlite and durable fixed windows in the
 | `resetMySwipes` | voting | `{}` → `{}` (clears my swipes) |
 | `pickNow` | voting | `{}` (**admin**) → `{}` (forced close into picking, §3.2) |
 | `confirmPick` | voting | `{ gameId }` (**admin**) → `{ winnerGameId }` (any backlog game; performs the §3.2 confirm: start the game, consume, halve, new round; rejected while a game is playing) |
-| `finishGame` | games | `{ gameId }` → `{ pickPending: boolean }` (playing → finished; always closes an open round into picking, §3.5) |
+| `finishGame` | games | `{ gameId }` → `{}` (playing → finished; the round stays open — no round close, §3.5) |
 
 Voting logic lives in `src/server/voting/engine.ts` (pure functions, fully
 unit-tested — see §11); round-close and status-transition logic lives in
-`src/server/voting/rounds.ts`; game functions call into them.
+`src/server/voting/rounds.ts`.
 
 ---
 
@@ -838,8 +835,8 @@ in `tests/`). Key cases:
   (3rd flag rejected); block threshold.
 - **Round close & pick (`rounds.ts`):** close freezes casts and snapshots
   standings (score + flag count, sorted, ties by earlier `createdAt`);
-  casting rejected while `picking`; a finish always closes an open round;
-  **confirmPick:** rejected while a game is playing; pre-selection = top
+  casting rejected while `picking`; a finish leaves an open round open
+  (casting continues); **confirmPick:** rejected while a game is playing; pre-selection = top
   eligible game; any backlog game pickable (blocked
   allowed); picked game's casts `consumed`; others halved with `floor`
   (odd values, 1→0 deletion); carried rows re-pointed to the new round and
@@ -1135,11 +1132,10 @@ source:
   guarded (additionally requiring that no game is playing), then applies
   consume/halve/delete plus the game-start update in one batch. Concurrency
   tests: `tests/voting/concurrency.test.ts`.
-- Games/media: create/finish use guarded writes; `finishGameFor`
-  commits the guarded game finish **then** calls the
-  idempotent close — a crash between them leaves a finished game with the
-  round still open (recoverable; the old all-or-nothing transaction is gone,
-  see §3.5). `deleteGameFor` removes storage objects first, then one batch
+- Games/media: create/finish use guarded writes; `finishGameFor` is a
+  single guarded write (playing → finished) with no round interaction — the
+  round stays open after a finish (see §3.5). `deleteGameFor` removes
+  storage objects first, then one batch
   for rows + media-byte decrement.
 - Media store (`src/server/media/store.ts`): Sharp is gone; RAWG images are
   stored as original bytes — R2 (`MEDIA` binding, key `<gameId>/<filename>`,
