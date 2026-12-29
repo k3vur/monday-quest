@@ -319,13 +319,20 @@ while they contain valid links.
 - **E2E port conflict** — Playwright uses fixed port 4173; stop anything
   listening there before `pnpm test:e2e`.
 - **Voting reset rollout (ok/love model)** — the ok/love voting change
-  (votes table, `games.heat`) shipped against a **reset** database: remote
-  D1 was wiped (all tables incl. `d1_migrations`), CI re-applied every
-  migration, and the first admin re-joined via the `SETUP_INVITE_TOKEN`
-  link (secret re-added first if it had been deleted — CF-DEPLOY.md §3;
-  delete it again after joining). No data was migrated. Between the wipe
-  and the new worker deploying, the old worker errors on every request —
-  accepted, there was nothing to serve.
+  (votes table, `games.heat`) ships against a **reset** database — no data
+  was migrated. Do the steps in this order:
+  1. Wipe remote D1 — drop all tables **including `d1_migrations`** (or
+     recreate the database). Wipe **before** pushing, never after: wiping
+     after the new worker deployed removes the tables it is serving.
+  2. Ensure the `SETUP_INVITE_TOKEN` GitHub secret exists (re-add a fresh
+     `openssl rand -hex 24` value if it was deleted after the first admin
+     joined — CF-DEPLOY.md §3).
+  3. Push `main`: CI re-applies every migration to the empty D1 and deploys
+     the new worker. Between the wipe and the deploy landing, the old
+     worker errors on every request — accepted, there is nothing to serve.
+  4. Open `https://<worker-host>/join/<SETUP_INVITE_TOKEN value>`, join as
+     first admin, then delete the secret and push again (CF-DEPLOY.md §3);
+     invite the group from `/settings`.
 - Logs: Workers — `pnpm exec cf observability tail --worker mondayquest`
   (observability is enabled in `wrangler.jsonc`); local node server —
   stdout/stderr. Setup, admin-recovery, and demo tokens must never appear there.

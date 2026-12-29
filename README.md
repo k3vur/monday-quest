@@ -5,16 +5,17 @@ that finishes a game every few
 sessions and needs to pick the next one without losing its backlog to whatever
 is hyped this week. Everybody can add games with a pitch, a YouTube trailer and
 RAWG-imported screenshots. There is exactly one vote — always running — for the
-next game: each member gets a fresh budget of 10 points per round to spread over
-backlog games and can change their mind anytime. When the current game is marked
-finished the round freezes, and the admin confirms the next game on a pick screen
-that shows the final standings with the most-voted eligible game pre-selected —
-one click accepts the group's vote, or the admin can deliberately override.
-Non-winning votes carry over halved, so games people keep voting on stay warm
-while unloved ones quietly cool off. Members can nope-flag up to two games each
-(name-visible, two flags block pre-selection), and a Tinder-style swipe mode
-helps digest a long backlog — like games without committing points, then assign
-points to what you liked at the end.
+next game: each member marks backlog games **Ok** (unlimited, worth 1) or
+**Love** (two per round, worth 2 each) and can change their mind anytime.
+When the group is ready the admin closes the round and confirms the next
+game on a pick screen that shows the final standings with the top-scored
+eligible game pre-selected — one click accepts the group's vote, or the
+admin can deliberately override. Non-winning games keep half their score as
+warmth ("heat") into the next round, so games people keep voting on stay
+warm while unloved ones quietly cool off. Members can nope-flag up to two
+games each (name-visible, two flags block pre-selection), and a Tinder-style
+swipe mode helps digest a long backlog — like games without voting, then ok
+or love the ones you liked at the end.
 
 ## Features
 
@@ -27,18 +28,18 @@ points to what you liked at the end.
   supported.
 - **Pitches** — the suggester pitches their game, and every other member can
   add their own pitch; all pitches show on the game page with names attached.
-- **One always-open vote** — 10-point budget per round, 5-point cap per game,
-  cast/revoke anytime while the round is open.
-- **Lifecycle-tied picks** — finishing the playing game closes voting; the admin
-  confirms the next game with the top eligible game pre-selected, or overrides
-  with any backlog game.
-- **Carry-over memory** — points on non-winning games halve into the next round.
+- **One always-open vote** — mark each backlog game ok (unlimited, +1) or
+  love (2 per round, +2); change votes anytime while the round is open.
+- **Lifecycle-tied picks** — the admin's "Pick now" closes voting; the pick
+  screen pre-selects the top eligible game, or overrides with any backlog
+  game. Finishing a game keeps the vote open.
+- **Heat** — non-winning games keep half their frozen score as warmth into
+  the next round and fade over rounds (`+N past` on every score).
 - **Nope flags** — up to 2 per member; 2+ flags block a game from pre-selection
   (admins can still override deliberately). Flaggers' names are visible.
 - **Swipe mode** — swipe through backlog games with screenshots and trailers,
-  then assign points to your likes from the same budget.
-- **Finished history** — finished games with dates played, per-game star
-  ratings, and group stats.
+  then ok or love your picks from the review screen.
+- **Finished history** — finished games with dates played and group stats.
 - **Invite-only auth** — single-use invite links (7-day expiry), reserved
   re-invites for existing members, and revocable 30-day signed session cookies.
   The first user becomes admin.
