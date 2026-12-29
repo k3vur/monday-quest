@@ -320,7 +320,7 @@ test.describe.serial("mondayquest smoke", () => {
     admin.once("dialog", (dialog) => dialog.accept());
     await admin.getByRole("button", { name: "Pick now" }).click();
     await expect(
-      admin.getByText("Voting is closed — waiting for the admin to confirm the next game."),
+      admin.getByText("Vote closed — waiting for the admin to confirm the next game."),
     ).toBeVisible();
 
     const standings = admin.locator("section").filter({ hasText: "Frozen standings" });
