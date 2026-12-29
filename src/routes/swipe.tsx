@@ -92,7 +92,7 @@ function SwipePage() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [session.phase, handleSwipe]);
 
-  const refreshBudget = useCallback(() => {
+  const refreshRound = useCallback(() => {
     void router.invalidate();
   }, [router]);
 
@@ -181,7 +181,7 @@ function SwipePage() {
         liked={session.liked}
         ranked={data.ranked}
         lovesLeft={data.lovesLeft}
-        onRefresh={refreshBudget}
+        onRefresh={refreshRound}
       />
     );
   }

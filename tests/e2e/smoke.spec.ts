@@ -230,6 +230,7 @@ test.describe.serial("mondayquest smoke", () => {
     await expect(admin.locator('img[alt="Game screenshot"]')).toHaveCount(0);
 
     await admin.goto("/backlog");
+    await expect(admin.getByText("Loves left")).toBeVisible();
     const auroraCard = backlogCard(admin, AURORA);
     await expect(auroraCard).toBeVisible();
     // The scores page is read-only: voting lives on the vote page.
@@ -348,6 +349,7 @@ test.describe.serial("mondayquest smoke", () => {
 
   test("admin forces the pick; member waits; admin confirms the top eligible game", async () => {
     await admin.goto("/");
+    await expect(admin.getByRole("link", { name: "+ Add game" })).toBeVisible();
     admin.once("dialog", (dialog) => dialog.accept());
     await admin.getByRole("button", { name: "Pick now" }).click();
     await expect(
@@ -408,7 +410,7 @@ test.describe.serial("mondayquest smoke", () => {
     // state. The closed round's votes were deleted at the pick confirm, so
     // loves are fresh and the prominent CTA uses the haven't-voted variant.
     await expect(
-      admin.getByRole("heading", { name: "You haven't used your loves yet — pick your two favorites" }),
+      admin.getByRole("heading", { name: "You haven't used your loves yet — pick your 2 favorites" }),
     ).toBeVisible();
     await expect(
       admin.getByText(

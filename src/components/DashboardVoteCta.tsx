@@ -14,7 +14,7 @@ export function DashboardVoteCta({ lovesLeft, prominent }: DashboardVoteCtaProps
   const lovesLine =
     lovesLeft > 0
       ? `${lovesLeft} of ${LOVE_LIMIT} loves left — oks are unlimited`
-      : `Both loves used — oks are open`;
+      : `All ${LOVE_LIMIT} loves used — oks are open`;
 
   if (!prominent) {
     return (
@@ -38,7 +38,7 @@ export function DashboardVoteCta({ lovesLeft, prominent }: DashboardVoteCtaProps
       {lovesLeft === LOVE_LIMIT ? (
         <>
           <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
-            You haven&apos;t used your loves yet — pick your two favorites
+            You haven&apos;t used your loves yet — pick your {LOVE_LIMIT} favorites
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
             No game is on right now. Your loves decide what the group plays next. {lovesLine}.
@@ -59,7 +59,7 @@ export function DashboardVoteCta({ lovesLeft, prominent }: DashboardVoteCtaProps
             We&apos;re between games — pick the next one
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Both loves are used. The admin picks and starts the next game when the group is ready.
+            All {LOVE_LIMIT} loves are used. The admin picks and starts the next game when the group is ready.
           </p>
         </>
       )}

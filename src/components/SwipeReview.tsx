@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { LOVE_LIMIT } from "../lib/config";
 import type { GameSummary, SwipeCard } from "../lib/types";
 import { mergeLikedCards } from "./SwipeSession";
+import { VotingBreakdownBadge } from "./VotingBreakdownBadge";
 import { VotingVoteControls } from "./VotingVoteControls";
 
 export interface SwipeReviewProps {
@@ -72,9 +73,11 @@ export function SwipeReview({
                   >
                     {card.title}
                   </Link>
-                  <p className="mt-0.5 text-xs text-zinc-500">
-                    {card.score} {card.score === 1 ? "point" : "points"} from the group
-                    {card.heat > 0 ? ` · +${card.heat} past` : ""}
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-500">
+                    <span>
+                      {card.score} {card.score === 1 ? "point" : "points"} from the group
+                    </span>
+                    <VotingBreakdownBadge loves={card.loves} oks={card.oks} heat={card.heat} />
                   </p>
                   {card.blocked ? (
                     <span className="mt-1 inline-flex rounded-full border border-red-700 bg-red-950/70 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-red-300">

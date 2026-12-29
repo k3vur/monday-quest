@@ -22,7 +22,7 @@ function HowVotingWorksPage() {
 
       <ul className="list-disc space-y-2.5 pl-5 text-sm text-zinc-300 marker:text-zinc-500">
         <li>
-          {`You get ${LOVE_LIMIT} loves per round, each worth ${LOVE_WEIGHT} points — they are the real signal. Pick the two games you most want to play.`}
+          {`You get ${LOVE_LIMIT} loves per round, each worth ${LOVE_WEIGHT} points — they are the real signal. Pick the ${LOVE_LIMIT} games you most want to play.`}
         </li>
         <li>
           Ok votes are unlimited and worth 1 point each. They are the tie-breaker: a game everyone

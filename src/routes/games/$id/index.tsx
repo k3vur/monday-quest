@@ -8,6 +8,7 @@ import { rawgGameUrl } from "../../../lib/rawg";
 import { LOVE_LIMIT } from "../../../lib/config";
 import { VotingVoteControls } from "../../../components/VotingVoteControls";
 import { VotingNopeToggle } from "../../../components/VotingNopeToggle";
+import { VotingBreakdownBadge } from "../../../components/VotingBreakdownBadge";
 import { VotingScoreBar } from "../../../components/VotingScoreBar";
 import { getMe } from "../../../server/auth/fns";
 import { getGame } from "../../../server/games/fns";
@@ -97,9 +98,12 @@ function GameDetailPage() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
               <h2 className="text-sm font-semibold text-zinc-200">Vote for this game</h2>
-              <p className="text-xs text-zinc-500">
-                {game.score} {game.score === 1 ? "point" : "points"} from the group
-                {game.heat > 0 ? ` · +${game.heat} past` : ""} · {me.lovesLeft} of {LOVE_LIMIT} loves left
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-500">
+                <span>
+                  {game.score} {game.score === 1 ? "point" : "points"} from the group
+                </span>
+                <VotingBreakdownBadge loves={game.loves} oks={game.oks} heat={game.heat} />
+                <span>{me.lovesLeft} of {LOVE_LIMIT} loves left</span>
               </p>
             </div>
             <VotingNopeToggle gameId={game.id} myFlag={game.myFlag} flagCount={game.flagCount} />

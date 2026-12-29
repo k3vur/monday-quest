@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { splitVotingTiers } from "../../components/VotingOrder";
+import { hasNoVotes } from "../../components/VoteEmptyState";
 import { VotingGameRow } from "../../components/VotingGameRow";
 import { LOVE_LIMIT } from "../../lib/config";
 import { getRound } from "../../server/voting/fns";
@@ -19,7 +20,7 @@ function VotePage() {
   const cutoffMs = Date.parse(round.round.openedAt);
   const { fresh, older } = splitVotingTiers(round.ranked, cutoffMs);
   const topScore = round.ranked.reduce((max, game) => Math.max(max, game.score), 0);
-  const nobodyVoted = round.ranked.length > 0 && round.ranked.every((game) => game.score === 0);
+  const nobodyVoted = hasNoVotes(round.ranked);
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">

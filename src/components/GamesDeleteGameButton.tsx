@@ -16,7 +16,7 @@ export function GamesDeleteGameButton({ gameId, title }: GamesDeleteGameButtonPr
   async function remove() {
     if (pending) return;
     const confirmed = window.confirm(
-      `Delete "${title}" for everyone? Its casts, flags, swipes and screenshots will be removed.`,
+      `Delete "${title}" for everyone? Its votes, flags, swipes and screenshots will be removed.`,
     );
     if (!confirmed) return;
     setPending(true);
