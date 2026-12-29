@@ -4,26 +4,15 @@ import type { GameSummary } from "../lib/types";
 import { rawgGameUrl } from "../lib/rawg";
 import { GamesStatusBadge } from "./GamesStatusBadge";
 import { MediaTrailerEmbed } from "./MediaTrailerEmbed";
-import { VotingNopeToggle } from "./VotingNopeToggle";
+import { VotingBreakdownBadge } from "./VotingBreakdownBadge";
 import { VotingScoreBar } from "./VotingScoreBar";
-import { VotingVoteControls } from "./VotingVoteControls";
 
 export interface GamesGameCardProps {
   game: GameSummary;
-  lovesLeft: number;
   maxScore?: number;
-  // Read-only variant for the scoreboard page: no voting controls, just
-  // my vote and flags.
-  readOnly?: boolean;
 }
 
-export function GamesGameCard({
-  game,
-  lovesLeft,
-  maxScore,
-  readOnly = false,
-}: GamesGameCardProps) {
-  const isBacklog = game.status === "backlog";
+export function GamesGameCard({ game, maxScore }: GamesGameCardProps) {
   const scoreCeiling = Math.max(maxScore ?? game.score, game.score, 1);
   const [showTrailer, setShowTrailer] = useState(false);
   const hasTrailer = game.trailerYoutubeId !== null;
@@ -69,11 +58,14 @@ export function GamesGameCard({
       </Link>
 
       <div className="mt-auto space-y-3 px-4 pb-4 pt-3">
-        <VotingScoreBar
-          score={game.score}
-          maxScore={scoreCeiling}
-          blocked={game.blocked}
-        />
+        <div className="space-y-1">
+          <VotingScoreBar
+            score={game.score}
+            maxScore={scoreCeiling}
+            blocked={game.blocked}
+          />
+          <VotingBreakdownBadge loves={game.loves} oks={game.oks} heat={game.heat} />
+        </div>
         {hasTrailer || game.rawgSlug ? (
           <div className="flex flex-wrap items-center gap-3 text-xs font-medium">
             {hasTrailer ? (
@@ -106,7 +98,7 @@ export function GamesGameCard({
             ) : null}
           </div>
         ) : null}
-        {readOnly ? (
+        {game.myVote !== null || game.flagCount > 0 ? (
           <p className="text-xs text-zinc-500">
             {game.myVote !== null ? (
               <>
@@ -121,23 +113,6 @@ export function GamesGameCard({
                 {game.flagCount} {game.flagCount === 1 ? "nope flag" : "nope flags"}
               </span>
             ) : null}
-          </p>
-        ) : isBacklog ? (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <VotingVoteControls
-              gameId={game.id}
-              myVote={game.myVote}
-              lovesLeft={lovesLeft}
-            />
-            <VotingNopeToggle
-              gameId={game.id}
-              myFlag={game.myFlag}
-              flagCount={game.flagCount}
-            />
-          </div>
-        ) : game.flagCount > 0 ? (
-          <p className="text-xs text-red-300">
-            {game.flagCount} nope {game.flagCount === 1 ? "flag" : "flags"}
           </p>
         ) : null}
       </div>

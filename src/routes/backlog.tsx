@@ -134,9 +134,7 @@ function ScoreSection({
               </div>
               <GamesGameCard
                 game={game}
-                lovesLeft={0}
                 maxScore={topScore}
-                readOnly
               />
             </div>
           );

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { GamesGameCard } from "../../components/GamesGameCard";
 import { splitVotingTiers } from "../../components/VotingOrder";
+import { VotingGameRow } from "../../components/VotingGameRow";
 import { LOVE_LIMIT } from "../../lib/config";
 import { getRound } from "../../server/voting/fns";
 
@@ -81,7 +81,16 @@ function VotePage() {
               <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
                 Added this round
               </h2>
-              <GameGrid games={fresh} lovesLeft={lovesLeft} topScore={topScore} />
+              <div className="space-y-2">
+                {fresh.map((game) => (
+                  <VotingGameRow
+                    key={game.id}
+                    game={game}
+                    lovesLeft={lovesLeft}
+                    maxScore={topScore}
+                  />
+                ))}
+              </div>
             </section>
           ) : null}
 
@@ -90,38 +99,20 @@ function VotePage() {
               <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
                 {fresh.length > 0 ? "The older backlog" : "The backlog"}
               </h2>
-              <GameGrid games={older} lovesLeft={lovesLeft} topScore={topScore} />
+              <div className="space-y-2">
+                {older.map((game) => (
+                  <VotingGameRow
+                    key={game.id}
+                    game={game}
+                    lovesLeft={lovesLeft}
+                    maxScore={topScore}
+                  />
+                ))}
+              </div>
             </section>
           ) : null}
         </>
       )}
-    </div>
-  );
-}
-
-interface GameGridProps {
-  games: ReturnType<typeof splitVotingTiers>["fresh"];
-  lovesLeft: number;
-  topScore: number;
-}
-
-function GameGrid({ games, lovesLeft, topScore }: GameGridProps) {
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {games.map((game) => (
-        <div key={game.id} className="relative">
-          <GamesGameCard
-            game={game}
-            lovesLeft={lovesLeft}
-            maxScore={topScore}
-          />
-          {game.blocked ? (
-            <span className="absolute right-2 top-2 rounded-full border border-red-700 bg-red-950/90 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-red-300">
-              Blocked
-            </span>
-          ) : null}
-        </div>
-      ))}
     </div>
   );
 }
