@@ -1,10 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { GamesGameCard } from "../components/GamesGameCard";
-import { splitVotingTiers } from "../components/VotingOrder";
-import { BUDGET_PER_ROUND } from "../lib/config";
-import { getRound } from "../server/voting/fns";
+import { GamesGameCard } from "../../components/GamesGameCard";
+import { splitVotingTiers } from "../../components/VotingOrder";
+import { BUDGET_PER_ROUND } from "../../lib/config";
+import { getRound } from "../../server/voting/fns";
 
-export const Route = createFileRoute("/vote")({
+export const Route = createFileRoute("/vote/")({
   loader: async () => {
     const round = await getRound({ data: {} });
     return { round };
@@ -37,6 +37,12 @@ function VotePage() {
             className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-violet-500 hover:text-violet-200"
           >
             Tinder Mode →
+          </Link>
+          <Link
+            to="/vote/how-it-works"
+            className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-violet-500 hover:text-violet-200"
+          >
+            How voting works
           </Link>
         </div>
       </header>

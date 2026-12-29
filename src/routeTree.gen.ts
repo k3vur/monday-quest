@@ -14,10 +14,11 @@ import { Route as BacklogRouteImport } from './routes/backlog'
 import { Route as FinishedRouteImport } from './routes/finished'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SwipeRouteImport } from './routes/swipe'
-import { Route as VoteRouteImport } from './routes/vote'
 import { Route as GamesNewRouteImport } from './routes/games/new'
 import { Route as JoinIndexRouteImport } from './routes/join/index'
 import { Route as JoinTokenRouteImport } from './routes/join/$token'
+import { Route as VoteIndexRouteImport } from './routes/vote/index'
+import { Route as VoteHowItWorksRouteImport } from './routes/vote/how-it-works'
 import { Route as GamesIdIndexRouteImport } from './routes/games/$id/index'
 import { Route as GamesIdEditRouteImport } from './routes/games/$id/edit'
 import { Route as MediaGameIdFileRouteImport } from './routes/media/$gameId/$file'
@@ -47,11 +48,6 @@ const SwipeRoute = SwipeRouteImport.update({
   path: '/swipe',
   getParentRoute: () => rootRouteImport,
 } as any)
-const VoteRoute = VoteRouteImport.update({
-  id: '/vote',
-  path: '/vote',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const GamesNewRoute = GamesNewRouteImport.update({
   id: '/games/new',
   path: '/games/new',
@@ -65,6 +61,16 @@ const JoinIndexRoute = JoinIndexRouteImport.update({
 const JoinTokenRoute = JoinTokenRouteImport.update({
   id: '/join/$token',
   path: '/join/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VoteIndexRoute = VoteIndexRouteImport.update({
+  id: '/vote/',
+  path: '/vote/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VoteHowItWorksRoute = VoteHowItWorksRouteImport.update({
+  id: '/vote/how-it-works',
+  path: '/vote/how-it-works',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GamesIdIndexRoute = GamesIdIndexRouteImport.update({
@@ -89,10 +95,11 @@ export interface FileRoutesByFullPath {
   '/finished': typeof FinishedRoute
   '/settings': typeof SettingsRoute
   '/swipe': typeof SwipeRoute
-  '/vote': typeof VoteRoute
   '/games/new': typeof GamesNewRoute
   '/join/$token': typeof JoinTokenRoute
+  '/vote/how-it-works': typeof VoteHowItWorksRoute
   '/join/': typeof JoinIndexRoute
+  '/vote/': typeof VoteIndexRoute
   '/games/$id/edit': typeof GamesIdEditRoute
   '/media/$gameId/$file': typeof MediaGameIdFileRoute
   '/games/$id/': typeof GamesIdIndexRoute
@@ -103,10 +110,11 @@ export interface FileRoutesByTo {
   '/finished': typeof FinishedRoute
   '/settings': typeof SettingsRoute
   '/swipe': typeof SwipeRoute
-  '/vote': typeof VoteRoute
   '/games/new': typeof GamesNewRoute
   '/join/$token': typeof JoinTokenRoute
+  '/vote/how-it-works': typeof VoteHowItWorksRoute
   '/join': typeof JoinIndexRoute
+  '/vote': typeof VoteIndexRoute
   '/games/$id/edit': typeof GamesIdEditRoute
   '/media/$gameId/$file': typeof MediaGameIdFileRoute
   '/games/$id': typeof GamesIdIndexRoute
@@ -118,10 +126,11 @@ export interface FileRoutesById {
   '/finished': typeof FinishedRoute
   '/settings': typeof SettingsRoute
   '/swipe': typeof SwipeRoute
-  '/vote': typeof VoteRoute
   '/games/new': typeof GamesNewRoute
   '/join/$token': typeof JoinTokenRoute
+  '/vote/how-it-works': typeof VoteHowItWorksRoute
   '/join/': typeof JoinIndexRoute
+  '/vote/': typeof VoteIndexRoute
   '/games/$id/edit': typeof GamesIdEditRoute
   '/media/$gameId/$file': typeof MediaGameIdFileRoute
   '/games/$id/': typeof GamesIdIndexRoute
@@ -134,10 +143,11 @@ export interface FileRouteTypes {
     | '/finished'
     | '/settings'
     | '/swipe'
-    | '/vote'
     | '/games/new'
     | '/join/$token'
+    | '/vote/how-it-works'
     | '/join/'
+    | '/vote/'
     | '/games/$id/edit'
     | '/media/$gameId/$file'
     | '/games/$id/'
@@ -148,10 +158,11 @@ export interface FileRouteTypes {
     | '/finished'
     | '/settings'
     | '/swipe'
-    | '/vote'
     | '/games/new'
     | '/join/$token'
+    | '/vote/how-it-works'
     | '/join'
+    | '/vote'
     | '/games/$id/edit'
     | '/media/$gameId/$file'
     | '/games/$id'
@@ -162,10 +173,11 @@ export interface FileRouteTypes {
     | '/finished'
     | '/settings'
     | '/swipe'
-    | '/vote'
     | '/games/new'
     | '/join/$token'
+    | '/vote/how-it-works'
     | '/join/'
+    | '/vote/'
     | '/games/$id/edit'
     | '/media/$gameId/$file'
     | '/games/$id/'
@@ -177,10 +189,11 @@ export interface RootRouteChildren {
   FinishedRoute: typeof FinishedRoute
   SettingsRoute: typeof SettingsRoute
   SwipeRoute: typeof SwipeRoute
-  VoteRoute: typeof VoteRoute
   GamesNewRoute: typeof GamesNewRoute
   JoinTokenRoute: typeof JoinTokenRoute
+  VoteHowItWorksRoute: typeof VoteHowItWorksRoute
   JoinIndexRoute: typeof JoinIndexRoute
+  VoteIndexRoute: typeof VoteIndexRoute
   GamesIdEditRoute: typeof GamesIdEditRoute
   MediaGameIdFileRoute: typeof MediaGameIdFileRoute
   GamesIdIndexRoute: typeof GamesIdIndexRoute
@@ -223,13 +236,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SwipeRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/vote': {
-      id: '/vote'
-      path: '/vote'
-      fullPath: '/vote'
-      preLoaderRoute: typeof VoteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/games/new': {
       id: '/games/new'
       path: '/games/new'
@@ -249,6 +255,20 @@ declare module '@tanstack/react-router' {
       path: '/join/$token'
       fullPath: '/join/$token'
       preLoaderRoute: typeof JoinTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/vote/': {
+      id: '/vote/'
+      path: '/vote'
+      fullPath: '/vote/'
+      preLoaderRoute: typeof VoteIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/vote/how-it-works': {
+      id: '/vote/how-it-works'
+      path: '/vote/how-it-works'
+      fullPath: '/vote/how-it-works'
+      preLoaderRoute: typeof VoteHowItWorksRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/games/$id/': {
@@ -281,10 +301,11 @@ const rootRouteChildren: RootRouteChildren = {
   FinishedRoute: FinishedRoute,
   SettingsRoute: SettingsRoute,
   SwipeRoute: SwipeRoute,
-  VoteRoute: VoteRoute,
   GamesNewRoute: GamesNewRoute,
   JoinTokenRoute: JoinTokenRoute,
+  VoteHowItWorksRoute: VoteHowItWorksRoute,
   JoinIndexRoute: JoinIndexRoute,
+  VoteIndexRoute: VoteIndexRoute,
   GamesIdEditRoute: GamesIdEditRoute,
   MediaGameIdFileRoute: MediaGameIdFileRoute,
   GamesIdIndexRoute: GamesIdIndexRoute,
