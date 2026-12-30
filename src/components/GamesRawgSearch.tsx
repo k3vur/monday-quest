@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
+import { JUICE } from "./juice/timing";
 import { searchGamesExternal } from "../server/rawg/fns";
 import type { RawgGameResult } from "../server/rawg/schemas";
 import { clientErrorMessage } from "../lib/errors";
@@ -120,7 +122,7 @@ export function GamesRawgSearch({
                 const duplicateStatus = existingByRawgId?.get(result.rawgId) ?? null;
                 return (
                   <li key={result.rawgId}>
-                    <button
+                    <motion.button whileTap={{ scale: JUICE.pressScale }}
                       type="button"
                       onClick={() => onSelect(result)}
                       disabled={duplicateStatus !== null}
@@ -163,7 +165,7 @@ export function GamesRawgSearch({
                           </span>
                         ) : null}
                       </span>
-                    </button>
+                    </motion.button>
                   </li>
                 );
               })}

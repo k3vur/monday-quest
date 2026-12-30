@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { motion } from "motion/react";
+import { JUICE } from "./juice/timing";
 import type { FormEvent } from "react";
 import type { RawgGameResult } from "../server/rawg/schemas";
 import { clientErrorMessage } from "../lib/errors";
@@ -63,13 +65,13 @@ export function GamesRawgAddForm({
         </p>
       </div>
 
-      <button
+      <motion.button whileTap={{ scale: JUICE.pressScale }}
         type="button"
         onClick={onChangeSelection}
         className="text-xs font-medium text-violet-300 underline-offset-2 hover:underline"
       >
         ← Change selection
-      </button>
+      </motion.button>
 
       <label className={LABEL_CLASS}>
         <span className={LABEL_TEXT_CLASS}>
@@ -104,13 +106,13 @@ export function GamesRawgAddForm({
         </p>
       ) : null}
 
-      <button
+      <motion.button whileTap={{ scale: JUICE.pressScale }}
         type="submit"
         disabled={pending || duplicateReason !== null}
         className="w-full rounded-lg bg-violet-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
       >
         {pending ? "Adding..." : "Add to backlog"}
-      </button>
+      </motion.button>
     </form>
   );
 }

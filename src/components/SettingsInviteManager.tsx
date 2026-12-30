@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { motion } from "motion/react";
+import { JUICE } from "./juice/timing";
 import { useRouter } from "@tanstack/react-router";
 import type { InviteTokenDTO } from "../server/auth/invites";
 import type { MemberSummary } from "../server/auth/users";
@@ -138,14 +140,14 @@ export function SettingsInviteManager({ tokens, members }: SettingsInviteManager
             days after it is created.
           </p>
         </div>
-        <button
+        <motion.button whileTap={{ scale: JUICE.pressScale }}
           type="button"
           onClick={createLink}
           disabled={creating}
           className="rounded-lg bg-violet-500 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {creating ? "Creating..." : "Create invite link"}
-        </button>
+        </motion.button>
       </div>
 
       {createdUrl ? (
@@ -155,13 +157,13 @@ export function SettingsInviteManager({ tokens, members }: SettingsInviteManager
             <code className="min-w-0 flex-1 break-all rounded bg-zinc-950/70 px-2 py-1 text-xs text-zinc-200">
               {createdUrl}
             </code>
-            <button
+            <motion.button whileTap={{ scale: JUICE.pressScale }}
               type="button"
               onClick={() => copy(createdUrl, createdUrl)}
               className="rounded-lg border border-violet-700 bg-violet-500/15 px-2.5 py-1 text-xs font-semibold text-violet-200 transition-colors hover:bg-violet-500/25"
             >
               {copied === createdUrl ? "Copied" : "Copy"}
-            </button>
+            </motion.button>
           </div>
           {createdNote ? <p className="text-[11px] text-zinc-400">{createdNote}</p> : null}
         </div>
@@ -185,14 +187,14 @@ export function SettingsInviteManager({ tokens, members }: SettingsInviteManager
             </option>
           ))}
         </select>
-        <button
+        <motion.button whileTap={{ scale: JUICE.pressScale }}
           type="button"
           onClick={createReInvite}
           disabled={reinviting || memberId.length === 0}
           className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-semibold text-zinc-300 transition-colors hover:border-violet-500 hover:text-violet-200 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {reinviting ? "Creating..." : "Create re-invite link"}
-        </button>
+        </motion.button>
       </div>
 
       {error ? (
@@ -206,7 +208,7 @@ export function SettingsInviteManager({ tokens, members }: SettingsInviteManager
           <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
             All invites
           </h3>
-          <button
+          <motion.button whileTap={{ scale: JUICE.pressScale }}
             type="button"
             onClick={clearExpired}
             disabled={clearing || expiredCount === 0}
@@ -217,7 +219,7 @@ export function SettingsInviteManager({ tokens, members }: SettingsInviteManager
               : expiredCount > 0
                 ? `Clear expired (${expiredCount})`
                 : "Clear expired"}
-          </button>
+          </motion.button>
         </div>
 
         {tokens.length === 0 ? (
@@ -254,7 +256,7 @@ export function SettingsInviteManager({ tokens, members }: SettingsInviteManager
                       {url || `/join/${token.token}`}
                     </code>
                     {token.status === "active" ? (
-                      <button
+                      <motion.button whileTap={{ scale: JUICE.pressScale }}
                         type="button"
                         onClick={() =>
                           copy(
@@ -265,7 +267,7 @@ export function SettingsInviteManager({ tokens, members }: SettingsInviteManager
                         className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-semibold text-zinc-300 transition-colors hover:border-violet-500 hover:text-violet-200"
                       >
                         {copied === token.token ? "Copied" : "Copy"}
-                      </button>
+                      </motion.button>
                     ) : null}
                   </div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">

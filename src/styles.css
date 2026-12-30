@@ -17,3 +17,10 @@ body {
   font-family: var(--font-sans);
   color-scheme: dark;
 }
+
+/* Consistent action-button feedback: violet hover glow on every enabled
+   button (navigation links are intentionally excluded — no nav friction).
+   See docs/superpowers/specs/2026-12-30-juiced-game-feel-design.md. */
+button:not(:disabled):hover {
+  box-shadow: 0 0 12px rgba(139, 92, 246, 0.25);
+}

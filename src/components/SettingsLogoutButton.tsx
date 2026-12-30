@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { motion } from "motion/react";
+import { JUICE } from "./juice/timing";
 import { useNavigate } from "@tanstack/react-router";
 import { logout } from "../server/auth/fns";
 
@@ -22,14 +24,14 @@ export function SettingsLogoutButton() {
 
   return (
     <div className="space-y-2">
-      <button
+      <motion.button whileTap={{ scale: JUICE.pressScale }}
         type="button"
         onClick={signOut}
         disabled={pending}
         className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm font-semibold text-zinc-200 transition-colors hover:border-red-800 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {pending ? "Logging out..." : "Log out"}
-      </button>
+      </motion.button>
       {error ? (
         <p role="alert" className="text-sm text-red-400">
           {error}

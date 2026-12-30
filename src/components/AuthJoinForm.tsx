@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { motion } from "motion/react";
+import { JUICE } from "./juice/timing";
 import type { FormEvent } from "react";
 import { joinWithInvite } from "../server/auth/fns";
 import { clientErrorMessage } from "../lib/errors";
@@ -47,7 +49,7 @@ export function AuthJoinForm({ token, reservedName }: { token: string; reservedN
           {error}
         </p>
       ) : null}
-      <button
+      <motion.button whileTap={{ scale: JUICE.pressScale }}
         type="submit"
         disabled={pending || name.trim().length === 0}
         className="w-full rounded-lg bg-violet-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-50"
@@ -59,7 +61,7 @@ export function AuthJoinForm({ token, reservedName }: { token: string; reservedN
           : reservedName
             ? "Sign back in"
             : "Join"}
-      </button>
+      </motion.button>
     </form>
   );
 }

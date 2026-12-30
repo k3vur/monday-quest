@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { motion } from "motion/react";
+import { JUICE } from "./juice/timing";
 import type { FormEvent } from "react";
 import { clientErrorMessage } from "../lib/errors";
 
@@ -152,13 +154,13 @@ export function GamesGameForm({
         </p>
       ) : null}
 
-      <button
+      <motion.button whileTap={{ scale: JUICE.pressScale }}
         type="submit"
         disabled={pending || title.trim().length === 0}
         className="w-full rounded-lg bg-violet-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
       >
         {pending ? pendingLabel : submitLabel}
-      </button>
+      </motion.button>
     </form>
   );
 }

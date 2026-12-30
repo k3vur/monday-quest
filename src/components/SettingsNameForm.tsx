@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { motion } from "motion/react";
+import { JUICE } from "./juice/timing";
 import type { FormEvent } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { updateMyName } from "../server/auth/fns";
@@ -53,13 +55,13 @@ export function SettingsNameForm({ currentName }: SettingsNameFormProps) {
         />
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <button
+        <motion.button whileTap={{ scale: JUICE.pressScale }}
           type="submit"
           disabled={!canSave}
           className="rounded-lg bg-violet-500 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {pending ? "Saving..." : "Save name"}
-        </button>
+        </motion.button>
         {saved ? <p className="text-xs text-violet-200">Name updated.</p> : null}
       </div>
       {error ? (

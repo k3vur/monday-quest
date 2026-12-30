@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { motion } from "motion/react";
+import { JUICE } from "./juice/timing";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { deleteGame } from "../server/games/fns";
 
@@ -33,14 +35,14 @@ export function GamesDeleteGameButton({ gameId, title }: GamesDeleteGameButtonPr
 
   return (
     <div className="inline-flex flex-col items-start gap-1">
-      <button
+      <motion.button whileTap={{ scale: JUICE.pressScale }}
         type="button"
         onClick={remove}
         disabled={pending}
         className="rounded-lg border border-red-900 bg-red-950/50 px-3 py-1.5 text-xs font-semibold text-red-300 transition-colors hover:bg-red-900/60 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {pending ? "Deleting..." : "Delete game"}
-      </button>
+      </motion.button>
       {error ? (
         <p role="alert" className="text-xs text-red-400">
           {error}
