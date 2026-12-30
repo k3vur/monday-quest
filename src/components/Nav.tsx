@@ -19,7 +19,7 @@ export function Nav() {
             to={item.to}
             activeOptions={{ exact: item.to === "/" }}
             aria-label={item.label}
-            className="group flex flex-1 flex-col items-center justify-center gap-0.5 px-2 py-2 text-zinc-500 transition-colors hover:text-zinc-300 aria-[current=page]:text-violet-300 landscape:py-1"
+            className="group flex flex-1 flex-col items-center justify-center gap-0.5 px-2 py-2 text-zinc-400 transition-colors hover:text-zinc-300 aria-[current=page]:text-violet-300"
             activeProps={{
               className: "bg-violet-500/15 ring-1 ring-inset ring-violet-500/50",
             }}
@@ -30,10 +30,10 @@ export function Nav() {
                 alt=""
                 width={28}
                 height={28}
-                className="h-7 w-7 landscape:h-6 landscape:w-6"
+                className="h-7 w-7"
               />
             ) : (
-              <item.Icon className="h-6 w-6 landscape:h-5 landscape:w-5" />
+              <item.Icon className="h-6 w-6" />
             )}
             {!item.isLogo && (
               <span className="text-[10px] font-medium leading-tight landscape:hidden">

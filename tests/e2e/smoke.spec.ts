@@ -637,11 +637,14 @@ test.describe.serial("mondayquest smoke", () => {
   });
 
   test("tab bar labels hidden in landscape, icons still visible", async () => {
-    await admin.setViewportSize({ width: 844, height: 390 });
-    await admin.goto("/");
-    await expect(admin.locator('nav a[aria-label="Vote"] span')).toBeHidden();
-    await expect(admin.locator('nav a[aria-label="Vote"] svg')).toBeVisible();
-    await admin.setViewportSize({ width: 390, height: 844 });
+    try {
+      await admin.setViewportSize({ width: 844, height: 390 });
+      await admin.goto("/");
+      await expect(admin.locator('nav a[aria-label="Vote"] span')).toBeHidden();
+      await expect(admin.locator('nav a[aria-label="Vote"] svg')).toBeVisible();
+    } finally {
+      await admin.setViewportSize({ width: 390, height: 844 });
+    }
   });
 
   test("content bottom padding clears the fixed tab bar", async () => {

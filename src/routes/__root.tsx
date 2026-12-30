@@ -18,7 +18,7 @@ export const Route = createRootRoute({
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "theme-color", content: "#09090b" },
       { title: "MondayQuest" },
     ],
@@ -57,7 +57,7 @@ function RootDocument({ children }: { children: ReactNode }) {
             <div className="flex min-h-screen flex-col items-center justify-center px-4 py-10">{children}</div>
           ) : (
             <div className="flex min-h-screen flex-col">
-              <main className="flex-1 overflow-y-auto px-4 pb-20 pt-4 landscape:pb-16">
+              <main className="flex-1 px-4 pb-[calc(5rem+env(safe-area-inset-bottom))] pt-4 landscape:pb-[calc(4rem+env(safe-area-inset-bottom))]">
                 <PageFade key={pathname}>{children}</PageFade>
               </main>
               <Nav />

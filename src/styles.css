@@ -24,10 +24,3 @@ body {
 button:not(:disabled):hover {
   box-shadow: 0 0 12px rgba(139, 92, 246, 0.25);
 }
-
-/* iOS safe-area: ensure the fixed bottom tab bar clears the home indicator. */
-@supports (padding-bottom: env(safe-area-inset-bottom)) {
-  body {
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-}
