@@ -130,6 +130,16 @@ export function GamesGameForm({
           placeholder="https://www.youtube.com/watch?v=..."
           className={INPUT_CLASS}
         />
+        <a
+          href={`https://www.youtube.com/results?search_query=${encodeURIComponent(
+            `${title.trim()} trailer`,
+          )}`}
+          target="_blank"
+          rel="noreferrer"
+          className="w-fit text-xs font-medium text-violet-300 transition-colors hover:text-violet-200"
+        >
+          Search YouTube for “{title.trim() || "the game"} trailer” ↗
+        </a>
       </label>
       {hint ? (
         <p
