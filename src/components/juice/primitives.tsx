@@ -47,7 +47,7 @@ function Burst({ show, glyph, className }: BurstProps) {
             animate={{
               opacity: 0,
               x: Math.cos(rad) * p.distance,
-              y: Math.sin(rad) * p.distance - 40,
+              y: -Math.abs(Math.sin(rad) * p.distance) - 24,
               scale: 1,
             }}
             transition={{
