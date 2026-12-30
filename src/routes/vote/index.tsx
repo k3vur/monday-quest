@@ -3,6 +3,7 @@ import { splitVotingTiers } from "../../components/VotingOrder";
 import { hasNoVotes } from "../../components/VoteEmptyState";
 import { VotingGameRow } from "../../components/VotingGameRow";
 import { VotingLovesCounter } from "../../components/VotingLovesCounter";
+import { PageHeader } from "../../components/PageHeader";
 import { getRound } from "../../server/voting/fns";
 
 export const Route = createFileRoute("/vote/")({
@@ -24,6 +25,25 @@ function VotePage() {
 
   return (
     <div className="space-y-6">
+      <PageHeader
+        title="Vote"
+        actions={
+          <>
+            <Link
+              to="/swipe"
+              className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-violet-500 hover:text-violet-200"
+            >
+              Tinder Mode →
+            </Link>
+            <Link
+              to="/vote/how-it-works"
+              className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-violet-500 hover:text-violet-200"
+            >
+              How voting works
+            </Link>
+          </>
+        }
+      />
       <header className="flex flex-wrap items-center justify-between gap-3">
         {!picking ? (
           round.ranked.length > 0 ? (
@@ -32,20 +52,6 @@ function VotePage() {
             <p className="text-sm text-zinc-400">No backlog games are up for a vote yet.</p>
           )
         ) : null}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Link
-            to="/swipe"
-            className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-violet-500 hover:text-violet-200"
-          >
-            Tinder Mode →
-          </Link>
-          <Link
-            to="/vote/how-it-works"
-            className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-violet-500 hover:text-violet-200"
-          >
-            How voting works
-          </Link>
-        </div>
       </header>
 
       {picking ? (

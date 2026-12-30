@@ -7,6 +7,7 @@ import { DashboardStandingsPreview } from "../components/DashboardStandingsPrevi
 import { DashboardVoteCta } from "../components/DashboardVoteCta";
 import { NextPickPanel } from "../components/NextPickPanel";
 import { NextStandingsList } from "../components/NextStandingsList";
+import { PageHeader } from "../components/PageHeader";
 import { getMe } from "../server/auth/fns";
 import { listGames } from "../server/games/fns";
 import { getRound } from "../server/voting/fns";
@@ -36,14 +37,17 @@ function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-end">
-        <Link
-          to="/games/new"
-          className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-violet-500 hover:text-violet-200"
-        >
-          + Add game
-        </Link>
-      </div>
+      <PageHeader
+        title="Dashboard"
+        actions={
+          <Link
+            to="/games/new"
+            className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-violet-500 hover:text-violet-200"
+          >
+            + Add game
+          </Link>
+        }
+      />
       {playing ? (
         <DashboardPlayingCard
           game={playing}

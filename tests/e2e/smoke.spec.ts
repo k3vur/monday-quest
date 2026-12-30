@@ -120,7 +120,7 @@ test.describe.serial("mondayquest smoke", () => {
     await expect(admin.locator("nav a")).toHaveCount(4);
     await expect(admin.locator('nav a[aria-label="Home"]')).toBeVisible();
     await expect(admin.locator('nav a[aria-label="Vote"]')).toBeVisible();
-    await expect(admin.locator('nav a[aria-label="Quest Log"]')).toBeVisible();
+    await expect(admin.locator('nav a[aria-label="Pile of Shame"]')).toBeVisible();
     await expect(admin.locator('nav a[aria-label="Settings"]')).toBeVisible();
     const sessionCookie = (await adminContext.cookies()).find(
       (cookie) => cookie.name === "gb_session",
@@ -241,8 +241,8 @@ test.describe.serial("mondayquest smoke", () => {
 
   test("both vote on the vote page; two nopes block the top game", async () => {
     await admin.goto("/vote");
-    await expect(admin.locator('nav a[aria-label="Vote"]')).toHaveClass(/bg-violet-500\/15/);
-    await expect(admin.locator('nav a[aria-label="Quest Log"]')).not.toHaveClass(/bg-violet-500\/15/);
+    await expect(admin.locator('nav a[aria-label="Vote"]')).toHaveClass(/bg-violet-500\/10/);
+    await expect(admin.locator('nav a[aria-label="Pile of Shame"]')).not.toHaveClass(/bg-violet-500\/10/);
     await expect(admin.getByText("You have 2 of 2 loves left — oks are unlimited.")).toBeVisible();
 
     await voteRow(admin, DOOM).getByRole("button", { name: "♥ Love" }).click();
@@ -622,25 +622,26 @@ test.describe.serial("mondayquest smoke", () => {
 
   test("active tab shows equipped glow on each route", async () => {
     await admin.goto("/");
-    await expect(admin.locator('nav a[aria-label="Home"]')).toHaveClass(/bg-violet-500\/15/);
-    await expect(admin.locator('nav a[aria-label="Vote"]')).not.toHaveClass(/bg-violet-500\/15/);
+    await expect(admin.locator('nav a[aria-label="Home"]')).toHaveClass(/bg-violet-500\/10/);
+    await expect(admin.locator('nav a[aria-label="Vote"]')).not.toHaveClass(/bg-violet-500\/10/);
 
     await admin.goto("/vote");
-    await expect(admin.locator('nav a[aria-label="Vote"]')).toHaveClass(/bg-violet-500\/15/);
-    await expect(admin.locator('nav a[aria-label="Home"]')).not.toHaveClass(/bg-violet-500\/15/);
+    await expect(admin.locator('nav a[aria-label="Vote"]')).toHaveClass(/bg-violet-500\/10/);
+    await expect(admin.locator('nav a[aria-label="Home"]')).not.toHaveClass(/bg-violet-500\/10/);
 
     await admin.goto("/backlog");
-    await expect(admin.locator('nav a[aria-label="Quest Log"]')).toHaveClass(/bg-violet-500\/15/);
+    await expect(admin.locator('nav a[aria-label="Pile of Shame"]')).toHaveClass(/bg-violet-500\/10/);
 
     await admin.goto("/settings");
-    await expect(admin.locator('nav a[aria-label="Settings"]')).toHaveClass(/bg-violet-500\/15/);
+    await expect(admin.locator('nav a[aria-label="Settings"]')).toHaveClass(/bg-violet-500\/10/);
   });
 
   test("tab bar labels hidden in landscape, icons still visible", async () => {
     try {
       await admin.setViewportSize({ width: 844, height: 390 });
       await admin.goto("/");
-      await expect(admin.locator('nav a[aria-label="Vote"] span')).toBeHidden();
+      // The label span (first span child) should be hidden in landscape
+      await expect(admin.locator('nav a[aria-label="Vote"] span').first()).toBeHidden();
       await expect(admin.locator('nav a[aria-label="Vote"] svg')).toBeVisible();
     } finally {
       await admin.setViewportSize({ width: 390, height: 844 });

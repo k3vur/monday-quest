@@ -65,7 +65,7 @@ export function VotingVoteControls({
   const loveBlocked = lovesLeft === 0 && myVote !== "love";
 
   return (
-    <div className="space-y-1">
+    <div className="inline-flex flex-col items-start">
       <div className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 p-1">
         <motion.button
           type="button"

@@ -3,6 +3,7 @@ import { formatAddedDate, scoreRanks } from "../components/BacklogSorting";
 import { GamesGameCard } from "../components/GamesGameCard";
 import { splitVotingTiers } from "../components/VotingOrder";
 import { VotingLovesCounter } from "../components/VotingLovesCounter";
+import { PageHeader } from "../components/PageHeader";
 import { getRound } from "../server/voting/fns";
 
 export const Route = createFileRoute("/backlog")({
@@ -33,15 +34,20 @@ function BacklogPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-end gap-2">
-        <VotingLovesCounter lovesLeft={lovesLeft} variant="chip" />
-        <Link
-          to="/vote"
-          className="rounded-lg bg-violet-500 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-violet-400"
-        >
-          Vote
-        </Link>
-      </header>
+      <PageHeader
+        title="Pile of Shame"
+        actions={
+          <>
+            <VotingLovesCounter lovesLeft={lovesLeft} variant="chip" />
+            <Link
+              to="/vote"
+              className="rounded-lg bg-violet-500 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-violet-400"
+            >
+              Vote
+            </Link>
+          </>
+        }
+      />
 
       {picking ? (
         <p className="rounded-xl border border-violet-700/60 bg-violet-500/10 px-4 py-3 text-sm text-violet-200">

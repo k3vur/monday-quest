@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { SettingsInviteManager } from "../components/SettingsInviteManager";
 import { SettingsLogoutButton } from "../components/SettingsLogoutButton";
 import { SettingsNameForm } from "../components/SettingsNameForm";
+import { PageHeader } from "../components/PageHeader";
 import { getMe, listInviteTokens, listMembers } from "../server/auth/fns";
 
 export const Route = createFileRoute("/settings")({
@@ -19,6 +20,7 @@ function SettingsPage() {
 
   return (
     <div className="space-y-6">
+      <PageHeader title="Settings" />
       <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-5">
         <h2 className="text-sm font-semibold text-zinc-200">My name</h2>
         <p className="mt-1 text-xs text-zinc-500">

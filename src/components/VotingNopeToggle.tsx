@@ -43,7 +43,7 @@ export function VotingNopeToggle({
   }
 
   return (
-    <div className="inline-flex flex-col items-start gap-1">
+    <div className="inline-flex flex-col items-end gap-0.5">
       <button
         type="button"
         onClick={toggle}
@@ -51,8 +51,8 @@ export function VotingNopeToggle({
         aria-pressed={myFlag}
         className={
           myFlag
-            ? "inline-flex items-center gap-1.5 rounded-lg border border-red-800 bg-red-950/60 px-2.5 py-1 text-xs font-semibold text-red-300 transition-colors hover:bg-red-900/60 disabled:cursor-not-allowed disabled:opacity-50"
-            : "inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs font-semibold text-zinc-400 transition-colors hover:border-red-900 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-50"
+            ? "inline-flex min-w-[5.5rem] items-center justify-center gap-1.5 rounded-lg border border-red-800 bg-red-950/60 px-2.5 py-1 text-xs font-semibold text-red-300 transition-colors hover:bg-red-900/60 disabled:cursor-not-allowed disabled:opacity-50"
+            : "inline-flex min-w-[5.5rem] items-center justify-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs font-semibold text-zinc-400 transition-colors hover:border-red-900 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-50"
         }
       >
         <span>{myFlag ? "Noped" : "Nope"}</span>
