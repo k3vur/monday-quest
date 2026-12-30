@@ -56,11 +56,11 @@ function RootDocument({ children }: { children: ReactNode }) {
           {isJoin ? (
             <div className="flex min-h-screen flex-col items-center justify-center px-4 py-10">{children}</div>
           ) : (
-            <div className="min-h-screen md:flex">
-              <Nav />
-              <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 py-6 sm:px-6">
+            <div className="flex min-h-screen flex-col">
+              <main className="flex-1 overflow-y-auto px-4 pb-20 pt-4 landscape:pb-16">
                 <PageFade key={pathname}>{children}</PageFade>
               </main>
+              <Nav />
             </div>
           )}
         </MotionConfig>
