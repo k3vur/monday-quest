@@ -121,7 +121,7 @@ function SwipePage() {
 
   if (session.phase === "empty-backlog") {
     return (
-      <section className="mx-auto max-w-md space-y-3 rounded-xl border border-zinc-800 bg-zinc-900 p-6 text-center">
+      <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900 p-6 text-center">
         <h1 className="text-xl font-semibold tracking-tight text-zinc-100">
           Backlog is empty
         </h1>
@@ -140,7 +140,7 @@ function SwipePage() {
 
   if (session.phase === "empty-deck") {
     return (
-      <section className="mx-auto max-w-md space-y-3 rounded-xl border border-zinc-800 bg-zinc-900 p-6 text-center">
+      <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900 p-6 text-center">
         <h1 className="text-xl font-semibold tracking-tight text-zinc-100">
           You&apos;ve seen every backlog game
         </h1>
@@ -191,7 +191,7 @@ function SwipePage() {
   const progress = swipeProgress(session);
 
   return (
-    <div className="mx-auto max-w-xl space-y-4 overflow-x-hidden">
+    <div className="space-y-4 overflow-x-hidden">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
           <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Tinder Mode</h1>
@@ -240,7 +240,7 @@ function SwipePage() {
           }}
           disabled={pending || flying !== null}
           aria-label="Pass on this game"
-          className="flex-1 rounded-xl border border-red-800 bg-red-950/50 px-4 py-3 text-sm font-semibold text-red-300 transition-colors hover:bg-red-900/60 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-8"
+          className="flex-1 rounded-xl border border-red-800 bg-red-950/50 px-4 py-3 text-sm font-semibold text-red-300 transition-colors hover:bg-red-900/60 disabled:cursor-not-allowed disabled:opacity-50"
         >
           ← Pass
         </button>
@@ -251,7 +251,7 @@ function SwipePage() {
           }}
           disabled={pending || flying !== null}
           aria-label="Like this game"
-          className="flex-1 rounded-xl bg-violet-500 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-8"
+          className="flex-1 rounded-xl bg-violet-500 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Like →
         </button>

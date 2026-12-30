@@ -33,7 +33,7 @@ function GameDetailPage() {
   const isBacklog = game.status === "backlog";
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link to="/backlog" className="text-sm text-zinc-400 transition-colors hover:text-violet-300">
           ← Backlog
@@ -50,7 +50,7 @@ function GameDetailPage() {
         </div>
       </div>
 
-      <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-5 sm:p-6">
+      <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">{game.title}</h1>
           <GamesStatusBadge status={game.status} />

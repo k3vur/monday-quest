@@ -13,13 +13,13 @@ function EditGamePage() {
   const navigate = useNavigate();
 
   return (
-    <section className="mx-auto max-w-2xl space-y-6">
+    <section className="space-y-6">
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Edit game</h1>
         <p className="text-sm text-zinc-400">Anyone in the group can edit game details.</p>
       </header>
 
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5 sm:p-6">
+      <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5">
         <GamesGameForm
           initialValues={{
             title: game.title,
@@ -35,7 +35,7 @@ function EditGamePage() {
         />
       </div>
 
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5 sm:p-6">
+      <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5">
         <MediaScreenshotSection gameId={game.id} editable />
       </div>
     </section>

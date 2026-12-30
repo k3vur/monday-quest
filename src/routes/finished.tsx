@@ -47,12 +47,12 @@ function FinishedPage() {
   );
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="space-y-6">
       <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Hall of Fame</h1>
       {games.length === 0 ? (
         <section className="rounded-xl border border-dashed border-zinc-800 bg-zinc-900/40 p-10 text-center">
           <h2 className="text-lg font-semibold text-zinc-100">Nothing finished yet</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-zinc-400">
+          <p className="mt-1 text-sm text-zinc-400">
             When the game you are playing wraps up, it lands here with its dates.
           </p>
           <Link
@@ -64,7 +64,7 @@ function FinishedPage() {
         </section>
       ) : (
         <>
-          <section className="grid gap-3 sm:grid-cols-2" aria-label="Finished stats">
+          <section className="grid gap-3" aria-label="Finished stats">
             <FinishedStatCard label="Games finished" value={String(stats.finishedCount)} />
             <FinishedStatCard
               label="Total playing days"
@@ -79,14 +79,14 @@ function FinishedPage() {
               return (
                 <li
                   key={game.id}
-                  className="rounded-xl border border-zinc-800 bg-zinc-900 p-4 sm:p-5"
+                  className="rounded-xl border border-zinc-800 bg-zinc-900 p-4"
                 >
                   <div className="flex gap-4">
                     {game.coverThumb ? (
                       <Link
                         to="/games/$id"
                         params={{ id: game.id }}
-                        className="hidden w-32 shrink-0 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-800/60 sm:block"
+                        className="w-32 shrink-0 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-800/60"
                       >
                         <img
                           src={game.coverThumb}

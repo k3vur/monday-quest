@@ -32,7 +32,7 @@ function BacklogPage() {
   const { fresh, older } = splitVotingTiers(ranked, cutoffMs);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-end gap-2">
         <VotingLovesCounter lovesLeft={lovesLeft} variant="chip" />
         <Link
@@ -52,7 +52,7 @@ function BacklogPage() {
       {ranked.length === 0 ? (
         <section className="rounded-xl border border-dashed border-zinc-800 bg-zinc-900/40 p-10 text-center">
           <h2 className="text-lg font-semibold text-zinc-100">The backlog is empty</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-zinc-400">
+          <p className="mt-1 text-sm text-zinc-400">
             Anybody in the group can add games. Pitch the first one to get the vote rolling.
           </p>
           <Link
@@ -114,7 +114,7 @@ function ScoreSection({
   return (
     <section className="space-y-4">
       <h2 className="text-lg font-semibold tracking-tight text-zinc-100">{title}</h2>
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="space-y-4">
         {games.map((game) => {
           const added = formatAddedDate(createdAtById[game.id]);
           return (

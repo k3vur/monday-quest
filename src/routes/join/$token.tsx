@@ -12,7 +12,7 @@ function JoinTokenPage() {
   const validation = Route.useLoaderData();
 
   return (
-    <section className="mx-auto max-w-md rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
+    <section className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
       <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Join MondayQuest</h1>
       <p className="mt-1 pb-5 text-sm text-zinc-400">
         {validation.reservedName

@@ -18,7 +18,7 @@ function JoinIndexPage() {
     return (
       <section className="flex flex-col items-center text-center">
         <Logo />
-        <h1 className="mt-6 text-4xl font-bold tracking-tight text-zinc-100 sm:text-5xl">
+        <h1 className="mt-6 text-4xl font-bold tracking-tight text-zinc-100">
           Monday<span className="text-violet-500">Quest</span>
         </h1>
         <p className="mt-4 text-lg text-zinc-400">Ask Kevin for access.</p>
@@ -27,7 +27,7 @@ function JoinIndexPage() {
   }
 
   return (
-    <section className="w-full max-w-md rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
+    <section className="w-full rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
       <div className="flex flex-col items-center text-center">
         <Logo className="h-16 w-16" />
         <h1 className="mt-4 text-2xl font-semibold tracking-tight text-zinc-100">

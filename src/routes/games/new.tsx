@@ -35,7 +35,7 @@ function NewGamePage() {
   const selectedStatus = selected !== null ? existingByRawgId.get(selected.rawgId) : undefined;
 
   return (
-    <section className="mx-auto max-w-2xl space-y-6">
+    <section className="space-y-6">
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Add a game</h1>
         <p className="text-sm text-zinc-400">
@@ -44,7 +44,7 @@ function NewGamePage() {
         </p>
       </header>
 
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5 sm:p-6">
+      <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5">
         <h2 className="mb-3 text-sm font-medium text-zinc-300">Find the game on RAWG</h2>
         <GamesRawgSearch
           onSelect={setSelected}
