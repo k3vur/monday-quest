@@ -80,8 +80,14 @@ Standard check: `pnpm typecheck && pnpm test`.
 
 **Host toolchain:** Node + pnpm run directly on the host — Node via nvm
 (version pinned by `.nvmrc`), pnpm pinned at **12.31.0** (`packageManager`
-in package.json, matching CI). Run every command plainly —
-`pnpm typecheck && pnpm test`, and `pnpm exec cf <args>` for Cloudflare ops
+in package.json, matching CI). **nvm is installed as a fish plugin**
+(`~/.config/fish/functions/nvm.fish`), so non-fish shells have no node on
+PATH and versions live under `~/.local/share/nvm/v<version>/bin` (no
+`versions/node/` nesting). For non-fish shells, prepend the matching bin dir
+to PATH first, e.g.
+`export PATH="$HOME/.local/share/nvm/v26.15.1/bin:$PATH"`. Run every command
+plainly — `pnpm typecheck && pnpm test`, and `pnpm exec cf <args>` for
+Cloudflare ops
 (export `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` for headless auth).
 CI (`.github/workflows/ci.yml`) runs the same Node + pnpm on the runner. The former Docker
 wrappers (`scripts/node.sh`, `scripts/cf.sh`) were removed in the host-tooling
