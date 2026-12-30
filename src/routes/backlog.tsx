@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { formatAddedDate, scoreRanks } from "../components/BacklogSorting";
 import { GamesGameCard } from "../components/GamesGameCard";
 import { splitVotingTiers } from "../components/VotingOrder";
-import { LOVE_LIMIT } from "../lib/config";
+import { VotingLovesCounter } from "../components/VotingLovesCounter";
 import { getRound } from "../server/voting/fns";
 
 export const Route = createFileRoute("/backlog")({
@@ -34,12 +34,7 @@ function BacklogPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <header className="flex flex-wrap items-center justify-end gap-2">
-        <span className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-400">
-          Loves left
-          <span className="font-semibold tabular-nums text-violet-300">
-            {lovesLeft} / {LOVE_LIMIT}
-          </span>
-        </span>
+        <VotingLovesCounter lovesLeft={lovesLeft} variant="chip" />
         <Link
           to="/vote"
           className="rounded-lg bg-violet-500 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-violet-400"

@@ -1,3 +1,5 @@
+import { motion } from "motion/react";
+
 export interface VotingScoreBarProps {
   score: number;
   maxScore: number;
@@ -23,13 +25,16 @@ export function VotingScoreBar({
         aria-valuemax={Math.max(maxScore, score)}
         className="h-2.5 min-w-16 flex-1 overflow-hidden rounded-full bg-zinc-800"
       >
-        <div
+        <motion.div
           className={
             blocked
-              ? "h-full rounded-full bg-gradient-to-r from-red-700 to-red-500"
-              : "h-full rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-500"
+              ? "h-full w-full rounded-full bg-gradient-to-r from-red-700 to-red-500"
+              : "h-full w-full rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-500"
           }
-          style={{ width: `${percent}%` }}
+          style={{ transformOrigin: "left" }}
+          initial={false}
+          animate={{ scaleX: percent / 100 }}
+          transition={{ duration: 0.3, ease: "easeOut" }}
         />
       </div>
       <span

@@ -1,5 +1,8 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { GameSummary } from "../lib/types";
+import { JUICE } from "./juice/timing";
+import { ShakeRow } from "./juice/primitives";
 import { VotingBreakdownBadge } from "./VotingBreakdownBadge";
 import { VotingNopeToggle } from "./VotingNopeToggle";
 import { VotingScoreBar } from "./VotingScoreBar";
@@ -14,8 +17,11 @@ export interface VotingGameRowProps {
 // One compact ballot row for the vote page: cover, title, honest breakdown,
 // score bar, and the three vote actions. Pointy, not a poster.
 export function VotingGameRow({ game, lovesLeft, maxScore }: VotingGameRowProps) {
+  const [shake, setShake] = useState(false);
   return (
-    <li className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 transition-colors hover:border-zinc-700">
+    <li>
+      <ShakeRow shake={shake}>
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 transition-colors hover:border-zinc-700">
       <Link
         to="/games/$id"
         params={{ id: game.id }}
@@ -62,8 +68,14 @@ export function VotingGameRow({ game, lovesLeft, maxScore }: VotingGameRowProps)
           gameId={game.id}
           myFlag={game.myFlag}
           flagCount={game.flagCount}
+          onFlagged={() => {
+            setShake(true);
+            setTimeout(() => setShake(false), JUICE.nopeShakeMs);
+          }}
         />
       </div>
+        </div>
+      </ShakeRow>
     </li>
   );
 }

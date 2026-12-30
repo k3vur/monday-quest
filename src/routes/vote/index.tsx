@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { splitVotingTiers } from "../../components/VotingOrder";
 import { hasNoVotes } from "../../components/VoteEmptyState";
 import { VotingGameRow } from "../../components/VotingGameRow";
-import { LOVE_LIMIT } from "../../lib/config";
+import { VotingLovesCounter } from "../../components/VotingLovesCounter";
 import { getRound } from "../../server/voting/fns";
 
 export const Route = createFileRoute("/vote/")({
@@ -26,11 +26,11 @@ function VotePage() {
     <div className="mx-auto max-w-5xl space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         {!picking ? (
-          <p className="text-sm text-zinc-400">
-            {round.ranked.length > 0
-              ? `You have ${lovesLeft} of ${LOVE_LIMIT} loves left — oks are unlimited.`
-              : "No backlog games are up for a vote yet."}
-          </p>
+          round.ranked.length > 0 ? (
+            <VotingLovesCounter lovesLeft={lovesLeft} variant="header" />
+          ) : (
+            <p className="text-sm text-zinc-400">No backlog games are up for a vote yet.</p>
+          )
         ) : null}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Link

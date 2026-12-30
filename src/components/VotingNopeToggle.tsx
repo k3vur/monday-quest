@@ -7,12 +7,14 @@ export interface VotingNopeToggleProps {
   gameId: string;
   myFlag: boolean;
   flagCount: number;
+  onFlagged?: () => void;
 }
 
 export function VotingNopeToggle({
   gameId,
   myFlag,
   flagCount,
+  onFlagged,
 }: VotingNopeToggleProps) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -28,6 +30,7 @@ export function VotingNopeToggle({
         await unflagGame({ data: { gameId } });
       } else {
         await flagGame({ data: { gameId } });
+        onFlagged?.();
       }
       await router.invalidate();
     } catch (err) {
