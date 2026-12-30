@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { MotionConfig } from "motion/react";
 import { HeadContent, Scripts, createRootRoute, redirect, useRouterState } from "@tanstack/react-router";
 import { Nav } from "../components/Nav";
 import { getMe } from "../server/auth/fns";
@@ -49,14 +50,16 @@ function RootDocument({ children }: { children: ReactNode }) {
         <HeadContent />
       </head>
       <body className="min-h-screen bg-zinc-950 text-zinc-100 antialiased">
-        {isJoin ? (
-          <div className="flex min-h-screen flex-col items-center justify-center px-4 py-10">{children}</div>
-        ) : (
-          <div className="min-h-screen md:flex">
-            <Nav />
-            <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 py-6 sm:px-6">{children}</main>
-          </div>
-        )}
+        <MotionConfig reducedMotion="user">
+          {isJoin ? (
+            <div className="flex min-h-screen flex-col items-center justify-center px-4 py-10">{children}</div>
+          ) : (
+            <div className="min-h-screen md:flex">
+              <Nav />
+              <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 py-6 sm:px-6">{children}</main>
+            </div>
+          )}
+        </MotionConfig>
         <Scripts />
       </body>
     </html>
