@@ -1,6 +1,6 @@
 name: CI
 
-# Runs on every push to main and every pull request:
+# Runs on every push (all branches) and every pull request:
 # - `check` always typechecks and tests.
 # - `deploy` runs only for pushes to main, after `check`, and deploys the
 #   prebuilt Cloudflare Worker through the `cf` CLI. All credentials and
@@ -8,7 +8,6 @@ name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
 
 permissions:
@@ -84,6 +83,15 @@ jobs:
             echo "R2 bucket mondayquest-media not found; creating it."
             pnpm exec cf r2 buckets create --name mondayquest-media
           fi
+
+      - name: Snapshot D1 before migrations
+        run: |
+          set -euo pipefail
+          pnpm exec cf r2 buckets list | jq -e 'any(.. | objects; .name? == "mondayquest-backups")' >/dev/null \
+            || pnpm exec cf r2 buckets create --name mondayquest-backups
+          ts=$(date -u +%Y-%m-%dT%H%M%SZ)
+          pnpm exec wrangler d1 export mondayquest --remote --output "$RUNNER_TEMP/pre-migration-$ts.sql"
+          pnpm exec cf r2 objects put "pre-migration/$ts/d1.sql" --bucket-name mondayquest-backups --file "$RUNNER_TEMP/pre-migration-$ts.sql"
 
       - name: Apply D1 migrations
         run: pnpm d1:migrate:remote
