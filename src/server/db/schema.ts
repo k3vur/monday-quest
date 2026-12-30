@@ -50,6 +50,9 @@ export const games = sqliteTable("games", {
   uniqueIndex("games_single_playing_idx")
     .on(t.status)
     .where(sql`${t.status} = 'playing'`),
+  // A RAWG game can only be added once (guarded inserts also enforce it);
+  // SQLite treats NULL rawg_id values as distinct, so legacy rows are unaffected.
+  uniqueIndex("games_rawg_id_unique_idx").on(t.rawgId),
 ]);
 
 export const screenshots = sqliteTable(

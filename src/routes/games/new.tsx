@@ -1,15 +1,38 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { GamesRawgAddForm } from "../../components/GamesRawgAddForm";
 import { GamesRawgSearch } from "../../components/GamesRawgSearch";
-import { createGame } from "../../server/games/fns";
+import { duplicateGameReason } from "../../components/GamesDuplicateStatus";
+import { createGame, listRawgGames } from "../../server/games/fns";
 import type { RawgGameResult } from "../../server/rawg/schemas";
+import type { GameStatus } from "../../lib/types";
 
 export const Route = createFileRoute("/games/new")({ component: NewGamePage });
 
 function NewGamePage() {
   const navigate = useNavigate();
   const [selected, setSelected] = useState<RawgGameResult | null>(null);
+  const [existingByRawgId, setExistingByRawgId] = useState<Map<number, GameStatus>>(
+    () => new Map(),
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    listRawgGames({ data: {} })
+      .then((entries) => {
+        if (cancelled) return;
+        setExistingByRawgId(new Map(entries.map((entry) => [entry.rawgId, entry.status])));
+      })
+      .catch(() => {
+        // Without the index the search list still works; the server rejects
+        // duplicates when the game is saved.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const selectedStatus = selected !== null ? existingByRawgId.get(selected.rawgId) : undefined;
 
   return (
     <section className="mx-auto max-w-2xl space-y-6">
@@ -28,6 +51,7 @@ function NewGamePage() {
           selected={selected}
           resultsHidden={selected !== null}
           onQueryChange={() => setSelected(null)}
+          existingByRawgId={existingByRawgId}
         />
         {selected ? (
           <div className="mt-4 border-t border-zinc-800 pt-4">
@@ -35,6 +59,9 @@ function NewGamePage() {
               key={selected.rawgId}
               result={selected}
               onChangeSelection={() => setSelected(null)}
+              duplicateReason={
+                selectedStatus !== undefined ? duplicateGameReason(selectedStatus) : null
+              }
               onSubmit={async (pitch) => {
                 const created = await createGame({
                   data: { title: selected.title, pitch, rawgId: selected.rawgId, rawgSlug: selected.slug },

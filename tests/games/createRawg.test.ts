@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { count, eq } from "drizzle-orm";
+import { count, eq, sql } from "drizzle-orm";
 import { games } from "../../src/server/db/schema";
 import type { DB } from "../../src/server/db/client";
 import { createGameFor } from "../../src/server/games/service";
@@ -82,5 +82,78 @@ describe("createGameFor with RAWG data", () => {
       createGameFor(db, "u2", values("Two", 2), { maxGames: 1, importScreenshots: noopImport }),
     ).rejects.toThrow(/game limit/);
     expect((await db.select({ total: count() }).from(games).get())?.total).toBe(1);
+  });
+});
+
+describe("duplicate RAWG game prevention", () => {
+  it("rejects a second game with the same rawgId with a friendly error", async () => {
+    const db = createTestDb();
+    await createGameFor(db, "u1", values("Hades", 3498, "hades"), {
+      importScreenshots: noopImport,
+    });
+
+    await expect(
+      createGameFor(db, "u2", values("Hades (again)", 3498), { importScreenshots: noopImport }),
+    ).rejects.toThrow(/already been added/);
+    expect((await db.select({ total: count() }).from(games).get())?.total).toBe(1);
+  });
+
+  it("rejects duplicates even when the existing game is finished", async () => {
+    const db = createTestDb();
+    const { id } = await createGameFor(db, "u1", values("Hades", 3498), {
+      importScreenshots: noopImport,
+    });
+    await db.run(sql`UPDATE games SET status = 'finished' WHERE id = ${id}`);
+
+    await expect(
+      createGameFor(db, "u2", values("Hades (replay)", 3498), { importScreenshots: noopImport }),
+    ).rejects.toThrow(/already been added/);
+  });
+
+  it("still allows a different game after a duplicate is rejected", async () => {
+    const db = createTestDb();
+    await createGameFor(db, "u1", values("Hades", 3498), { importScreenshots: noopImport });
+    await expect(
+      createGameFor(db, "u2", values("Hades (again)", 3498), { importScreenshots: noopImport }),
+    ).rejects.toThrow(/already been added/);
+
+    const { id } = await createGameFor(db, "u2", values("Balatro", 13103), {
+      importScreenshots: noopImport,
+    });
+    expect((await db.select().from(games).where(eq(games.id, id)).get())?.rawgId).toBe(13103);
+  });
+
+  it("enforces rawgId uniqueness at the database level even when the guard is bypassed", async () => {
+    const db = createTestDb();
+    const now = Date.now();
+    const row = (id: string) => sql`
+      INSERT INTO games (id, title, status, pitch, rawg_id, created_by, created_at)
+      VALUES (${id}, 'Hades', 'backlog', '', 3498, 'u1', ${now})
+    `;
+    await db.run(row("g1"));
+
+    expect(() => db.run(row("g2"))).toThrow();
+    expect((await db.select({ total: count() }).from(games).get())?.total).toBe(1);
+  });
+
+  it("lists rawg-indexed games with their status for the add-game UI", async () => {
+    const db = createTestDb();
+    await createGameFor(db, "u1", values("Hades", 3498, "hades"), {
+      importScreenshots: noopImport,
+    });
+    const { id } = await createGameFor(db, "u1", values("Balatro", 13103), {
+      importScreenshots: noopImport,
+    });
+    await db.run(sql`UPDATE games SET status = 'playing' WHERE id = ${id}`);
+    await db.run(
+      sql`INSERT INTO games (id, title, status, pitch, created_by, created_at) VALUES ('legacy', 'Old Row', 'backlog', '', 'u1', ${Date.now()})`,
+    );
+
+    const { listRawgGamesFor } = await import("../../src/server/games/service");
+    const index = await listRawgGamesFor(db);
+    expect(index).toEqual([
+      { rawgId: 3498, title: "Hades", status: "backlog" },
+      { rawgId: 13103, title: "Balatro", status: "playing" },
+    ]);
   });
 });

@@ -84,6 +84,24 @@ export async function listGamesFor(
   return sortSummaries(await summariesForCurrentRound(db, userId, rows), rows);
 }
 
+export interface RawgGameIndexEntry {
+  rawgId: number;
+  title: string;
+  status: GameStatus;
+}
+
+// The rawg-indexed subset of games, for marking RAWG search results that are
+// already in the group library as unaddable duplicates.
+export async function listRawgGamesFor(db: DB): Promise<RawgGameIndexEntry[]> {
+  const rows = await db
+    .select({ rawgId: games.rawgId, title: games.title, status: games.status })
+    .from(games)
+    .all();
+  return rows.flatMap((row) =>
+    row.rawgId !== null ? [{ rawgId: row.rawgId, title: row.title, status: row.status }] : [],
+  );
+}
+
 export async function getGameFor(db: DB, userId: string, id: string): Promise<GameDetail> {
   const game = await db.select().from(games).where(eq(games.id, id)).get();
   if (!game) throw new Error("Game not found.");
@@ -165,8 +183,9 @@ export async function createGameFor(
   const id = newId();
   const maxGames = options.maxGames ?? MAX_GAMES_TOTAL;
   const now = new Date();
-  // Guarded insert: the cap check and row write are one atomic statement, so
-  // two concurrent creates cannot both slip under the limit.
+  // Guarded insert: the cap check, the duplicate check and the row write are
+  // one atomic statement, so two concurrent creates cannot both slip through.
+  // The `games_rawg_id_unique_idx` index backstops this beyond the guard.
   const inserted = await db.all<{ id: string }>(sql`
     INSERT INTO games (
       id, title, status, pitch,
@@ -176,9 +195,16 @@ export async function createGameFor(
       ${id}, ${values.title}, 'backlog', ${values.pitch},
       NULL, ${values.rawgId}, ${values.rawgSlug ?? null}, NULL, ${userId}, ${now.getTime()}
     WHERE (SELECT COUNT(*) FROM games) < ${maxGames}
+      AND NOT EXISTS (SELECT 1 FROM games WHERE rawg_id = ${values.rawgId})
     RETURNING id
   `);
   if (inserted.length === 0) {
+    const duplicate = await db
+      .select({ id: games.id })
+      .from(games)
+      .where(eq(games.rawgId, values.rawgId))
+      .get();
+    if (duplicate) throw new Error("That game has already been added.");
     throw new Error("The group game limit has been reached.");
   }
 

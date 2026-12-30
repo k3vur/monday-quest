@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `games_rawg_id_unique_idx` ON `games` (`rawg_id`);

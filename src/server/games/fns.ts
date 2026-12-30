@@ -12,6 +12,7 @@ import {
   finishGameInputSchema,
   getGameInputSchema,
   listGamesInputSchema,
+  listRawgGamesInputSchema,
   updateGameInputSchema,
 } from "./schemas.ts";
 import {
@@ -23,6 +24,7 @@ import {
   finishGameFor,
   getGameFor,
   listGamesFor,
+  listRawgGamesFor,
   updateGameFor,
 } from "./service.ts";
 
@@ -32,6 +34,11 @@ export const listGames = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) =>
     await listGamesFor(getDb(), context.user.id, data.status),
   );
+
+export const listRawgGames = createServerFn({ method: "GET" })
+  .middleware([withSession])
+  .validator(schemaValidator(listRawgGamesInputSchema))
+  .handler(async () => await listRawgGamesFor(getDb()));
 
 export const getGame = createServerFn({ method: "GET" })
   .middleware([withSession])

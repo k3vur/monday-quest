@@ -72,6 +72,8 @@ export const listGamesInputSchema = z
   .optional()
   .transform((value) => value ?? {});
 
+export const listRawgGamesInputSchema = z.object({}).optional();
+
 export const getGameInputSchema = z.object({
   id: gameIdSchema,
 });

@@ -2,12 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { searchGamesExternal } from "../server/rawg/fns";
 import type { RawgGameResult } from "../server/rawg/schemas";
 import { clientErrorMessage } from "../lib/errors";
+import type { GameStatus } from "../lib/types";
+import { duplicateGameReason } from "./GamesDuplicateStatus";
 
 export interface GamesRawgSearchProps {
   onSelect: (result: RawgGameResult) => void;
   selected: RawgGameResult | null;
   resultsHidden?: boolean;
   onQueryChange?: (query: string) => void;
+  // rawgId → status of games already in the group library; matching results
+  // are shown as unaddable duplicates.
+  existingByRawgId?: ReadonlyMap<number, GameStatus>;
 }
 
 const INPUT_CLASS =
@@ -22,6 +27,7 @@ export function GamesRawgSearch({
   selected,
   resultsHidden = false,
   onQueryChange,
+  existingByRawgId,
 }: GamesRawgSearchProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<RawgGameResult[]>([]);
@@ -111,16 +117,21 @@ export function GamesRawgSearch({
             <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {results.map((result) => {
                 const isSelected = selected !== null && selected.rawgId === result.rawgId;
+                const duplicateStatus = existingByRawgId?.get(result.rawgId) ?? null;
                 return (
                   <li key={result.rawgId}>
                     <button
                       type="button"
                       onClick={() => onSelect(result)}
+                      disabled={duplicateStatus !== null}
                       aria-pressed={isSelected}
+                      title={duplicateStatus !== null ? duplicateGameReason(duplicateStatus) : undefined}
                       className={`flex w-full items-center gap-3 rounded-lg border p-2 text-left transition-colors ${
                         isSelected
                           ? "border-violet-500 bg-violet-500/10"
-                          : "border-zinc-800 bg-zinc-900/60 hover:border-zinc-600"
+                          : duplicateStatus !== null
+                            ? "cursor-not-allowed border-zinc-800 bg-zinc-900/60 opacity-60"
+                            : "border-zinc-800 bg-zinc-900/60 hover:border-zinc-600"
                       }`}
                     >
                       {result.coverUrl ? (
@@ -139,10 +150,18 @@ export function GamesRawgSearch({
                         <span className="block truncate text-sm font-medium text-zinc-100">
                           {result.title}
                         </span>
-                        <span className="block text-xs text-zinc-500">
+                        <span className="block truncate text-xs text-zinc-500">
                           {result.released ? `${result.released.slice(0, 4)} · ` : ""}
                           {result.platforms.join(", ") || "No platform info"}
                         </span>
+                        {duplicateStatus !== null ? (
+                          <span
+                            role="note"
+                            className="mt-0.5 block truncate text-xs font-medium text-amber-200"
+                          >
+                            {duplicateGameReason(duplicateStatus)} — not addable
+                          </span>
+                        ) : null}
                       </span>
                     </button>
                   </li>
