@@ -117,12 +117,11 @@ test.describe.serial("mondayquest smoke", () => {
     adminContext = await browser.newContext();
     admin = await adminContext.newPage();
     await joinViaToken(admin, state.setupToken, "Alex");
-    await expect(admin.locator("nav a")).toHaveText([
-      "Dashboard",
-      "Vote",
-      "Quest Log",
-      "Settings",
-    ]);
+    await expect(admin.locator("nav a")).toHaveCount(4);
+    await expect(admin.locator('nav a[aria-label="Home"]')).toBeVisible();
+    await expect(admin.locator('nav a[aria-label="Vote"]')).toBeVisible();
+    await expect(admin.locator('nav a[aria-label="Quest Log"]')).toBeVisible();
+    await expect(admin.locator('nav a[aria-label="Settings"]')).toBeVisible();
     const sessionCookie = (await adminContext.cookies()).find(
       (cookie) => cookie.name === "gb_session",
     );
@@ -242,9 +241,8 @@ test.describe.serial("mondayquest smoke", () => {
 
   test("both vote on the vote page; two nopes block the top game", async () => {
     await admin.goto("/vote");
-    const nav = admin.locator("nav a");
-    await expect(nav.filter({ hasText: "Vote" })).toHaveClass(/bg-violet-500\/15/);
-    await expect(nav.filter({ hasText: "Quest Log" })).not.toHaveClass(/bg-violet-500\/15/);
+    await expect(admin.locator('nav a[aria-label="Vote"]')).toHaveClass(/bg-violet-500\/15/);
+    await expect(admin.locator('nav a[aria-label="Quest Log"]')).not.toHaveClass(/bg-violet-500\/15/);
     await expect(admin.getByText("You have 2 of 2 loves left — oks are unlimited.")).toBeVisible();
 
     await voteRow(admin, DOOM).getByRole("button", { name: "♥ Love" }).click();
@@ -614,5 +612,47 @@ test.describe.serial("mondayquest smoke", () => {
     // Regression: the finished game's celebration must not fire on the game
     // that was just started.
     await expect(admin.getByText("GG!", { exact: true })).toHaveCount(0);
+  });
+
+  test("logo tab navigates to dashboard from any page", async () => {
+    await admin.goto("/settings");
+    await admin.locator('nav a[aria-label="Home"]').click();
+    await admin.waitForURL("/");
+  });
+
+  test("active tab shows equipped glow on each route", async () => {
+    await admin.goto("/");
+    await expect(admin.locator('nav a[aria-label="Home"]')).toHaveClass(/bg-violet-500\/15/);
+    await expect(admin.locator('nav a[aria-label="Vote"]')).not.toHaveClass(/bg-violet-500\/15/);
+
+    await admin.goto("/vote");
+    await expect(admin.locator('nav a[aria-label="Vote"]')).toHaveClass(/bg-violet-500\/15/);
+    await expect(admin.locator('nav a[aria-label="Home"]')).not.toHaveClass(/bg-violet-500\/15/);
+
+    await admin.goto("/backlog");
+    await expect(admin.locator('nav a[aria-label="Quest Log"]')).toHaveClass(/bg-violet-500\/15/);
+
+    await admin.goto("/settings");
+    await expect(admin.locator('nav a[aria-label="Settings"]')).toHaveClass(/bg-violet-500\/15/);
+  });
+
+  test("tab bar labels hidden in landscape, icons still visible", async () => {
+    await admin.setViewportSize({ width: 844, height: 390 });
+    await admin.goto("/");
+    await expect(admin.locator('nav a[aria-label="Vote"] span')).toBeHidden();
+    await expect(admin.locator('nav a[aria-label="Vote"] svg')).toBeVisible();
+    await admin.setViewportSize({ width: 390, height: 844 });
+  });
+
+  test("content bottom padding clears the fixed tab bar", async () => {
+    await admin.goto("/backlog");
+    await admin.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const hallOfFame = admin.getByRole("link", { name: "Hall of Fame" });
+    await expect(hallOfFame).toBeVisible();
+    const box = await hallOfFame.boundingBox();
+    const navBox = await admin.locator("nav").boundingBox();
+    expect(box).not.toBeNull();
+    expect(navBox).not.toBeNull();
+    expect(box!.y + box!.height).toBeLessThan(navBox!.y);
   });
 });
