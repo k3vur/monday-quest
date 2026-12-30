@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { MotionConfig } from "motion/react";
 import { HeadContent, Scripts, createRootRoute, redirect, useRouterState } from "@tanstack/react-router";
 import { Nav } from "../components/Nav";
+import { PageFade } from "../components/juice/primitives";
 import { getMe } from "../server/auth/fns";
 import appCss from "../styles.css?url";
 
@@ -44,6 +45,7 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: ReactNode }) {
   const isJoin = useRouterState({ select: (s) => s.location.pathname.startsWith("/join") });
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   return (
     <html lang="en">
       <head>
@@ -56,7 +58,9 @@ function RootDocument({ children }: { children: ReactNode }) {
           ) : (
             <div className="min-h-screen md:flex">
               <Nav />
-              <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 py-6 sm:px-6">{children}</main>
+              <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 py-6 sm:px-6">
+                <PageFade key={pathname}>{children}</PageFade>
+              </main>
             </div>
           )}
         </MotionConfig>
