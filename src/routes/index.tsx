@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { DashboardLifecyclePanel } from "../components/DashboardLifecyclePanel";
 import { DashboardPickPendingBanner } from "../components/DashboardPickPendingBanner";
@@ -8,24 +9,23 @@ import { DashboardVoteCta } from "../components/DashboardVoteCta";
 import { NextPickPanel } from "../components/NextPickPanel";
 import { NextStandingsList } from "../components/NextStandingsList";
 import { PageHeader } from "../components/PageHeader";
-import { getMe } from "../server/auth/fns";
-import { listGames } from "../server/games/fns";
-import { getRound } from "../server/voting/fns";
+import { gamesQueryOptions, meQueryOptions, roundQueryOptions } from "../lib/queries";
 
 export const Route = createFileRoute("/")({
-  loader: async () => {
-    const [round, games, me] = await Promise.all([
-      getRound({ data: {} }),
-      listGames({ data: {} }),
-      getMe({ data: {} }),
+  loader: async ({ context }) => {
+    await Promise.all([
+      context.queryClient.query({ ...roundQueryOptions, staleTime: "static" }),
+      context.queryClient.query({ ...gamesQueryOptions, staleTime: "static" }),
+      context.queryClient.query({ ...meQueryOptions, staleTime: "static" }),
     ]);
-    return { round, games, me };
   },
   component: DashboardPage,
 });
 
 function DashboardPage() {
-  const { round, games, me } = Route.useLoaderData();
+  const { data: round } = useSuspenseQuery(roundQueryOptions);
+  const { data: games } = useSuspenseQuery(gamesQueryOptions);
+  const { data: me } = useSuspenseQuery(meQueryOptions);
   const [ggStampFor, setGgStampFor] = useState<string | null>(null);
   const [justPicked, setJustPicked] = useState(false);
   const playing = games.find((game) => game.status === "playing") ?? null;

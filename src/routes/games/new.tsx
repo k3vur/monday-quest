@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { GamesRawgAddForm } from "../../components/GamesRawgAddForm";
 import { GamesRawgSearch } from "../../components/GamesRawgSearch";
 import { duplicateGameReason } from "../../components/GamesDuplicateStatus";
-import { createGame, listRawgGames } from "../../server/games/fns";
+import { useCreateGame } from "../../lib/mutations";
+import { listRawgGames } from "../../server/games/fns";
 import type { RawgGameResult } from "../../server/rawg/schemas";
 import type { GameStatus } from "../../lib/types";
 
@@ -11,6 +12,7 @@ export const Route = createFileRoute("/games/new")({ component: NewGamePage });
 
 function NewGamePage() {
   const navigate = useNavigate();
+  const createGameMutation = useCreateGame();
   const [selected, setSelected] = useState<RawgGameResult | null>(null);
   const [existingByRawgId, setExistingByRawgId] = useState<Map<number, GameStatus>>(
     () => new Map(),
@@ -63,8 +65,11 @@ function NewGamePage() {
                 selectedStatus !== undefined ? duplicateGameReason(selectedStatus) : null
               }
               onSubmit={async (pitch) => {
-                const created = await createGame({
-                  data: { title: selected.title, pitch, rawgId: selected.rawgId, rawgSlug: selected.slug },
+                const created = await createGameMutation.mutateAsync({
+                  title: selected.title,
+                  pitch,
+                  rawgId: selected.rawgId,
+                  rawgSlug: selected.slug,
                 });
                 await navigate({ to: "/games/$id", params: { id: created.id } });
               }}

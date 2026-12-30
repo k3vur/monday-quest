@@ -1,22 +1,35 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { SettingsInviteManager } from "../components/SettingsInviteManager";
 import { SettingsLogoutButton } from "../components/SettingsLogoutButton";
 import { SettingsNameForm } from "../components/SettingsNameForm";
 import { PageHeader } from "../components/PageHeader";
-import { getMe, listInviteTokens, listMembers } from "../server/auth/fns";
+import { meQueryOptions } from "../lib/queries";
+import { listInviteTokens, listMembers } from "../server/auth/fns";
 
 export const Route = createFileRoute("/settings")({
-  loader: async () => {
-    const me = await getMe();
-    const tokens = me.isAdmin ? await listInviteTokens() : [];
-    const members = me.isAdmin ? await listMembers() : [];
-    return { me, tokens, members };
+  loader: async ({ context }) => {
+    await context.queryClient.query({ ...meQueryOptions, staleTime: "static" });
   },
   component: SettingsPage,
 });
 
 function SettingsPage() {
-  const { me, tokens, members } = Route.useLoaderData();
+  const { data: me } = useSuspenseQuery(meQueryOptions);
+  const [tokens, setTokens] = useState<Awaited<ReturnType<typeof listInviteTokens>>>([]);
+  const [members, setMembers] = useState<Awaited<ReturnType<typeof listMembers>>>([]);
+
+  // Admin-only data loaded client-side (not critical for initial render)
+  useEffect(() => {
+    if (!me.isAdmin) return;
+    Promise.all([listInviteTokens({ data: {} }), listMembers({ data: {} })]).then(
+      ([t, m]) => {
+        setTokens(t);
+        setMembers(m);
+      },
+    );
+  }, [me.isAdmin]);
 
   return (
     <div className="space-y-6">

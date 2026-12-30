@@ -1,34 +1,30 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { scoreRanks } from "../components/BacklogSorting";
 import { GamesGameCardCompact } from "../components/GamesGameCardCompact";
 import { splitVotingTiers } from "../components/VotingOrder";
 import { VotingLovesCounter } from "../components/VotingLovesCounter";
 import { PageHeader } from "../components/PageHeader";
-import { getRound } from "../server/voting/fns";
+import { roundQueryOptions } from "../lib/queries";
 
 export const Route = createFileRoute("/backlog")({
-  loader: async () => {
-    const roundState = await getRound();
-    const createdAtById: Record<string, string> = {};
-    for (const game of roundState.ranked) {
-      createdAtById[game.id] = game.createdAt;
-    }
-    return {
-      ranked: roundState.ranked,
-      lovesLeft: roundState.round.lovesLeft,
-      picking: roundState.round.status === "picking",
-      openedAt: roundState.round.openedAt,
-      createdAtById,
-    };
-  },
+  loader: ({ context }) =>
+    context.queryClient.query({ ...roundQueryOptions, staleTime: "static" }),
   component: BacklogPage,
 });
 
 function BacklogPage() {
-  const { ranked, lovesLeft, picking, openedAt, createdAtById } =
-    Route.useLoaderData();
+  const { data: roundState } = useSuspenseQuery(roundQueryOptions);
   const [search, setSearch] = useState("");
+  const ranked = roundState.ranked;
+  const lovesLeft = roundState.round.lovesLeft;
+  const picking = roundState.round.status === "picking";
+  const openedAt = roundState.round.openedAt;
+  const createdAtById: Record<string, string> = {};
+  for (const game of ranked) {
+    createdAtById[game.id] = game.createdAt;
+  }
   const ranks = scoreRanks(ranked, createdAtById);
   const cutoffMs = Date.parse(openedAt);
   const { fresh, older } = splitVotingTiers(ranked, cutoffMs);

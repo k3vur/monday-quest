@@ -1,16 +1,21 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { GamesGameForm } from "../../../components/GamesGameForm";
 import { MediaScreenshotSection } from "../../../components/MediaScreenshotSection";
-import { getGame, updateGame } from "../../../server/games/fns";
+import { useUpdateGame } from "../../../lib/mutations";
+import { gameQueryOptions } from "../../../lib/queries";
 
 export const Route = createFileRoute("/games/$id/edit")({
-  loader: ({ params }) => getGame({ data: { id: params.id } }),
+  loader: ({ params, context }) =>
+    context.queryClient.query({ ...gameQueryOptions(params.id), staleTime: "static" }),
   component: EditGamePage,
 });
 
 function EditGamePage() {
-  const game = Route.useLoaderData();
+  const { id } = Route.useParams();
+  const { data: game } = useSuspenseQuery(gameQueryOptions(id));
   const navigate = useNavigate();
+  const updateGameMutation = useUpdateGame();
 
   return (
     <section className="space-y-6">
@@ -29,7 +34,7 @@ function EditGamePage() {
           submitLabel="Save changes"
           pendingLabel="Saving..."
           onSubmit={async (payload) => {
-            await updateGame({ data: { id: game.id, ...payload } });
+            await updateGameMutation.mutateAsync({ id: game.id, ...payload });
             await navigate({ to: "/games/$id", params: { id: game.id } });
           }}
         />

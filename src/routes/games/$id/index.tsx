@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { GamesDeleteGameButton } from "../../../components/GamesDeleteGameButton";
 import { GamesPitchSection } from "../../../components/GamesPitchSection";
 import { GamesStatusBadge } from "../../../components/GamesStatusBadge";
@@ -6,20 +7,18 @@ import { MediaListScreenshots } from "../../../components/MediaListScreenshots";
 import { MediaTrailerEmbed } from "../../../components/MediaTrailerEmbed";
 import { rawgGameUrl } from "../../../lib/rawg";
 import { LOVE_LIMIT } from "../../../lib/config";
+import { gameQueryOptions, meQueryOptions } from "../../../lib/queries";
 import { VotingVoteControls } from "../../../components/VotingVoteControls";
 import { VotingNopeToggle } from "../../../components/VotingNopeToggle";
 import { VotingBreakdownBadge } from "../../../components/VotingBreakdownBadge";
 import { VotingScoreBar } from "../../../components/VotingScoreBar";
-import { getMe } from "../../../server/auth/fns";
-import { getGame } from "../../../server/games/fns";
 
 export const Route = createFileRoute("/games/$id/")({
-  loader: async ({ params }) => {
-    const [game, me] = await Promise.all([
-      getGame({ data: { id: params.id } }),
-      getMe(),
+  loader: async ({ params, context }) => {
+    await Promise.all([
+      context.queryClient.query({ ...gameQueryOptions(params.id), staleTime: "static" }),
+      context.queryClient.query({ ...meQueryOptions, staleTime: "static" }),
     ]);
-    return { game, me };
   },
   component: GameDetailPage,
 });
@@ -29,7 +28,9 @@ function formatDate(iso: string): string {
 }
 
 function GameDetailPage() {
-  const { game, me } = Route.useLoaderData();
+  const { id } = Route.useParams();
+  const { data: game } = useSuspenseQuery(gameQueryOptions(id));
+  const { data: me } = useSuspenseQuery(meQueryOptions);
   const isBacklog = game.status === "backlog";
 
   return (

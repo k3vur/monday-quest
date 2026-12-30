@@ -1,12 +1,9 @@
 import { useState } from "react";
-import { getRouteApi, useRouter } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
-import { finishGame } from "../server/games/fns";
-import { pickNow } from "../server/voting/fns";
-import { confirmThenCelebrate } from "./juice/flow";
+import { useFinishGame, usePickNow } from "../lib/mutations";
+import { gamesQueryOptions } from "../lib/queries";
 import { JUICE } from "./juice/timing";
-
-const dashboardRoute = getRouteApi("/");
 
 export interface DashboardLifecyclePanelProps {
   isAdmin: boolean;
@@ -28,34 +25,27 @@ export function DashboardLifecyclePanel({
 }
 
 function FinishGamePanel({ onFinished }: { onFinished?: (gameId: string) => void }) {
-  const router = useRouter();
-  const { games } = dashboardRoute.useLoaderData();
+  const { data: games } = useSuspenseQuery(gamesQueryOptions);
   const playingGame = games.find((game) => game.status === "playing");
-  const [pending, setPending] = useState(false);
+  const finishMutation = useFinishGame();
   const [error, setError] = useState<string | null>(null);
+  const pending = finishMutation.isPending;
 
-  async function finish() {
+  function finish() {
     if (pending || !playingGame) return;
-    setPending(true);
     setError(null);
-    try {
-      await confirmThenCelebrate({
-        mutate: async () => {
-          await finishGame({
-            data: { gameId: playingGame.id },
-          });
+    finishMutation.mutate(
+      { gameId: playingGame.id },
+      {
+        onSuccess: () => {
+          // GG! stamp fires after server confirms (juice timing rule)
+          onFinished?.(playingGame.id);
         },
-        onConfirmed: () => onFinished?.(playingGame.id),
-        refresh: async () => {
-          await router.invalidate();
+        onError: (err) => {
+          setError(err instanceof Error ? err.message : "Could not finish the game.");
         },
-        settleMs: JUICE.finishStampMs,
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not finish the game.");
-    } finally {
-      setPending(false);
-    }
+      },
+    );
   }
 
   return (
@@ -85,26 +75,22 @@ function FinishGamePanel({ onFinished }: { onFinished?: (gameId: string) => void
 }
 
 function PickNowPanel() {
-  const router = useRouter();
-  const [pending, setPending] = useState(false);
+  const pickNowMutation = usePickNow();
   const [error, setError] = useState<string | null>(null);
+  const pending = pickNowMutation.isPending;
 
-  async function handlePickNow() {
+  function handlePickNow() {
     if (pending) return;
     const confirmed = window.confirm(
       "Close voting now? Everyone's votes freeze and the standings become final.",
     );
     if (!confirmed) return;
-    setPending(true);
     setError(null);
-    try {
-      await pickNow({ data: {} });
-      await router.invalidate();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not close the vote.");
-    } finally {
-      setPending(false);
-    }
+    pickNowMutation.mutate(undefined, {
+      onError: (err) => {
+        setError(err instanceof Error ? err.message : "Could not close the vote.");
+      },
+    });
   }
 
   return (

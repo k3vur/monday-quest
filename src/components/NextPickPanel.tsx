@@ -1,11 +1,10 @@
 import { useState } from "react";
-import { Link, useRouter } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { NOPE_BLOCK_THRESHOLD } from "../lib/config";
+import { useConfirmPick } from "../lib/mutations";
 import type { GameSummary } from "../lib/types";
 import type { StandingEntry } from "../server/voting/engine";
-import { confirmPick } from "../server/voting/fns";
-import { confirmThenCelebrate } from "./juice/flow";
 import { JUICE } from "./juice/timing";
 import { SparkleBurst } from "./juice/primitives";
 import { preselectedPickId } from "./NextPickState";
@@ -18,14 +17,14 @@ export interface NextPickPanelProps {
 }
 
 export function NextPickPanel({ standings, backlog, onAccepted }: NextPickPanelProps) {
-  const router = useRouter();
+  const confirmPickMutation = useConfirmPick();
   const backlogIds = new Set(backlog.map((game) => game.id));
   const standingById = new Map(standings.map((entry) => [entry.gameId, entry]));
   const preselected = preselectedPickId(standings, backlogIds);
   const [selected, setSelected] = useState<string | null>(preselected);
-  const [pending, setPending] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const pending = confirmPickMutation.isPending;
 
   const selectedGame = backlog.find((game) => game.id === selected) ?? null;
   const selectedStanding = selected ? standingById.get(selected) : undefined;
@@ -34,30 +33,23 @@ export function NextPickPanel({ standings, backlog, onAccepted }: NextPickPanelP
     : 0;
   const selectedBlocked = selectedFlagCount >= NOPE_BLOCK_THRESHOLD;
 
-  async function handleConfirm() {
+  function handleConfirm() {
     if (!selected || pending) return;
-    setPending(true);
     setError(null);
-    try {
-      await confirmThenCelebrate({
-        mutate: async () => {
-          await confirmPick({ data: { gameId: selected } });
-        },
-        onConfirmed: () => {
+    confirmPickMutation.mutate(
+      { gameId: selected },
+      {
+        onSuccess: () => {
+          // "Quest accepted!" banner fires after server confirms (juice timing rule)
           setAccepted(true);
           onAccepted?.();
         },
-        refresh: async () => {
-          await router.invalidate();
+        onError: (err) => {
+          setAccepted(false);
+          setError(err instanceof Error ? err.message : "Could not pick the next game.");
         },
-        settleMs: JUICE.pickBannerMs,
-      });
-    } catch (err) {
-      setAccepted(false);
-      setError(err instanceof Error ? err.message : "Could not pick the next game.");
-    } finally {
-      setPending(false);
-    }
+      },
+    );
   }
 
   return (
