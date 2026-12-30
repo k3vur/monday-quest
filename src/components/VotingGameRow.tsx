@@ -59,7 +59,7 @@ export function VotingGameRow({ game, lovesLeft, maxScore }: VotingGameRowProps)
           </span>
         </span>
       </Link>
-      <div className="hidden w-28 shrink-0 sm:block md:w-40">
+      <div className="w-28 shrink-0">
         <VotingScoreBar score={game.score} maxScore={Math.max(maxScore, game.score, 1)} blocked={game.blocked} />
       </div>
       <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">

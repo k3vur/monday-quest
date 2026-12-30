@@ -24,11 +24,11 @@ export function DashboardPlayingCard({
       className="relative overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900"
     >
       <Stamp text={stamp ?? ""} show={stamp != null} />
-      <div className="flex flex-col gap-4 p-4 sm:flex-row">
+      <div className="flex flex-col gap-4 p-4">
         <Link
           to="/games/$id"
           params={{ id: game.id }}
-          className="block aspect-video w-full shrink-0 overflow-hidden rounded-lg bg-zinc-800/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 sm:w-48"
+          className="block aspect-video w-full shrink-0 overflow-hidden rounded-lg bg-zinc-800/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
         >
           {game.coverThumb ? (
             <img

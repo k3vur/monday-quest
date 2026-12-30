@@ -18,7 +18,7 @@ export function MediaScreenshotGallery({
   }
 
   return (
-    <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+    <ul className="grid grid-cols-2 gap-3">
       {screenshots.map((screenshot) => (
         <li
           key={screenshot.id}

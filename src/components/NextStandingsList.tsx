@@ -34,7 +34,7 @@ export function NextStandingsList({ standings, gamesById }: NextStandingsListPro
   const maxScore = standings.reduce((max, entry) => Math.max(max, entry.score), 0);
 
   return (
-    <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-4 sm:p-5">
+    <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
       <h2 className="text-sm font-semibold text-zinc-200">Frozen standings</h2>
       <p className="mt-0.5 text-xs text-zinc-500">
         Scores and flags are locked from when the vote closed.
@@ -46,7 +46,7 @@ export function NextStandingsList({ standings, gamesById }: NextStandingsListPro
           return (
             <li
               key={entry.gameId}
-              className="flex flex-col gap-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-3 sm:flex-row sm:items-center sm:gap-4"
+              className="flex flex-col gap-2 rounded-lg border border-zinc-800 bg-zinc-950/40 p-3"
             >
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 <span className="w-5 shrink-0 text-right text-sm font-semibold tabular-nums text-zinc-500">
@@ -79,7 +79,7 @@ export function NextStandingsList({ standings, gamesById }: NextStandingsListPro
                   </p>
                 </div>
               </div>
-              <div className="w-full sm:w-56">
+              <div className="w-full">
                 <VotingScoreBar
                   score={entry.score}
                   maxScore={Math.max(maxScore, 1)}

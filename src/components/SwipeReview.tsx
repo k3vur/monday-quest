@@ -21,7 +21,7 @@ export function SwipeReview({
   const cards = mergeLikedCards(liked, ranked);
 
   return (
-    <div className="mx-auto max-w-xl space-y-5">
+    <div className="space-y-5">
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Your likes</h1>
         <p className="text-sm text-zinc-400">
@@ -51,7 +51,7 @@ export function SwipeReview({
           {cards.map((card) => (
             <li
               key={card.id}
-              className="flex flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-4 sm:flex-row sm:items-center"
+              className="flex flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-4"
             >
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 {card.coverThumb ? (

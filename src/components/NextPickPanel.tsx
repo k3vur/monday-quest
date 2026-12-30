@@ -61,7 +61,7 @@ export function NextPickPanel({ standings, backlog, onAccepted }: NextPickPanelP
   }
 
   return (
-    <section className="space-y-4 rounded-xl border border-zinc-800 bg-zinc-900 p-4 sm:p-5">
+    <section className="space-y-4 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
       <div className="space-y-1">
         <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
           Confirm the next game

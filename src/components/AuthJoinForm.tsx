@@ -41,7 +41,7 @@ export function AuthJoinForm({ token, reservedName }: { token: string; reservedN
           autoComplete="name"
           readOnly={Boolean(reservedName)}
           placeholder="How the group knows you"
-          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-base sm:text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none read-only:text-zinc-400"
+          className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-base text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none read-only:text-zinc-400"
         />
       </label>
       {error ? (

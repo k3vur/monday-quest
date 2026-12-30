@@ -18,7 +18,7 @@ export interface GamesRawgSearchProps {
 }
 
 const INPUT_CLASS =
-  "w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-base sm:text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none";
+  "w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-base text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none";
 
 function isNotConfigured(message: string): boolean {
   return message.includes("RAWG_API_KEY") || message.toLowerCase().includes("not configured");
@@ -116,7 +116,7 @@ export function GamesRawgSearch({
           ) : null}
 
           {results.length > 0 ? (
-            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-2">
               {results.map((result) => {
                 const isSelected = selected !== null && selected.rawgId === result.rawgId;
                 const duplicateStatus = existingByRawgId?.get(result.rawgId) ?? null;

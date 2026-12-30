@@ -24,7 +24,7 @@ export interface GamesGameFormProps {
 }
 
 const INPUT_CLASS =
-  "w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-base sm:text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none";
+  "w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-base text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none";
 const LABEL_CLASS = "block space-y-1.5";
 const LABEL_TEXT_CLASS = "text-sm font-medium text-zinc-300";
 const HINT_CLASS = "text-xs text-zinc-500";
@@ -167,7 +167,7 @@ export function GamesGameForm({
       <motion.button whileTap={{ scale: JUICE.pressScale }}
         type="submit"
         disabled={pending || title.trim().length === 0}
-        className="w-full rounded-lg bg-violet-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+        className="w-full rounded-lg bg-violet-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {pending ? pendingLabel : submitLabel}
       </motion.button>

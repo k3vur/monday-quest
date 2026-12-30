@@ -19,7 +19,7 @@ export function DashboardStandingsPreview({
   const maxScore = top.reduce((max, game) => Math.max(max, game.score), 0);
 
   return (
-    <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-4 sm:p-5">
+    <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold text-zinc-200">The vote so far</h2>
@@ -83,7 +83,7 @@ export function DashboardStandingsPreview({
                 {game.flagCount} {game.flagCount === 1 ? "nope" : "nopes"}
               </span>
             ) : null}
-            <div className="w-24 shrink-0 sm:w-36">
+            <div className="w-24 shrink-0">
               <VotingScoreBar
                 score={game.score}
                 maxScore={Math.max(maxScore, game.score, 1)}
