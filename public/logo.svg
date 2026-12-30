@@ -31,12 +31,6 @@
     <clipPath id="mq-band">
       <path d="M 246 69 A 177 177 0 1 0 246 423 A 177 177 0 1 0 246 69 Z M 246 123 A 123 123 0 1 0 246 369 A 123 123 0 1 0 246 123 Z" clip-rule="evenodd"/>
     </clipPath>
-    <filter id="mq-sword-glow" x="-50%" y="-20%" width="200%" height="140%">
-      <feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#8d71ff" flood-opacity="0.5"/>
-    </filter>
-    <filter id="mq-guard-shadow" x="-40%" y="-60%" width="180%" height="220%">
-      <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#0a0a14" flood-opacity="0.95"/>
-    </filter>
   </defs>
 
   <rect width="512" height="512" rx="112" fill="url(#mq-bg)"/>
@@ -54,7 +48,7 @@
   </g>
   <path d="M 367.2 267.4 A 123 123 0 0 1 267.4 367.2" fill="none" stroke="url(#mq-rim-dark)" stroke-width="3.5"/>
 
-  <g transform="translate(444 444) rotate(135)" filter="url(#mq-sword-glow)">
+  <g transform="translate(444 444) rotate(135)">
     <rect x="-13" y="6" width="26" height="138" rx="7" fill="#4a3b9b"/>
     <g stroke="#367a58" stroke-width="4.5" stroke-linecap="round">
       <line x1="-12" y1="40" x2="12" y2="34"/>
@@ -68,16 +62,17 @@
     <circle cx="0" cy="12" r="21" fill="#4a3b9b" stroke="#1e1850" stroke-width="2"/>
     <ellipse cx="-7" cy="7" rx="8" ry="5" fill="#8d71ff" opacity="0.8"/>
 
+    <path d="M -14 158 L -23 174 L -23 238 L -18 256 L -18 445 Q -9.5 530 0 558 Q 9.5 530 18 445 L 18 256 L 23 238 L 23 174 L 14 158 Z" fill="none" stroke="#8d71ff" stroke-width="13" stroke-linejoin="round" opacity="0.4"/>
     <path d="M -14 158 L -23 174 L -23 238 L -18 256 L -18 445 Q -9.5 530 0 558 Q 9.5 530 18 445 L 18 256 L 23 238 L 23 174 L 14 158 Z" fill="#8c9fb0" stroke="#0e0e16" stroke-width="3"/>
     <path d="M 0 158 L -14 158 L -23 174 L -23 238 L -18 256 L -18 445 Q -9.5 530 0 558 Z" fill="#e2f5f9"/>
     <path d="M 0 158 L 14 158 L 23 174 L 23 238 L 18 256 L 18 445 Q 9.5 530 0 558 Z" fill="#5f6770"/>
     <path d="M 0 262 L 0 440" stroke="#cde5f6" stroke-width="2" opacity="0.6"/>
 
-    <g filter="url(#mq-guard-shadow)">
-      <path d="M -18 90 L -52 101 Q -60 117 -52 133 L -18 120 L 18 120 L 52 133 Q 60 117 52 101 L 18 90 Z" fill="#4a3b9b" stroke="#1e1850" stroke-width="2" stroke-linejoin="round"/>
-      <path d="M -15 96 L -44 106" fill="none" stroke="#8d71ff" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
-      <path d="M 15 96 L 44 106" fill="none" stroke="#8d71ff" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
-    </g>
+    <path d="M -18 90 L -52 101 Q -60 117 -52 133 L -18 120 L 18 120 L 52 133 Q 60 117 52 101 L 18 90 Z" fill="none" stroke="#8d71ff" stroke-width="9" stroke-linejoin="round" opacity="0.3"/>
+    <path d="M -18 90 L -52 101 Q -60 117 -52 133 L -18 120 L 18 120 L 52 133 Q 60 117 52 101 L 18 90 Z" fill="#0a0a14" opacity="0.9" transform="translate(0 5)"/>
+    <path d="M -18 90 L -52 101 Q -60 117 -52 133 L -18 120 L 18 120 L 52 133 Q 60 117 52 101 L 18 90 Z" fill="#4a3b9b" stroke="#1e1850" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M -15 96 L -44 106" fill="none" stroke="#8d71ff" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
+    <path d="M 15 96 L 44 106" fill="none" stroke="#8d71ff" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
 
     <path d="M 0 92 L 17 104 L 13 168 L 0 204 L -13 168 L -17 104 Z" fill="#3a2f88" stroke="#1e1850" stroke-width="2" stroke-linejoin="round"/>
 
