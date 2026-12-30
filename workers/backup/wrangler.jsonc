@@ -36,10 +36,11 @@
     //
     // CLOUDFLARE_ACCOUNT_ID ships as a PLACEHOLDER: the real value (32 hex
     // chars, Cloudflare dashboard right sidebar) is not committed anywhere in
-    // this repo. Task 4's deploy step MUST substitute it from the
-    // CLOUDFLARE_ACCOUNT_ID GitHub Actions secret before `wrangler deploy`,
-    // e.g.:
-    //   sed -i "s/REPLACE_AT_DEPLOY_TIME/$CLOUDFLARE_ACCOUNT_ID/" workers/backup/wrangler.jsonc
+    // this repo. Task 4's deploy step MUST override it from the
+    // CLOUDFLARE_ACCOUNT_ID GitHub Actions secret at deploy time, without
+    // mutating this file (no sed; the checkout stays clean):
+    //   wrangler deploy -c workers/backup/wrangler.jsonc \
+    //     --var CLOUDFLARE_ACCOUNT_ID:$CLOUDFLARE_ACCOUNT_ID
     // The Worker refuses to run a backup while the placeholder is in place —
     // it fails loudly rather than ever backing up the wrong account.
     "CLOUDFLARE_ACCOUNT_ID": "REPLACE_AT_DEPLOY_TIME",

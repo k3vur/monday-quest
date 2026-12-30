@@ -146,16 +146,18 @@ export default {
     }
   },
 
-  async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
+  async scheduled(event: ScheduledEvent, env: Env): Promise<void> {
     console.log(`scheduled backup triggered (cron: ${event.cron})`);
-    ctx.waitUntil(
-      runBackup("weekly", env)
-        .then((summary) => console.log("weekly backup complete:", JSON.stringify(summary)))
-        .catch((err: unknown) => {
-          console.error("weekly backup FAILED:", err);
-          throw err;
-        }),
-    );
+    // Awaited directly (not ctx.waitUntil): a rejection must fail the
+    // invocation so Cloudflare's cron retry fires — a failed weekly backup
+    // must never be silent except for a log line.
+    try {
+      const summary = await runBackup("weekly", env);
+      console.log("weekly backup complete:", JSON.stringify(summary));
+    } catch (err) {
+      console.error("weekly backup FAILED:", err);
+      throw err;
+    }
   },
 };
 
@@ -237,8 +239,9 @@ async function exportD1Database(env: Env): Promise<ArrayBuffer> {
   if (!/^[0-9a-f]{32}$/i.test(accountId)) {
     throw new Error(
       "CLOUDFLARE_ACCOUNT_ID is not a real account id (expected 32 hex characters). " +
-        "wrangler.jsonc ships a placeholder that the CI deploy step must substitute " +
-        "from the CLOUDFLARE_ACCOUNT_ID secret — see the comment in workers/backup/wrangler.jsonc.",
+        "wrangler.jsonc ships a placeholder that the CI deploy step must override at deploy " +
+        "time from the CLOUDFLARE_ACCOUNT_ID secret (e.g. wrangler deploy --var) — see the " +
+        "comment in workers/backup/wrangler.jsonc.",
     );
   }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(databaseId)) {
