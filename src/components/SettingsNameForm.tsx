@@ -49,7 +49,7 @@ export function SettingsNameForm({ currentName }: SettingsNameFormProps) {
           maxLength={40}
           required
           autoComplete="name"
-          className="w-full rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none"
+          className="w-full rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2 text-base sm:text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none"
         />
       </label>
       <div className="flex flex-wrap items-center gap-3">

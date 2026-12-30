@@ -16,7 +16,7 @@ export interface GamesRawgSearchProps {
 }
 
 const INPUT_CLASS =
-  "w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none";
+  "w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-base sm:text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none";
 
 function isNotConfigured(message: string): boolean {
   return message.includes("RAWG_API_KEY") || message.toLowerCase().includes("not configured");

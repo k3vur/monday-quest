@@ -175,7 +175,7 @@ export function SettingsInviteManager({ tokens, members }: SettingsInviteManager
           id="re-invite-member"
           value={memberId}
           onChange={(event) => setMemberId(event.target.value)}
-          className="min-w-0 flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-sm text-zinc-200 focus:border-violet-500 focus:outline-none"
+          className="min-w-0 flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-base sm:text-sm text-zinc-200 focus:border-violet-500 focus:outline-none"
         >
           <option value="">Pick a member…</option>
           {members.map((member) => (
