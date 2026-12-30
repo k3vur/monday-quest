@@ -24,9 +24,11 @@ export function VotingVoteControls({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [celebrate, setCelebrate] = useState<"ok" | "love" | null>(null);
+  const [removing, setRemoving] = useState<"ok" | "love" | null>(null);
 
   async function run(level: "ok" | "love" | "none") {
     if (pending) return;
+    const previous = myVote;
     setPending(true);
     setError(null);
     try {
@@ -35,14 +37,20 @@ export function VotingVoteControls({
           await setVote({ data: { gameId, level } });
         },
         onConfirmed: () => {
-          if (level === "none") return;
+          if (level === "none") {
+            if (previous === "ok" || previous === "love") {
+              setRemoving(previous);
+              setTimeout(() => setRemoving(null), 250);
+            }
+            return;
+          }
           setCelebrate(level);
           setTimeout(() => setCelebrate(null), JUICE.burstMs);
         },
         refresh: async () => {
           await router.invalidate();
         },
-        settleMs: 0,
+        settleMs: level === "none" ? 200 : 0,
       });
       onDone?.();
     } catch (err) {
@@ -65,7 +73,13 @@ export function VotingVoteControls({
           disabled={pending}
           aria-pressed={myVote === "ok"}
           whileTap={{ scale: JUICE.pressScale }}
-          animate={celebrate === "ok" ? { scale: [1, 1.25, 1] } : { scale: 1 }}
+          animate={
+            celebrate === "ok"
+              ? { scale: [1, 1.25, 1] }
+              : removing === "ok"
+                ? { scale: [1, 0.8], opacity: [1, 0.4] }
+                : { scale: 1, opacity: 1 }
+          }
           transition={{ duration: 0.3 }}
           className={
             myVote === "ok"
@@ -83,6 +97,12 @@ export function VotingVoteControls({
             aria-pressed={myVote === "love"}
             title={loveBlocked ? "Loves used" : undefined}
             whileTap={{ scale: JUICE.pressScale }}
+            animate={
+              removing === "love"
+                ? { scale: [1, 0.8], opacity: [1, 0.4] }
+                : { scale: 1, opacity: 1 }
+            }
+            transition={{ duration: 0.3 }}
             className={
               myVote === "love"
                 ? "rounded-md bg-violet-500/25 px-2.5 py-1 text-xs font-semibold text-violet-200 transition-colors hover:bg-violet-500/35 disabled:cursor-not-allowed disabled:opacity-40"

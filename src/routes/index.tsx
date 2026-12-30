@@ -25,7 +25,8 @@ export const Route = createFileRoute("/")({
 
 function DashboardPage() {
   const { round, games, me } = Route.useLoaderData();
-  const [ggStamp, setGgStamp] = useState(false);
+  const [ggStampFor, setGgStampFor] = useState<string | null>(null);
+  const [justPicked, setJustPicked] = useState(false);
   const playing = games.find((game) => game.status === "playing") ?? null;
   const gamesById = new Map(games.map((game) => [game.id, game]));
   const picking = round.round.status === "picking";
@@ -43,20 +44,30 @@ function DashboardPage() {
           + Add game
         </Link>
       </div>
-      {playing ? <DashboardPlayingCard game={playing} stamp={ggStamp ? "GG!" : null} /> : null}
+      {playing ? (
+        <DashboardPlayingCard
+          game={playing}
+          stamp={playing.id === ggStampFor ? "GG!" : null}
+          animateIn={justPicked}
+        />
+      ) : null}
       {picking ? <DashboardPickPendingBanner isAdmin={me.isAdmin} /> : null}
       <DashboardLifecyclePanel
         isAdmin={me.isAdmin}
         playing={playing !== null}
         picking={picking}
-        onFinished={() => setGgStamp(true)}
+        onFinished={(gameId) => setGgStampFor(gameId)}
       />
 
       {picking ? (
         <div className="space-y-5">
           <NextStandingsList standings={standings} gamesById={gamesById} />
           {me.isAdmin ? (
-            <NextPickPanel standings={standings} backlog={ranked} />
+            <NextPickPanel
+              standings={standings}
+              backlog={ranked}
+              onAccepted={() => setJustPicked(true)}
+            />
           ) : (
             <p className="rounded-xl border border-zinc-800 bg-zinc-900 p-4 text-sm text-zinc-400">
               The admin will confirm the next game. It starts playing as soon as it is picked.

@@ -21,7 +21,11 @@ export function VotingGameRow({ game, lovesLeft, maxScore }: VotingGameRowProps)
   return (
     <li>
       <ShakeRow shake={shake}>
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 transition-colors hover:border-zinc-700">
+        <div
+          className={`flex flex-wrap items-center gap-3 rounded-xl border bg-zinc-900 px-3 py-2.5 transition-colors hover:border-zinc-700 ${
+            shake ? "border-red-500" : "border-zinc-800"
+          }`}
+        >
       <Link
         to="/games/$id"
         params={{ id: game.id }}

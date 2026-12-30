@@ -14,9 +14,10 @@ import { VotingBreakdownBadge } from "./VotingBreakdownBadge";
 export interface NextPickPanelProps {
   standings: readonly StandingEntry[];
   backlog: readonly GameSummary[];
+  onAccepted?: () => void;
 }
 
-export function NextPickPanel({ standings, backlog }: NextPickPanelProps) {
+export function NextPickPanel({ standings, backlog, onAccepted }: NextPickPanelProps) {
   const router = useRouter();
   const backlogIds = new Set(backlog.map((game) => game.id));
   const standingById = new Map(standings.map((entry) => [entry.gameId, entry]));
@@ -42,14 +43,19 @@ export function NextPickPanel({ standings, backlog }: NextPickPanelProps) {
         mutate: async () => {
           await confirmPick({ data: { gameId: selected } });
         },
-        onConfirmed: () => setAccepted(true),
+        onConfirmed: () => {
+          setAccepted(true);
+          onAccepted?.();
+        },
         refresh: async () => {
           await router.invalidate();
         },
         settleMs: JUICE.pickBannerMs,
       });
     } catch (err) {
+      setAccepted(false);
       setError(err instanceof Error ? err.message : "Could not pick the next game.");
+    } finally {
       setPending(false);
     }
   }
@@ -178,7 +184,7 @@ export function NextPickPanel({ standings, backlog }: NextPickPanelProps) {
           whileTap={{ scale: JUICE.pressScale }}
           className="rounded-lg bg-violet-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {pending ? "Accepting…" : "Accept Quest"}
+          {pending ? "Accepting..." : "Accept Quest"}
         </motion.button>
         {selected && !pending ? (
           <span className="text-xs text-zinc-500">

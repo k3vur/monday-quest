@@ -588,4 +588,31 @@ test.describe.serial("mondayquest smoke", () => {
     await expect(page.getByRole("alert")).toContainText("Too many attempts. Try again in");
     await context.close();
   });
+
+  test("a finished game's GG! stamp never fires on the next picked game (no reloads between)", async () => {
+    // Pixel is playing at this point in the suite. Run the whole
+    // finish → pick-next cycle client-side — no page reloads — so the
+    // dashboard's component state persists across the cycle.
+    await admin.goto("/");
+    await expect(admin.getByText("Now playing")).toBeVisible();
+
+    await admin.getByRole("button", { name: "Finish game" }).click();
+    await expect(admin.getByRole("button", { name: "Pick now" })).toBeVisible();
+
+    admin.once("dialog", (dialog) => dialog.accept());
+    await admin.getByRole("button", { name: "Pick now" }).click();
+    await expect(admin.getByRole("button", { name: "Accept Quest" })).toBeVisible();
+
+    // Doom is blocked, so nothing may be pre-selected; pick any backlog game.
+    const checked = admin.locator('input[name="next-game"]:checked');
+    if ((await checked.count()) === 0) {
+      await admin.locator('input[name="next-game"]').first().check();
+    }
+    await admin.getByRole("button", { name: "Accept Quest" }).click();
+    await expect(admin.getByText("Now playing")).toBeVisible();
+
+    // Regression: the finished game's celebration must not fire on the game
+    // that was just started.
+    await expect(admin.getByText("GG!", { exact: true })).toHaveCount(0);
+  });
 });

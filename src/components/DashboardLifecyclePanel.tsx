@@ -12,7 +12,7 @@ export interface DashboardLifecyclePanelProps {
   isAdmin: boolean;
   playing: boolean;
   picking: boolean;
-  onFinished?: () => void;
+  onFinished?: (gameId: string) => void;
 }
 
 export function DashboardLifecyclePanel({
@@ -27,7 +27,7 @@ export function DashboardLifecyclePanel({
   return null;
 }
 
-function FinishGamePanel({ onFinished }: { onFinished?: () => void }) {
+function FinishGamePanel({ onFinished }: { onFinished?: (gameId: string) => void }) {
   const router = useRouter();
   const { games } = dashboardRoute.useLoaderData();
   const playingGame = games.find((game) => game.status === "playing");
@@ -45,7 +45,7 @@ function FinishGamePanel({ onFinished }: { onFinished?: () => void }) {
             data: { gameId: playingGame.id },
           });
         },
-        onConfirmed: () => onFinished?.(),
+        onConfirmed: () => onFinished?.(playingGame.id),
         refresh: async () => {
           await router.invalidate();
         },
@@ -115,14 +115,15 @@ function PickNowPanel() {
           Close the vote and freeze the standings — the top eligible game is preselected.
         </p>
       </div>
-      <button
+      <motion.button
         type="button"
         onClick={handlePickNow}
         disabled={pending}
+        whileTap={{ scale: JUICE.pressScale }}
         className="rounded-lg border border-red-800 bg-red-950/50 px-3 py-1.5 text-xs font-semibold text-red-300 transition-colors hover:bg-red-900/60 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {pending ? "Closing..." : "Pick now"}
-      </button>
+      </motion.button>
       {error ? (
         <p role="alert" className="text-xs text-red-400">
           {error}

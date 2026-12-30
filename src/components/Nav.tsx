@@ -39,7 +39,7 @@ export function Nav() {
             key={item.to}
             to={item.to}
             activeOptions={{ exact: item.to === "/" }}
-            className="group flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-zinc-400 transition-[color,box-shadow] hover:bg-zinc-900 hover:text-zinc-100 hover:shadow-[0_0_12px_rgba(139,92,246,0.25)] md:aria-[current=page]:after:ml-auto md:aria-[current=page]:after:pl-2 md:aria-[current=page]:after:text-violet-400 md:aria-[current=page]:after:content-['•']"
+            className="group flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-zinc-400 transition-[color,box-shadow] hover:bg-zinc-900 hover:text-zinc-100 hover:shadow-[0_0_12px_rgba(139,92,246,0.25)] aria-[current=page]:after:ml-auto aria-[current=page]:after:pl-2 aria-[current=page]:after:text-violet-400 aria-[current=page]:after:content-['•']"
             activeProps={{
               className:
                 "bg-violet-500/15 text-violet-300 ring-1 ring-violet-500/50",

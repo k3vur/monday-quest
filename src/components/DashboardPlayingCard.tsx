@@ -8,12 +8,17 @@ import { Stamp } from "./juice/primitives";
 export interface DashboardPlayingCardProps {
   game: GameSummary;
   stamp?: string | null;
+  animateIn?: boolean;
 }
 
-export function DashboardPlayingCard({ game, stamp = null }: DashboardPlayingCardProps) {
+export function DashboardPlayingCard({
+  game,
+  stamp = null,
+  animateIn = false,
+}: DashboardPlayingCardProps) {
   return (
     <motion.article
-      initial={{ opacity: 0, y: 12 }}
+      initial={animateIn ? { opacity: 0, y: 12 } : false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, ease: "easeOut" }}
       className="relative overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900"
