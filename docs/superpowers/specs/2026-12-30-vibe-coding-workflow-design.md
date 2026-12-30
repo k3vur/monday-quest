@@ -2,7 +2,8 @@
 
 Date: 2026-12-30
 Status: approved by the owner in conversation, 2026-12-30; builder-check round
-incorporated 2026-12-30 (see "Builder check round" at the end)
+and plan-review refinements incorporated 2026-12-30 (see "Builder check round"
+and "Plan-review refinements" at the end)
 
 ## Intent and why
 
@@ -16,8 +17,8 @@ anyone else sees them, and (c) agents know the flow without being told each
 time.
 
 This document defines that flow. It is the design for changes to
-`AGENTS.md`, `RUNBOOK.md`, `package.json` scripts, `scripts/`, Tailscale
-config on the host Pi, and CI — not for app behavior itself.
+`AGENTS.md`, `RUNBOOK.md`, `package.json` scripts, `scripts/`, a new backup
+Worker, CI, and Tailscale config on the host Pi — not for app behavior itself.
 
 ## Goals
 
@@ -29,38 +30,47 @@ config on the host Pi, and CI — not for app behavior itself.
 - Any agent, in any session, follows the same flow by reading `AGENTS.md`.
 - Domain-model-magnitude changes are designed *with* the owner before code
   is written.
+- Backup machinery runs on Cloudflare, not on the host Pi: no production
+  credentials on the Pi, and agents can trigger on-demand backups themselves.
 
 ## Non-goals
 
-- No preview environment on Cloudflare (no second Worker/D1/R2 stack).
+- No preview environment on Cloudflare (no second app Worker/D1/R2 stack for
+  previews; the backup Worker is not a preview environment).
 - No change to the app's runtime architecture, auth model, or domain rules.
 - No requirement that the owner review every commit — only genuinely new
   flows and UI.
 - No automatic merge/deploy of preview branches; the owner's explicit
   approval is always the gate.
+- No `gh` CLI on the Pi and no draft-PR flow (owner decision: plain branches).
 
 ## Anti-goals
 
 - An agent pushing a new user-facing flow to prod without the owner having
   seen it.
 - An agent running any operation against the production D1 database or R2
-  media bucket other than the scheduled/on-demand backup export and the
-  CI-tracked migration path.
+  media bucket other than the backup Worker's export/copy and the CI-tracked
+  migration path.
+- Production account credentials (Cloudflare API tokens) stored on the Pi.
 - Process overhead that makes small fixes slower than just doing them.
 
 ## Permanent invariant: data safety (applies to every change, always)
 
 Data safety is not a tier and never gates anything — it is always true:
 
-- Scheduled backups of prod D1 + R2 media run whether or not any change is
-  in flight (see "Backups" below), plus on-demand backups before data-path
-  changes and pre-migration snapshots in CI.
+- Scheduled backups run on Cloudflare whether or not any change is in flight
+  (backup Worker cron, see "Backups"), plus on-demand backups via the
+  Worker's trigger endpoint before data-path changes, plus pre-migration
+  snapshots in the deploy CI.
 - Agents never run migrations, writes, or deletions against production D1/R2.
   Prod is only ever changed by CI deploy of `main` (schema migrations run via
   the existing tracked `pnpm d1:migrate:remote` path in CI, preceded by a
   pre-migration snapshot).
 - Existing guarded-write and auth-gate invariants in `docs/SECURITY.md` and
   `docs/ARCHITECTURE.md` continue to apply unchanged.
+- D1 additionally keeps Cloudflare-native point-in-time backups
+  (`cf d1 time-travel restore`) at zero setup — documented in RUNBOOK as the
+  first-line restore, with the Worker's R2 copies as the independent copy.
 
 ## The three categories
 
@@ -70,7 +80,7 @@ determines what the agent does with the finished work.
 | Category | What belongs here | What the agent does |
 |---|---|---|
 | **Incremental** | Changes to things that already exist: minor styling, button renames, copy tweaks, bug fixes, refactors, docs, dependency bumps | Implement → `pnpm typecheck && pnpm test` → commit in coherent units → **push to `main` itself** → CI deploys → report what shipped. No waiting for the owner. **Exception — data-path changes (below) require a fresh backup first.** |
-| **See-it-first** | Genuinely *new* things: a new page, a new flow (swipe mode, the quest flow), a new interaction pattern | Implement on a dated branch → checks green → push the branch and open a **draft PR** (CI checks run on it; the owner's approval is recorded there) → start a preview instance on the host Pi (below) → send the owner the URL + what to check → **wait, do not merge** |
+| **See-it-first** | Genuinely *new* things: a new page, a new flow (swipe mode, the quest flow), a new interaction pattern | Implement on a dated branch → checks green (locally, and in CI on the branch push) → push the branch to origin → start a preview instance on the host Pi (below) → send the owner the URL + what to check → **wait, do not merge** |
 | **Talk-first** | Domain-model magnitude: voting math, game lifecycle, auth/invite model, media pipeline semantics | **Stop and design it with the owner before writing code** (a design spec in `docs/superpowers/specs/`, like the ok/love vote design). After the design is approved, implement — normally also via see-it-first preview, since these are user-visible. |
 
 ### Rule of thumb for incremental vs. see-it-first
@@ -93,11 +103,11 @@ paths. A bug fix to media-deletion ordering, guarded writes, session/auth
 handling, or the voting engine counts as "incremental" by the test above but
 lands directly on prod data. Rule: **any change touching `schema.ts` /
 migrations, `src/server/auth/**`, media deletion/pipeline, or the voting
-engine may be pushed to `main` only after a fresh on-demand backup
-(`pnpm backup:prod`) has just completed successfully.** The agent runs the
-backup itself before pushing; no owner involvement needed. This keeps the
-incremental flow fast while bounding the loss window for data-path mistakes
-to "since the last backup" instead of "since last Sunday".
+engine may be pushed to `main` only after a fresh on-demand backup has just
+completed successfully.** The agent triggers it itself against the backup
+Worker (see "Backups" — a `curl` with the trigger secret; the Pi holds no
+account credentials, only a trigger-only secret whose worst-case abuse is
+"causes an extra backup"). No owner involvement needed.
 
 ### Talk-first trigger
 
@@ -108,20 +118,22 @@ what media may be stored or served. A large CSS refactor is not talk-first.
 When an agent recognizes a talk-first task, its job is to start a design
 conversation (brainstorming), not to implement and show.
 
-## See-it-first branch and PR mechanics
+## See-it-first branch mechanics (no PRs — owner decision)
 
 - The agent works on a dated branch (`YYYY-MM-DD-<topic>`), runs the standard
-  check locally, then **pushes the branch to origin and opens a draft PR**
-  (`gh pr create --draft`). Nothing deploys from a branch push; CI's `check`
-  job runs on the PR so checks are verified in CI, not just locally, and the
-  owner's approval is recorded in the PR rather than only in chat.
-- Overnight/async work is therefore never stranded solely on the Pi's SD
-  card: the branch and PR exist on origin.
-- The owner reviews on his phone via the preview instance (below), then
-  comments/approves in the PR or says "looks good" in chat. Only then does
-  the agent mark the PR ready, merge to `main`, and push — CI deploys.
-- "Change X" feedback: agent iterates on the same branch, pushes (PR
-  updates, CI re-runs), restarts the preview, asks again.
+  check locally, then **pushes the branch to origin**. No PR is opened
+  (`gh` is not installed on the Pi; the owner chose plain branches over the
+  draft-PR flow).
+- The CI `check` job runs on **every push to any branch** (widened from
+  main-only), so preview branches get CI verification without PRs. The
+  `deploy` job still runs only on pushes to `main`.
+- The owner reviews on his phone via the preview instance (below) and says
+  "looks good" in chat — chat is the approval record.
+- Only then does the agent merge the branch to `main` locally and push —
+  CI deploys. "Change X" feedback: agent iterates on the same branch, pushes
+  again (CI re-runs), restarts the preview, asks again.
+- Overnight/async work is never stranded solely on the Pi's SD card: the
+  branch exists on origin.
 
 ## Preview instance (see-it-first mechanics)
 
@@ -141,7 +153,7 @@ owner's tailnet — using the sqlite driver with throwaway data. Production
   joins with the demo invite, clicks through the new flow.
 - **Approval**: owner says "looks good" → agent runs `pnpm preview:stop`
   (kill server, wipe throwaway `DATA_DIR`, unset the serve mapping), merges
-  the PR to `main`, pushes, watches CI, confirms the deploy.
+  the branch to `main`, pushes, watches CI, confirms the deploy.
 - Only one preview instance runs at a time; a second `preview:start` while
   one is running should fail with a clear message rather than silently
   reusing or clobbering the first one's data.
@@ -171,47 +183,67 @@ After step 3, port 3000 and the `:8443` mapping are free for the preview
 instance. Status at doc-update time: approved by the owner; commands handed
 to the owner to execute (tool-approval filter blocked agent execution).
 
-## Backups
+## Backups (runs on Cloudflare — owner decision)
 
-- **Scheduled (weekly)**: a GitHub Actions cron workflow (Sunday night) runs
-  `scripts/backup-prod.mjs` (`pnpm backup:prod`):
-  - D1 export → timestamped SQL dump in a dedicated `backups` R2 bucket.
-  - **Actual media bytes**: copy all objects from the R2 `MEDIA` bucket into
-    the backups bucket (timestamped prefix), plus a manifest (keys + sizes +
-    content types). A manifest alone is NOT sufficient — media rows store
-    only a random filename, not the source URL, so bytes cannot be
-    re-derived; the owner chose full byte copies (media volume is
-    quota-capped via `app_counters.media_bytes`, so cost is bounded).
-  - The workflow ensures the backups bucket exists, like the deploy
-    workflow ensures the media bucket.
-- **On-demand mode**: `pnpm backup:prod` runs the same export immediately;
-  used by the backup-first rule for data-path changes.
-- **Pre-migration snapshot (builder's call, owner vetoable)**: CI takes a D1
-  snapshot into the backups bucket *before* `pnpm d1:migrate:remote` applies
-  migrations on any push to `main`. Migrations are one-way and run on every
-  push — including incremental pushes an agent makes at any hour — so
-  without this, a bad migration on a Tuesday means a Sunday backup loses up
-  to 7 days of real member data. With it, the loss window is "since the last
-  deploy". Retention: keep the last N snapshots/dumps (N decided by the
-  builder, documented in RUNBOOK).
-- **Restore**: procedure documented in `docs/RUNBOOK.md` — restore a D1 dump
-  via cf/wrangler, re-upload media bytes from the backups bucket per the
-  manifest. The restore procedure must be written against what the backup
-  actually contains (full bytes), not against a manifest-only design.
+All backup machinery runs on Cloudflare. No backup script runs on the Pi and
+no production credentials live on the Pi.
+
+- **Backup Worker** (`mondayquest-backup`, a second, small Worker in this
+  repo, e.g. `workers/backup/` with its own wrangler config):
+  - **Weekly cron** (Sunday 03:00 UTC) runs a full backup.
+  - **Secret-protected `POST /trigger?kind=on-demand` endpoint** runs a full
+    backup on demand. Agents trigger it with
+    `curl -X POST -H "Authorization: Bearer $BACKUP_TRIGGER_SECRET" https://mondayquest-backup.<subdomain>.workers.dev/trigger?kind=on-demand`.
+    The Pi's `.env` holds only `BACKUP_TRIGGER_SECRET` — a trigger-only
+    secret, not an account credential.
+  - **What a full backup does:** (1) D1 export via Cloudflare's REST export
+    endpoint (`POST /accounts/{account_id}/d1/database/{database_id}/export`,
+    authenticated with a D1-read-scoped API token stored as a Worker secret;
+    poll the job, download the SQL dump) → put to the `mondayquest-backups`
+    R2 bucket at `<kind>/<timestamp>/d1.sql`; (2) copy **actual media bytes**
+    from the `mondayquest-media` bucket to `mondayquest-backups` at
+    `<kind>/<timestamp>/media/<key>` via R2 bindings, plus a
+    `media-manifest.json` (keys + sizes + content types). A manifest alone is
+    NOT sufficient — media rows store only a random filename, not the source
+    URL, so bytes cannot be re-derived. (3) Count check: copied objects must
+    equal listed objects; mismatch fails the backup loudly. (4) Retention:
+    keep the newest 8 timestamped prefixes per kind, delete older.
+  - Caveat: D1 exports block other queries on the database while running —
+    acceptable at this app's scale; the weekly cron runs at low-traffic
+    hours. Cloudflare publishes an official Workflows "backup D1 to R2"
+    example if the simple Worker proves too flaky.
+- **Pre-migration snapshot (stays in the deploy CI):** on every push to
+  `main`, the deploy job takes a D1-only snapshot **before**
+  `pnpm d1:migrate:remote` applies migrations — via `wrangler d1 export
+  --remote` + `cf r2 objects put` directly in the workflow (the CLIs are
+  already installed there; D1-only, so no media copy). The step fails the
+  deploy on error: deploying without a snapshot violates the data-safety
+  invariant. Rationale for not routing this through the Worker: it must be
+  ordered and fail-fast inside the deploy pipeline, and the CLIs are already
+  present in CI.
+- **Restore** (documented in `docs/RUNBOOK.md`): (a) D1 first line —
+  Cloudflare-native point-in-time recovery (`cf d1 time-travel restore`);
+  (b) independent copy — a dump from `mondayquest-backups`, restorable via
+  `wrangler d1 execute <database> --remote --file=<dump>` into a fresh
+  database and re-pointing the binding; (c) media — re-upload from
+  `mondayquest-backups` per `media-manifest.json`. The procedure must state
+  honestly what each restores and what it cannot.
 
 ## Documentation changes (the agent-facing contract)
 
 - **`AGENTS.md`**: new "Workflow" section — the three categories, the
   classification rule of thumb, the unsure-default, the data-path
-  backup-first exception, push authority (incremental: agent pushes to
-  `main` itself; see-it-first: push branch + draft PR, merge only on owner
-  approval; this supersedes the old plan-era rule of "never push, owner
-  pushes in the morning"), the preview procedure (`pnpm preview:start` /
-  `pnpm preview:stop`), and the data-safety invariant (never touch prod
-  D1/R2 except via CI and the backup script).
+  backup-first exception (with the exact trigger curl), push authority
+  (incremental: agent pushes to `main` itself; see-it-first: push dated
+  branch, merge only on owner approval in chat; this supersedes the old
+  plan-era rule of "never push, owner pushes in the morning"), the preview
+  procedure (`pnpm preview:start` / `pnpm preview:stop`), and the
+  data-safety invariant (never touch prod D1/R2 except via the backup
+  Worker and the CI migration path; no account credentials on the Pi).
 - **`docs/RUNBOOK.md`**: ops details — tailscale serve/funnel configuration
-  for the preview, the retired Docker deployment note, backup schedule,
-  on-demand backup, pre-migration snapshots, and the restore procedure.
+  for the preview, the retired Docker deployment note, the backup Worker
+  (cron, trigger endpoint, secrets, retention), pre-migration snapshots, and
+  the restore procedure.
 - Old standalone plan files (`OVERNIGHT-PLAN.md`, `UI-CLEANUP-PLAN.md`) keep
   their own ground rules; where they conflict with the new `AGENTS.md`
   workflow, `AGENTS.md` wins and the plans are historical.
@@ -231,54 +263,72 @@ to the owner to execute (tool-approval filter blocked agent execution).
 3. **Preview everything user-visible** — rejected by the owner: minor
    styling and renames should just deploy; only genuinely new flows/UI need
    his eyes first.
-4. **Manual backup script run by the owner** — rejected in favor of a
-   scheduled CI cron; the owner should never have to remember backups.
+4. **Manual backup script run by the owner** — rejected in favor of
+   scheduled backups; the owner should never have to remember backups.
 5. **Manifest-only media backup** — rejected after the builder check showed
    media bytes cannot be re-derived from a dump + manifest (rows store only
-   random filenames); the owner chose copying actual bytes weekly.
-6. **Local-only preview branches** — rejected by the owner in favor of
-   pushing the branch + draft PR, so CI checks run and approval is recorded
-   durably.
+   random filenames); the owner chose copying actual bytes.
+6. **Draft-PR flow for see-it-first branches** — rejected by the owner in
+   favor of plain pushed branches (no `gh` on the Pi); CI `check` widened to
+   all branch pushes to keep CI verification.
+7. **Backup script on the Pi + GitHub Actions cron** — rejected by the
+   owner: no production credentials on the Pi, and backups should run on
+   Cloudflare. Replaced by the backup Worker (cron + trigger endpoint);
+   pre-migration snapshots stay in the deploy CI via CLI.
 
 ## What's left to the builder
 
 - Exact implementation of `pnpm preview:start` / `pnpm preview:stop`
-  (script shape: shell script vs. node; where the throwaway `DATA_DIR`
-  lives; how the dev server is started/stopped; how `tailscale serve` is
-  configured and unset — may need sudo on the host; passwordless sudo
-  exists on the host per the builder check).
-- Whether the preview runs `pnpm dev` or the built server (`pnpm build &&
-  pnpm start`) — builder's call, weighing startup time vs. prod fidelity.
-- Backup script mechanics: exact cf/wrangler commands for D1 export and R2
-  copy/listing, bucket naming, retention count N, timestamp format.
-- CI workflow details: cron expression, secret reuse from the deploy
-  workflow, the pre-migration snapshot step, and confirming the `check` job
-  triggers on draft PRs from dated branches.
-- Draft-PR mechanics for agents: `gh` availability/auth on the host.
+  (script shape; throwaway `DATA_DIR` location; dev server start/stop; how
+  `tailscale serve` is configured and unset — may need sudo on the host;
+  passwordless sudo exists on the host per the builder check).
+- Whether the preview runs `pnpm dev` or the built server — builder's call,
+  weighing startup time vs. prod fidelity.
+- Backup Worker implementation details: REST export polling loop, R2 binding
+  copy loop, retention deletion, trigger auth, wrangler config shape, how CI
+  deploys it and uploads its secrets (`wrangler secret put` non-interactive
+  via stdin, or equivalent), the workers.dev URL/subdomain.
+- CI details: widening `check` to all branch pushes; the pre-migration
+  snapshot step's exact commands; backup Worker deploy step ordering.
+- Retention count (8 per kind, pinned as builder's call, owner-vetoable).
 - Executing the host ops note (owner runs the commands; agent verifies
   afterwards: port 3000 free, `tailscale serve status` shows no `:8443`
   funnel, container renamed and stopped).
 
 ## Builder check round (2026-12-30)
 
-A fresh subagent reviewed this document against the repo and the live host.
-Its questions and their resolutions:
+A fresh subagent reviewed the original document against the repo and the
+live host. Its questions and their resolutions:
 
 1. **Live Docker deployment on the host, publicly exposed via Funnel, port
    3000 occupied** → owner: retire it. See "Host ops note". (Urgent; also
    flagged the separate Home Assistant Funnel exposure on `:443`.)
 2. **Manifest-only media backup cannot restore bytes** → owner: copy actual
-   bytes weekly. Backups section updated.
+   bytes. Backups section updated.
 3. **Weekly cadence vs. one-way migrations on every push to `main`** →
-   settled by the builder (this doc's author): CI pre-migration D1 snapshot
-   before `d1:migrate:remote`; owner can veto.
+   settled by the builder: pre-migration D1 snapshot in the deploy CI before
+   `d1:migrate:remote`; owner can veto.
 4. **Local-only branches strand overnight work; no CI checks** → owner:
-   push branch + draft PR. See "See-it-first branch and PR mechanics".
+   push branches to origin; CI `check` widened to all pushes (no PRs — see
+   plan-review refinements).
 5. **Data-path bug fixes would push straight to prod under the
    new-vs-existing test** → owner: backup-first rule. See "Data-path
    exception".
 
 Calls made by the builder (author) that the owner should check: the
-pre-migration snapshot (item 3), retention count left to the implementer,
-and preview port/mapping reuse (:3000/:8443) now that the container is
-being retired.
+pre-migration snapshot placement (item 3), pre-migration via CI CLI rather
+than the Worker trigger (rationale in "Backups"), retention count 8, CI
+`check` widened to all branch pushes, and preview port/mapping reuse
+(:3000/:8443) now that the container is being retired.
+
+## Plan-review refinements (2026-12-30, owner decisions during plan review)
+
+1. **Branches instead of PRs**: no `gh` on the Pi, no draft-PR flow. See-it-
+   first branches are pushed to origin; CI `check` runs on all branch
+   pushes; the owner approves in chat; the agent merges to `main`.
+2. **No backup script on the Pi**: no production credentials on the host.
+3. **Backups run on Cloudflare**: a dedicated backup Worker (weekly cron +
+   secret-protected trigger endpoint) replaces the planned Pi script +
+   GitHub Actions cron. On-demand backups (backup-first rule) are triggered
+   by agents via `curl` with a trigger-only secret. Pre-migration snapshots
+   remain a deploy-CI step using the CLIs already present there.
