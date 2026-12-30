@@ -23,6 +23,13 @@ theme).
 functions, HTTP handling, or deployment.** It records the nonnegotiable security
 invariants, known limits, verification gate, and rollout/recovery hazards.
 
+**TanStack API reference lives in `.agents/skills/`** (`react-start`,
+`react-router`, `router-query`, `server-components`, `migrate-from-nextjs`,
+`migrate-from-react-router`): before reaching for a TanStack Start/Router API
+(hooks, loaders, SSR/RSC integration), load the matching skill instead of
+guessing at the API surface — these are versioned reference docs for the
+pinned versions in this repo.
+
 **Security priority (read before any security decision):** this app is
 invite-only and members are assumed **benevolent**. The one thing that must
 never break is the authentication gate: **every URL and server function outside
@@ -74,6 +81,7 @@ pnpm dev:workers   # local workers dev server on :8787 (needs .dev.vars)
 pnpm deploy:workers # manual ops deploy: build:workers + BOS conversion + cf deploy --prebuilt
 pnpm d1:migrate:local  # cf d1 migrations apply --local --persist-to .wrangler/state (tracked, re-runnable)
 pnpm d1:migrate:remote # cf d1 migrations apply (tracked in d1_migrations, re-runnable; CI runs it on main)
+pnpm rawg:backfill-slugs # one-off ops: backfill games.rawg_slug from the RAWG API (local sqlite; also writes a .sql file for a manual D1 execute)
 ```
 
 Standard check: `pnpm typecheck && pnpm test`.
@@ -199,7 +207,8 @@ tests/               # mirrors src structure by domain
   jpeg/png/webp with magic-signature checks. Manual uploads, multipart
   screenshot RPCs, and browser-supplied screenshot URLs are removed; games are
   created only from a RAWG match (createGame input: title + optional pitch +
-  required numeric `rawgId`). Caps live in `src/lib/config.ts`:
+  required numeric `rawgId`, unique per game; `rawgSlug` links to the public
+  RAWG page via `rawgGameUrl` in `src/lib/rawg.ts`). Caps live in `src/lib/config.ts`:
   the total-media quota is the transactional `app_counters.media_bytes`
   counter (guarded reservation before save, decrement on delete), not a
   filesystem check.
