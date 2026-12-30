@@ -1,0 +1,61 @@
+{
+  // Cloudflare Workers config for mondayquest-backup — the dedicated backup
+  // Worker for the mondayquest production stack (D1 database + R2 media). It
+  // runs a weekly cron and exposes secret-protected /trigger and /status
+  // endpoints; see docs/superpowers/specs/2026-12-30-vibe-coding-workflow-design.md
+  // ("Backups (runs on Cloudflare)") and the header comment in index.ts.
+  //
+  // This config is standalone: the main app's Nitro build reads only the root
+  // wrangler.jsonc. CI deploys this Worker with
+  //   wrangler deploy -c workers/backup/wrangler.jsonc
+  // (Task 4). Writing this file (Task 3) deploys nothing.
+  "name": "mondayquest-backup",
+  "main": "index.ts",
+  "compatibility_date": "2026-12-27",
+  // Weekly full backup: Sundays 03:00 UTC, low-traffic hours (D1 exports
+  // block other queries on the database while running).
+  "triggers": {
+    "crons": ["0 3 * * 0"]
+  },
+  "r2_buckets": [
+    {
+      // Source: production media bytes are copied from this bucket.
+      "binding": "MEDIA",
+      "bucket_name": "mondayquest-media"
+    },
+    {
+      // Destination: backups land under <kind>/<YYYY-MM-DD>T<HHMMSS>Z/ with
+      // keys d1.sql, media/<original-key> and media-manifest.json.
+      "binding": "BACKUPS",
+      "bucket_name": "mondayquest-backups"
+    }
+  ],
+  "vars": {
+    // Resource identifiers, not credentials — the same status as the D1
+    // database id committed in the root wrangler.jsonc.
+    //
+    // CLOUDFLARE_ACCOUNT_ID ships as a PLACEHOLDER: the real value (32 hex
+    // chars, Cloudflare dashboard right sidebar) is not committed anywhere in
+    // this repo. Task 4's deploy step MUST substitute it from the
+    // CLOUDFLARE_ACCOUNT_ID GitHub Actions secret before `wrangler deploy`,
+    // e.g.:
+    //   sed -i "s/REPLACE_AT_DEPLOY_TIME/$CLOUDFLARE_ACCOUNT_ID/" workers/backup/wrangler.jsonc
+    // The Worker refuses to run a backup while the placeholder is in place —
+    // it fails loudly rather than ever backing up the wrong account.
+    "CLOUDFLARE_ACCOUNT_ID": "REPLACE_AT_DEPLOY_TIME",
+    "D1_DATABASE_ID": "e97fe23d-a862-4e25-9889-af02e39229af"
+  }
+  // Secrets — NEVER in this file. CI uploads both at deploy time (Task 4):
+  //   CF_API_TOKEN    Cloudflare API token for the REST D1 export call
+  //                   (POST /accounts/{account_id}/d1/database/{database_id}/export).
+  //                   From GitHub Actions secret BACKUP_CF_API_TOKEN (OP-4).
+  //                   Scope: Account → D1. NOTE: Cloudflare's API docs list
+  //                   "D1 Write" as the token permission for the export
+  //                   endpoint while the plan says "D1 Read" — verify when
+  //                   creating the token (cf. the token-permission gotcha in
+  //                   docs/CF-DEPLOY.md).
+  //   TRIGGER_SECRET  Bearer secret protecting /trigger and /status. From
+  //                   GitHub Actions secret BACKUP_TRIGGER_SECRET (OP-4); the
+  //                   same value lives in the Pi's gitignored .env as
+  //                   BACKUP_TRIGGER_SECRET so agents can curl the endpoints.
+}
