@@ -243,6 +243,8 @@ test.describe.serial("mondayquest smoke", () => {
     await expect(admin.getByText("Loves left")).toBeVisible();
     const auroraCard = backlogCard(admin, AURORA);
     await expect(auroraCard).toBeVisible();
+    // Every game on this page is backlog status, so the status pill is redundant.
+    await expect(auroraCard.getByText("Backlog", { exact: true })).toHaveCount(0);
     // The scores page is read-only: voting lives on the vote page.
     await expect(
       auroraCard.getByRole("button", { name: "♥ Love" }),

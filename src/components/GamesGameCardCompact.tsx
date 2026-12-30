@@ -5,10 +5,13 @@ import { GamesStatusBadge } from "./GamesStatusBadge";
 export interface GamesGameCardCompactProps {
   game: GameSummary;
   rank?: number;
+  // Hidden on surfaces where every card shares one status (e.g. the backlog
+  // page, whose ranked list is backlog-only) — the pill would be redundant.
+  showStatus?: boolean;
 }
 
 /** Compact 2-column grid card — cover, title, score. Tap for full detail. */
-export function GamesGameCardCompact({ game, rank }: GamesGameCardCompactProps) {
+export function GamesGameCardCompact({ game, rank, showStatus = true }: GamesGameCardCompactProps) {
   return (
     <Link
       to="/games/$id"
@@ -31,9 +34,11 @@ export function GamesGameCardCompact({ game, rank }: GamesGameCardCompactProps) 
               </span>
             </div>
           )}
-          <span className="absolute left-1.5 top-1.5">
-            <GamesStatusBadge status={game.status} />
-          </span>
+          {showStatus && (
+            <span className="absolute left-1.5 top-1.5">
+              <GamesStatusBadge status={game.status} />
+            </span>
+          )}
           {rank !== undefined && (
             <span className="absolute right-1.5 top-1.5 rounded-md bg-zinc-950/75 px-1.5 py-0.5 text-[10px] font-bold text-violet-400">
               #{rank}

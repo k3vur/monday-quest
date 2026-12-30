@@ -160,6 +160,7 @@ function ScoreSection({
             key={game.id}
             game={game}
             rank={ranks[game.id]}
+            showStatus={false}
           />
         ))}
       </div>
