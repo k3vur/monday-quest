@@ -11,7 +11,7 @@ const items = [
 
 export function Nav() {
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 rounded-t-2xl border-t border-zinc-800/60 bg-gradient-to-t from-zinc-950 via-zinc-950 to-zinc-900/80 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.4)]">
+    <nav className="fixed bottom-0 left-0 right-0 z-40 rounded-t-2xl border-t border-zinc-800 bg-gradient-to-t from-zinc-950 via-zinc-950 to-zinc-900 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.4)]">
       <div className="flex items-stretch px-1 pt-1">
         {items.map((item) => (
           <Link
