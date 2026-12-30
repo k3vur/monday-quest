@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { motion } from "motion/react";
 import type { GameSummary } from "../lib/types";
 import { GamesCopyCoverButton } from "./GamesCopyCoverButton";
 import { GamesStatusBadge } from "./GamesStatusBadge";
@@ -9,7 +10,12 @@ export interface DashboardPlayingCardProps {
 
 export function DashboardPlayingCard({ game }: DashboardPlayingCardProps) {
   return (
-    <article className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
+    <motion.article
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, ease: "easeOut" }}
+      className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900"
+    >
       <div className="flex flex-col gap-4 p-4 sm:flex-row">
         <Link
           to="/games/$id"
@@ -49,6 +55,6 @@ export function DashboardPlayingCard({ game }: DashboardPlayingCardProps) {
           ) : null}
         </div>
       </div>
-    </article>
+    </motion.article>
   );
 }

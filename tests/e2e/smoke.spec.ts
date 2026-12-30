@@ -378,10 +378,10 @@ test.describe.serial("mondayquest smoke", () => {
       member.getByText("Vote closed — waiting for the admin to confirm the next game."),
     ).toBeVisible();
     await expect(
-      member.getByRole("button", { name: "Pick & start playing" }),
+      member.getByRole("button", { name: "Accept Quest" }),
     ).toHaveCount(0);
 
-    await admin.getByRole("button", { name: "Pick & start playing" }).click();
+    await admin.getByRole("button", { name: "Accept Quest" }).click();
     await admin.waitForURL("/");
     // The confirmed pick starts playing immediately: the dashboard shows the
     // playing card with the finish action instead of a start button.
@@ -428,7 +428,7 @@ test.describe.serial("mondayquest smoke", () => {
       admin.getByText("Vote closed — waiting for the admin to confirm the next game."),
     ).toHaveCount(0);
     await expect(
-      admin.getByRole("button", { name: "Pick & start playing" }),
+      admin.getByRole("button", { name: "Accept Quest" }),
     ).toHaveCount(0);
 
     // Voting stays open for members too.
@@ -454,7 +454,7 @@ test.describe.serial("mondayquest smoke", () => {
       admin.getByText("Vote closed — waiting for the admin to confirm the next game."),
     ).toBeVisible();
     await expect(
-      admin.getByRole("button", { name: "Pick & start playing" }),
+      admin.getByRole("button", { name: "Accept Quest" }),
     ).toBeVisible();
     await expect(
       admin.getByRole("heading", { name: "Frozen standings" }),
@@ -480,7 +480,7 @@ test.describe.serial("mondayquest smoke", () => {
     ).toBeVisible();
     await expect(member.getByText("The admin will confirm the next game.")).toBeVisible();
 
-    await admin.getByRole("button", { name: "Pick & start playing" }).click();
+    await admin.getByRole("button", { name: "Accept Quest" }).click();
     await admin.waitForURL("/");
     // The confirmed pick starts playing immediately: the dashboard shows the
     // playing card with the finish action instead of a start button.

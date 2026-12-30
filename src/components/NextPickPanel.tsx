@@ -1,9 +1,13 @@
 import { useState } from "react";
-import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
+import { motion } from "motion/react";
 import { NOPE_BLOCK_THRESHOLD } from "../lib/config";
 import type { GameSummary } from "../lib/types";
 import type { StandingEntry } from "../server/voting/engine";
 import { confirmPick } from "../server/voting/fns";
+import { confirmThenCelebrate } from "./juice/flow";
+import { JUICE } from "./juice/timing";
+import { SparkleBurst } from "./juice/primitives";
 import { preselectedPickId } from "./NextPickState";
 import { VotingBreakdownBadge } from "./VotingBreakdownBadge";
 
@@ -14,12 +18,12 @@ export interface NextPickPanelProps {
 
 export function NextPickPanel({ standings, backlog }: NextPickPanelProps) {
   const router = useRouter();
-  const navigate = useNavigate();
   const backlogIds = new Set(backlog.map((game) => game.id));
   const standingById = new Map(standings.map((entry) => [entry.gameId, entry]));
   const preselected = preselectedPickId(standings, backlogIds);
   const [selected, setSelected] = useState<string | null>(preselected);
   const [pending, setPending] = useState(false);
+  const [accepted, setAccepted] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const selectedGame = backlog.find((game) => game.id === selected) ?? null;
@@ -34,9 +38,16 @@ export function NextPickPanel({ standings, backlog }: NextPickPanelProps) {
     setPending(true);
     setError(null);
     try {
-      await confirmPick({ data: { gameId: selected } });
-      await router.invalidate();
-      await navigate({ to: "/" });
+      await confirmThenCelebrate({
+        mutate: async () => {
+          await confirmPick({ data: { gameId: selected } });
+        },
+        onConfirmed: () => setAccepted(true),
+        refresh: async () => {
+          await router.invalidate();
+        },
+        settleMs: JUICE.pickBannerMs,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not pick the next game.");
       setPending(false);
@@ -56,7 +67,15 @@ export function NextPickPanel({ standings, backlog }: NextPickPanelProps) {
         </p>
       </div>
 
-      {backlog.length === 0 ? (
+      {accepted ? (
+        <div className="relative rounded-xl border border-violet-500 bg-violet-500/10 p-6 text-center">
+          <p className="text-lg font-semibold text-violet-200">Quest accepted!</p>
+          <p className="mt-1 text-sm text-violet-300/80">
+            {selectedGame ? `${selectedGame.title} starts playing now.` : "The next game starts playing now."}
+          </p>
+          <SparkleBurst show={accepted} />
+        </div>
+      ) : backlog.length === 0 ? (
         <div className="rounded-lg border border-dashed border-zinc-800 bg-zinc-950/40 p-4 text-center">
           <p className="text-sm font-semibold text-zinc-200">No backlog games to pick from.</p>
           <p className="mt-1 text-sm text-zinc-400">
@@ -150,21 +169,24 @@ export function NextPickPanel({ standings, backlog }: NextPickPanelProps) {
         </p>
       ) : null}
 
+      {accepted ? null : (
       <div className="flex flex-wrap items-center gap-3">
-        <button
+        <motion.button
           type="button"
           onClick={handleConfirm}
           disabled={!selected || pending || backlog.length === 0}
+          whileTap={{ scale: JUICE.pressScale }}
           className="rounded-lg bg-violet-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {pending ? "Picking..." : "Pick & start playing"}
-        </button>
+          {pending ? "Accepting…" : "Accept Quest"}
+        </motion.button>
         {selected && !pending ? (
           <span className="text-xs text-zinc-500">
             {selectedGame ? `Next game: ${selectedGame.title}` : null}
           </span>
         ) : null}
       </div>
+      )}
     </section>
   );
 }
