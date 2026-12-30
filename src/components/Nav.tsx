@@ -1,11 +1,17 @@
 import { Link } from "@tanstack/react-router";
 import logoUrl from "../../public/logo.svg?url";
+import {
+  IconDashboard,
+  IconLog,
+  IconSettings,
+  IconVote,
+} from "./juice/icons";
 
 const items = [
-  { to: "/", label: "Dashboard" },
-  { to: "/vote", label: "Vote" },
-  { to: "/backlog", label: "Scores" },
-  { to: "/settings", label: "Settings" },
+  { to: "/", label: "Dashboard", Icon: IconDashboard },
+  { to: "/vote", label: "Vote", Icon: IconVote },
+  { to: "/backlog", label: "Quest Log", Icon: IconLog },
+  { to: "/settings", label: "Settings", Icon: IconSettings },
 ] as const;
 
 export function Nav() {
@@ -33,10 +39,14 @@ export function Nav() {
             key={item.to}
             to={item.to}
             activeOptions={{ exact: item.to === "/" }}
-            className="shrink-0 rounded-lg px-3 py-2 text-sm font-medium text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
-            activeProps={{ className: "bg-violet-500/15 text-violet-300" }}
+            className="group flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-zinc-400 transition-[color,box-shadow] hover:bg-zinc-900 hover:text-zinc-100 hover:shadow-[0_0_12px_rgba(139,92,246,0.25)] md:aria-[current=page]:after:ml-auto md:aria-[current=page]:after:pl-2 md:aria-[current=page]:after:text-violet-400 md:aria-[current=page]:after:content-['•']"
+            activeProps={{
+              className:
+                "bg-violet-500/15 text-violet-300 ring-1 ring-violet-500/50",
+            }}
           >
-            {item.label}
+            <item.Icon className="h-[1em] w-[1em] shrink-0" />
+            <span>{item.label}</span>
           </Link>
         ))}
       </nav>

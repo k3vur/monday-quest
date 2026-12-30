@@ -120,7 +120,7 @@ test.describe.serial("mondayquest smoke", () => {
     await expect(admin.locator("nav a")).toHaveText([
       "Dashboard",
       "Vote",
-      "Scores",
+      "Quest Log",
       "Settings",
     ]);
     const sessionCookie = (await adminContext.cookies()).find(
@@ -244,7 +244,7 @@ test.describe.serial("mondayquest smoke", () => {
     await admin.goto("/vote");
     const nav = admin.locator("nav a");
     await expect(nav.filter({ hasText: "Vote" })).toHaveClass(/bg-violet-500\/15/);
-    await expect(nav.filter({ hasText: "Scores" })).not.toHaveClass(/bg-violet-500\/15/);
+    await expect(nav.filter({ hasText: "Quest Log" })).not.toHaveClass(/bg-violet-500\/15/);
     await expect(admin.getByText("You have 2 of 2 loves left — oks are unlimited.")).toBeVisible();
 
     await voteRow(admin, DOOM).getByRole("button", { name: "♥ Love" }).click();
