@@ -3,19 +3,22 @@ import { motion } from "motion/react";
 import type { GameSummary } from "../lib/types";
 import { GamesCopyCoverButton } from "./GamesCopyCoverButton";
 import { GamesStatusBadge } from "./GamesStatusBadge";
+import { Stamp } from "./juice/primitives";
 
 export interface DashboardPlayingCardProps {
   game: GameSummary;
+  stamp?: string | null;
 }
 
-export function DashboardPlayingCard({ game }: DashboardPlayingCardProps) {
+export function DashboardPlayingCard({ game, stamp = null }: DashboardPlayingCardProps) {
   return (
     <motion.article
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, ease: "easeOut" }}
-      className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900"
+      className="relative overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900"
     >
+      <Stamp text={stamp ?? ""} show={stamp != null} />
       <div className="flex flex-col gap-4 p-4 sm:flex-row">
         <Link
           to="/games/$id"

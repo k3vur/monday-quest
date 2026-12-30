@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { getRouteApi, useRouter } from "@tanstack/react-router";
+import { motion } from "motion/react";
 import { finishGame } from "../server/games/fns";
 import { pickNow } from "../server/voting/fns";
+import { confirmThenCelebrate } from "./juice/flow";
+import { JUICE } from "./juice/timing";
 
 const dashboardRoute = getRouteApi("/");
 
@@ -9,20 +12,22 @@ export interface DashboardLifecyclePanelProps {
   isAdmin: boolean;
   playing: boolean;
   picking: boolean;
+  onFinished?: () => void;
 }
 
 export function DashboardLifecyclePanel({
   isAdmin,
   playing,
   picking,
+  onFinished,
 }: DashboardLifecyclePanelProps) {
   if (!isAdmin) return null;
-  if (playing) return <FinishGamePanel />;
+  if (playing) return <FinishGamePanel onFinished={onFinished} />;
   if (!picking) return <PickNowPanel />;
   return null;
 }
 
-function FinishGamePanel() {
+function FinishGamePanel({ onFinished }: { onFinished?: () => void }) {
   const router = useRouter();
   const { games } = dashboardRoute.useLoaderData();
   const playingGame = games.find((game) => game.status === "playing");
@@ -34,10 +39,18 @@ function FinishGamePanel() {
     setPending(true);
     setError(null);
     try {
-      await finishGame({
-        data: { gameId: playingGame.id },
+      await confirmThenCelebrate({
+        mutate: async () => {
+          await finishGame({
+            data: { gameId: playingGame.id },
+          });
+        },
+        onConfirmed: () => onFinished?.(),
+        refresh: async () => {
+          await router.invalidate();
+        },
+        settleMs: JUICE.finishStampMs,
       });
-      await router.invalidate();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not finish the game.");
     } finally {
@@ -53,14 +66,15 @@ function FinishGamePanel() {
           Finishing keeps the vote open — vote for the next game.
         </p>
       </div>
-      <button
+      <motion.button
         type="button"
         onClick={finish}
         disabled={pending}
+        whileTap={{ scale: JUICE.pressScale }}
         className="rounded-lg border border-violet-700 bg-violet-500/15 px-4 py-2 text-sm font-semibold text-violet-200 transition-colors hover:bg-violet-500/25 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {pending ? "Finishing..." : "Finish game"}
-      </button>
+      </motion.button>
       {error ? (
         <p role="alert" className="text-sm text-red-400">
           {error}

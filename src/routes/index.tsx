@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { DashboardLifecyclePanel } from "../components/DashboardLifecyclePanel";
 import { DashboardPickPendingBanner } from "../components/DashboardPickPendingBanner";
 import { DashboardPlayingCard } from "../components/DashboardPlayingCard";
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/")({
 
 function DashboardPage() {
   const { round, games, me } = Route.useLoaderData();
+  const [ggStamp, setGgStamp] = useState(false);
   const playing = games.find((game) => game.status === "playing") ?? null;
   const gamesById = new Map(games.map((game) => [game.id, game]));
   const picking = round.round.status === "picking";
@@ -41,12 +43,13 @@ function DashboardPage() {
           + Add game
         </Link>
       </div>
-      {playing ? <DashboardPlayingCard game={playing} /> : null}
+      {playing ? <DashboardPlayingCard game={playing} stamp={ggStamp ? "GG!" : null} /> : null}
       {picking ? <DashboardPickPendingBanner isAdmin={me.isAdmin} /> : null}
       <DashboardLifecyclePanel
         isAdmin={me.isAdmin}
         playing={playing !== null}
         picking={picking}
+        onFinished={() => setGgStamp(true)}
       />
 
       {picking ? (
