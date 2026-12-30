@@ -24,7 +24,7 @@ export function Nav() {
             height={28}
             className="inline-block h-[1.1em] w-[1.1em] shrink-0 align-[-0.12em]"
           />
-          <span className="text-violet-500 [-webkit-text-stroke:0.06em_#18181b]">uest</span>
+          <span className="text-violet-500 [-webkit-text-stroke:0.06em_#18181b] [paint-order:stroke_fill]">uest</span>
         </Link>
       </div>
       <nav className="flex gap-1 overflow-x-auto px-2 pb-2 md:flex-col md:overflow-visible md:px-3 md:pb-0">
