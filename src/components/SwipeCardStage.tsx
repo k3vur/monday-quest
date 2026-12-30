@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { Link } from "@tanstack/react-router";
+import { motion } from "motion/react";
 import type { SwipeCard } from "../lib/types";
 import { rawgGameUrl } from "../lib/rawg";
 import { MediaTrailerEmbed } from "./MediaTrailerEmbed";
@@ -86,6 +87,7 @@ export function SwipeCardStage({ card, pending, flying, onSwipe }: SwipeCardStag
   const rotation = flying === "right" ? 18 : flying === "left" ? -18 : drag / 20;
   const opacity = flying ? 0 : Math.max(0.35, 1 - Math.abs(drag) / 400);
   const transition = dragging ? "none" : "transform 180ms ease-out, opacity 180ms ease-out";
+  const stampPopped = Math.abs(drag) >= SWIPE_THRESHOLD || flying !== null;
 
   return (
     <div
@@ -100,14 +102,24 @@ export function SwipeCardStage({ card, pending, flying, onSwipe }: SwipeCardStag
       className="relative touch-none select-none overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl shadow-black/40"
     >
       {drag > 20 || flying === "right" ? (
-        <span className="pointer-events-none absolute left-4 top-16 z-20 -rotate-12 rounded-lg border-2 border-violet-400 bg-zinc-950/80 px-3 py-1 text-lg font-bold uppercase tracking-wider text-violet-300">
+        <motion.span
+          className="pointer-events-none absolute left-4 top-16 z-20 -rotate-12 rounded-lg border-2 border-violet-400 bg-zinc-950/80 px-3 py-1 text-lg font-bold uppercase tracking-wider text-violet-300"
+          initial={false}
+          animate={{ scale: stampPopped ? 1.15 : 1 }}
+          transition={{ type: "spring", stiffness: 500, damping: 15 }}
+        >
           Like
-        </span>
+        </motion.span>
       ) : null}
       {drag < -20 || flying === "left" ? (
-        <span className="pointer-events-none absolute right-4 top-16 z-20 rotate-12 rounded-lg border-2 border-red-500 bg-zinc-950/80 px-3 py-1 text-lg font-bold uppercase tracking-wider text-red-300">
+        <motion.span
+          className="pointer-events-none absolute right-4 top-16 z-20 rotate-12 rounded-lg border-2 border-red-500 bg-zinc-950/80 px-3 py-1 text-lg font-bold uppercase tracking-wider text-red-300"
+          initial={false}
+          animate={{ scale: stampPopped ? 1.15 : 1 }}
+          transition={{ type: "spring", stiffness: 500, damping: 15 }}
+        >
           Pass
-        </span>
+        </motion.span>
       ) : null}
 
       <div className="relative overflow-hidden border-b border-zinc-800 bg-zinc-950">
