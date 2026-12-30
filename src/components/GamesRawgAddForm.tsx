@@ -4,11 +4,17 @@ import { JUICE } from "./juice/timing";
 import type { FormEvent } from "react";
 import type { RawgGameResult } from "../server/rawg/schemas";
 import { clientErrorMessage } from "../lib/errors";
+import { GamesTrailerField } from "./GamesTrailerField";
+
+export interface GamesRawgAddFormPayload {
+  pitch: string;
+  trailer: string;
+}
 
 export interface GamesRawgAddFormProps {
   result: RawgGameResult;
   onChangeSelection: () => void;
-  onSubmit: (pitch: string) => Promise<void>;
+  onSubmit: (payload: GamesRawgAddFormPayload) => Promise<void>;
   // Set when the selected RAWG match is already in the group library; the
   // save button is disabled and the reason is shown. Should stay null when
   // the library index is up to date (the search list blocks selection).
@@ -27,6 +33,7 @@ export function GamesRawgAddForm({
   duplicateReason = null,
 }: GamesRawgAddFormProps) {
   const [pitch, setPitch] = useState("");
+  const [trailer, setTrailer] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,7 +43,7 @@ export function GamesRawgAddForm({
     setError(null);
     setPending(true);
     try {
-      await onSubmit(pitch.trim());
+      await onSubmit({ pitch: pitch.trim(), trailer: trailer.trim() });
       setPending(false);
     } catch (err) {
       setError(clientErrorMessage(err, "Could not add the game. Please try again."));
@@ -87,6 +94,8 @@ export function GamesRawgAddForm({
           className={`${INPUT_CLASS} resize-y`}
         />
       </label>
+
+      <GamesTrailerField value={trailer} onChange={setTrailer} titleForSearch={result.title} />
 
       {duplicateReason ? (
         <p

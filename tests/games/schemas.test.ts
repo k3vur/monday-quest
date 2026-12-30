@@ -19,6 +19,7 @@ describe("createGameInputSchema", () => {
       pitch: "",
       rawgId: 3498,
       rawgSlug: null,
+      trailerYoutubeId: null,
     });
   });
 
@@ -67,19 +68,45 @@ describe("createGameInputSchema", () => {
     expect(result.data.pitch).toBe("A pitch");
   });
 
-  it("strips legacy client screenshot urls and trailer input instead of accepting them", () => {
+  it("strips legacy client screenshot urls instead of accepting them", () => {
     const result = parseCreate({
       title: "Game",
       rawgId: 3498,
       screenshotUrls: ["https://attacker.invalid/internal-image.jpg"],
-      trailer: "https://youtu.be/dQw4w9WgXcQ",
     });
     expect(result.success).toBe(true);
     if (!result.success) return;
     expect(result.data.rawgId).toBe(3498);
     expect(result.data).not.toHaveProperty("screenshotUrls");
-    expect(result.data).not.toHaveProperty("trailer");
-    expect(result.data).not.toHaveProperty("trailerYoutubeId");
+  });
+
+  it("parses YouTube trailer links and ids", () => {
+    const cases: [string, string][] = [
+      ["https://www.youtube.com/watch?v=dQw4w9WgXcQ", "dQw4w9WgXcQ"],
+      ["https://youtu.be/dQw4w9WgXcQ", "dQw4w9WgXcQ"],
+      ["https://www.youtube.com/shorts/dQw4w9WgXcQ", "dQw4w9WgXcQ"],
+      ["https://www.youtube.com/embed/dQw4w9WgXcQ", "dQw4w9WgXcQ"],
+      ["dQw4w9WgXcQ", "dQw4w9WgXcQ"],
+    ];
+    for (const [input, expected] of cases) {
+      const result = parseCreate({ title: "Game", rawgId: 3498, trailer: input });
+      expect(result.success).toBe(true);
+      if (result.success) expect(result.data.trailerYoutubeId).toBe(expected);
+    }
+  });
+
+  it("clears the trailer for empty input and rejects non-YouTube input", () => {
+    const empty = parseCreate({ title: "Game", rawgId: 3498, trailer: "   " });
+    expect(empty.success).toBe(true);
+    if (empty.success) expect(empty.data.trailerYoutubeId).toBeNull();
+
+    const missing = parseCreate({ title: "Game", rawgId: 3498 });
+    expect(missing.success).toBe(true);
+    if (missing.success) expect(missing.data.trailerYoutubeId).toBeNull();
+
+    expect(parseCreate({ title: "Game", rawgId: 3498, trailer: "https://example.com/video" }).success).toBe(false);
+    expect(parseCreate({ title: "Game", rawgId: 3498, trailer: "not a link" }).success).toBe(false);
+    expect(parseCreate({ title: "Game", rawgId: 3498, trailer: "https://youtu.be/too-short" }).success).toBe(false);
   });
 });
 

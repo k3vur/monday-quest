@@ -50,12 +50,15 @@ const rawgSlugSchema = z
   .nullish()
   .transform((value) => (value && value.length > 0 ? value : null));
 
-export const createGameInputSchema = z.object({
-  title: titleSchema,
-  pitch: pitchSchema,
-  rawgId: rawgIdSchema,
-  rawgSlug: rawgSlugSchema,
-});
+export const createGameInputSchema = z
+  .object({
+    title: titleSchema,
+    pitch: pitchSchema,
+    trailer: trailerSchema,
+    rawgId: rawgIdSchema,
+    rawgSlug: rawgSlugSchema,
+  })
+  .transform(({ trailer, ...rest }) => ({ ...rest, trailerYoutubeId: trailer }));
 
 const gameFormObjectSchema = z.object({
   title: titleSchema,

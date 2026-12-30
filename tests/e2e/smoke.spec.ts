@@ -77,7 +77,12 @@ async function mockRawgSearch(page: Page): Promise<void> {
   });
 }
 
-async function createGame(page: Page, title: string, pitch: string): Promise<string> {
+async function createGame(
+  page: Page,
+  title: string,
+  pitch: string,
+  trailer?: string,
+): Promise<string> {
   await mockRawgSearch(page);
   await page.goto("/games/new");
   await page.getByLabel("Search RAWG").fill(title);
@@ -87,7 +92,7 @@ async function createGame(page: Page, title: string, pitch: string): Promise<str
   await expect(page.getByRole("button", { name: DECOY })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "← Change selection" })).toBeVisible();
   await expect(page.locator('input[name="title"]')).toHaveCount(0);
-  await expect(page.locator('input[name="trailer"]')).toHaveCount(0);
+  await expect(page.locator('input[name="trailer"]')).toBeVisible();
 
   // Changing the selection brings the results list back.
   await page.getByRole("button", { name: "← Change selection" }).click();
@@ -96,6 +101,9 @@ async function createGame(page: Page, title: string, pitch: string): Promise<str
   await expect(page.getByRole("button", { name: DECOY })).toHaveCount(0);
 
   await page.fill('textarea[name="pitch"]', pitch);
+  if (trailer !== undefined) {
+    await page.fill('input[name="trailer"]', trailer);
+  }
   await page.getByRole("button", { name: "Add to backlog" }).click();
   await page.waitForURL(
     (url) => url.pathname.startsWith("/games/") && url.pathname !== "/games/new",
@@ -214,8 +222,11 @@ test.describe.serial("mondayquest smoke", () => {
       member,
       PIXEL,
       "Farming sim where every crop is a tiny roguelike.",
+      "https://youtu.be/dQw4w9WgXcQ",
     );
     expect(pixelId).toBeTruthy();
+    // The trailer added at create time renders on the detail page right away.
+    await expect(member.getByRole("button", { name: "Play trailer" })).toBeVisible();
 
     await admin.goto(`/games/${auroraId}/edit`);
     await expect(admin.locator('input[name="title"]')).toHaveValue(AURORA);

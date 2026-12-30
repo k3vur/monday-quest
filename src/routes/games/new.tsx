@@ -42,7 +42,7 @@ function NewGamePage() {
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Add a game</h1>
         <p className="text-sm text-zinc-400">
           Games are added through RAWG: search for a title and pick the match — its cover and
-          screenshots are imported automatically. You can add an optional pitch.
+          screenshots are imported automatically. You can add an optional pitch and YouTube trailer.
         </p>
       </header>
 
@@ -64,10 +64,11 @@ function NewGamePage() {
               duplicateReason={
                 selectedStatus !== undefined ? duplicateGameReason(selectedStatus) : null
               }
-              onSubmit={async (pitch) => {
+              onSubmit={async ({ pitch, trailer }) => {
                 const created = await createGameMutation.mutateAsync({
                   title: selected.title,
                   pitch,
+                  trailer,
                   rawgId: selected.rawgId,
                   rawgSlug: selected.slug,
                 });

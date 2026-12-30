@@ -144,8 +144,13 @@ export function useCreateGame() {
   const queryClient = useQueryClient();
   const router = useRouter();
   return useMutation({
-    mutationFn: (data: { title: string; pitch: string; rawgId: number; rawgSlug: string | null }) =>
-      createGame({ data }),
+    mutationFn: (data: {
+      title: string;
+      pitch: string;
+      trailer: string;
+      rawgId: number;
+      rawgSlug: string | null;
+    }) => createGame({ data }),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["games"] });
       queryClient.invalidateQueries({ queryKey: ["round"] });

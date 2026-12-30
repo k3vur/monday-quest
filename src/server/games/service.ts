@@ -32,6 +32,7 @@ export interface CreateGameValues {
   pitch: string;
   rawgId: number;
   rawgSlug?: string | null;
+  trailerYoutubeId?: string | null;
 }
 
 export interface UpdateGameValues {
@@ -193,7 +194,7 @@ export async function createGameFor(
     )
     SELECT
       ${id}, ${values.title}, 'backlog', ${values.pitch},
-      NULL, ${values.rawgId}, ${values.rawgSlug ?? null}, NULL, ${userId}, ${now.getTime()}
+      ${values.trailerYoutubeId ?? null}, ${values.rawgId}, ${values.rawgSlug ?? null}, NULL, ${userId}, ${now.getTime()}
     WHERE (SELECT COUNT(*) FROM games) < ${maxGames}
       AND NOT EXISTS (SELECT 1 FROM games WHERE rawg_id = ${values.rawgId})
     RETURNING id

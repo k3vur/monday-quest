@@ -6,12 +6,18 @@ import { createGameFor } from "../../src/server/games/service";
 import type { CreateGameValues } from "../../src/server/games/service";
 import { createTestDb } from "../helpers/db";
 
-function values(title: string, rawgId: number, rawgSlug?: string): CreateGameValues {
+function values(
+  title: string,
+  rawgId: number,
+  rawgSlug?: string,
+  trailerYoutubeId?: string | null,
+): CreateGameValues {
   return {
     title,
     pitch: "",
     rawgId,
     ...(rawgSlug !== undefined ? { rawgSlug } : {}),
+    ...(trailerYoutubeId !== undefined ? { trailerYoutubeId } : {}),
   };
 }
 
@@ -44,6 +50,31 @@ describe("createGameFor with RAWG data", () => {
 
     const row = await db.select().from(games).where(eq(games.id, id)).get();
     expect(row?.rawgSlug).toBeNull();
+  });
+
+  it("stores the trailer youtube id when one is provided", async () => {
+    const db = createTestDb();
+
+    const { id } = await createGameFor(
+      db,
+      "u1",
+      values("Hades", 3498, "hades", "dQw4w9WgXcQ"),
+      { importScreenshots: noopImport },
+    );
+
+    const row = await db.select().from(games).where(eq(games.id, id)).get();
+    expect(row?.trailerYoutubeId).toBe("dQw4w9WgXcQ");
+  });
+
+  it("stores a null trailer when none is provided", async () => {
+    const db = createTestDb();
+
+    const { id } = await createGameFor(db, "u1", values("No Trailer", 11), {
+      importScreenshots: noopImport,
+    });
+
+    const row = await db.select().from(games).where(eq(games.id, id)).get();
+    expect(row?.trailerYoutubeId).toBeNull();
   });
 
   it("still creates the game and logs a sanitized error when the import fails", async () => {
