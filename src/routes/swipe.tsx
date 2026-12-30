@@ -179,8 +179,6 @@ function SwipePage() {
     return (
       <SwipeReview
         liked={session.liked}
-        ranked={data.ranked}
-        lovesLeft={data.lovesLeft}
         onRefresh={refreshRound}
       />
     );

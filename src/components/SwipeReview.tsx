@@ -1,24 +1,27 @@
 import { Link } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { LOVE_LIMIT } from "../lib/config";
-import type { GameSummary, SwipeCard } from "../lib/types";
+import { roundQueryOptions } from "../lib/queries";
+import type { SwipeCard } from "../lib/types";
 import { mergeLikedCards } from "./SwipeSession";
 import { VotingBreakdownBadge } from "./VotingBreakdownBadge";
 import { VotingVoteControls } from "./VotingVoteControls";
 
 export interface SwipeReviewProps {
   liked: readonly SwipeCard[];
-  ranked: readonly GameSummary[];
-  lovesLeft: number;
   onRefresh: () => void;
 }
 
 export function SwipeReview({
   liked,
-  ranked,
-  lovesLeft,
   onRefresh,
 }: SwipeReviewProps) {
-  const cards = mergeLikedCards(liked, ranked);
+  // Read round data from Query cache so optimistic vote updates are visible
+  const { data: round } = useSuspenseQuery(roundQueryOptions);
+  const lovesLeft = round.round.lovesLeft;
+  // Merge liked cards with fresh ranked data from cache
+  const freshRanked = round.ranked;
+  const cards = mergeLikedCards(liked, freshRanked);
 
   return (
     <div className="space-y-5">

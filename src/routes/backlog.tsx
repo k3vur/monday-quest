@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { formatAddedDate, scoreRanks } from "../components/BacklogSorting";
-import { GamesGameCard } from "../components/GamesGameCard";
+import { useState } from "react";
+import { scoreRanks } from "../components/BacklogSorting";
+import { GamesGameCardCompact } from "../components/GamesGameCardCompact";
 import { splitVotingTiers } from "../components/VotingOrder";
 import { VotingLovesCounter } from "../components/VotingLovesCounter";
 import { PageHeader } from "../components/PageHeader";
@@ -27,10 +28,22 @@ export const Route = createFileRoute("/backlog")({
 function BacklogPage() {
   const { ranked, lovesLeft, picking, openedAt, createdAtById } =
     Route.useLoaderData();
+  const [search, setSearch] = useState("");
   const ranks = scoreRanks(ranked, createdAtById);
-  const topScore = ranked.reduce((max, game) => Math.max(max, game.score), 0);
   const cutoffMs = Date.parse(openedAt);
   const { fresh, older } = splitVotingTiers(ranked, cutoffMs);
+
+  // Client-side search filter
+  const query = search.trim().toLowerCase();
+  const filtered = query
+    ? ranked.filter((g) => g.title.toLowerCase().includes(query))
+    : ranked;
+  const filteredFresh = query
+    ? fresh.filter((g) => g.title.toLowerCase().includes(query))
+    : fresh;
+  const filteredOlder = query
+    ? older.filter((g) => g.title.toLowerCase().includes(query))
+    : older;
 
   return (
     <div className="space-y-6">
@@ -70,22 +83,51 @@ function BacklogPage() {
         </section>
       ) : (
         <>
-          {fresh.length > 0 ? (
-            <ScoreSection
-              title="Added this round"
-              games={fresh}
-              ranks={ranks}
-              createdAtById={createdAtById}
-              topScore={topScore}
+          {/* Search input */}
+          <div className="relative">
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search games..."
+              className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-base text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none"
             />
-          ) : null}
-          <ScoreSection
-            title={fresh.length > 0 ? "The older backlog" : "The backlog"}
-            games={older}
-            ranks={ranks}
-            createdAtById={createdAtById}
-            topScore={topScore}
-          />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-500 hover:text-zinc-300"
+                aria-label="Clear search"
+              >
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} className="h-4 w-4">
+                  <path d="m4 4 8 8M12 4l-8 8" strokeLinecap="round" />
+                </svg>
+              </button>
+            )}
+          </div>
+
+          {filtered.length === 0 && query ? (
+            <p className="rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-6 text-center text-sm text-zinc-400">
+              No games match &ldquo;{search}&rdquo;
+            </p>
+          ) : (
+            <>
+              {filteredFresh.length > 0 ? (
+                <ScoreSection
+                  title="Added this round"
+                  games={filteredFresh}
+                  ranks={ranks}
+                />
+              ) : null}
+              {filteredOlder.length > 0 ? (
+                <ScoreSection
+                  title={filteredFresh.length > 0 ? "The older backlog" : "The backlog"}
+                  games={filteredOlder}
+                  ranks={ranks}
+                />
+              ) : null}
+            </>
+          )}
         </>
       )}
 
@@ -105,41 +147,25 @@ interface ScoreSectionProps {
   title: string;
   games: ReturnType<typeof splitVotingTiers>["fresh"];
   ranks: Record<string, number>;
-  createdAtById: Record<string, string>;
-  topScore: number;
 }
 
 function ScoreSection({
   title,
   games,
   ranks,
-  createdAtById,
-  topScore,
 }: ScoreSectionProps) {
   if (games.length === 0) return null;
   return (
-    <section className="space-y-4">
+    <section className="space-y-3">
       <h2 className="text-lg font-semibold tracking-tight text-zinc-100">{title}</h2>
-      <div className="space-y-4">
-        {games.map((game) => {
-          const added = formatAddedDate(createdAtById[game.id]);
-          return (
-            <div key={game.id} className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2 px-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
-                <span className="text-violet-400">#{ranks[game.id] ?? 0}</span>
-                {added ? (
-                  <span className="font-normal normal-case tracking-normal">
-                    Added {added}
-                  </span>
-                ) : null}
-              </div>
-              <GamesGameCard
-                game={game}
-                maxScore={topScore}
-              />
-            </div>
-          );
-        })}
+      <div className="grid grid-cols-2 gap-3">
+        {games.map((game) => (
+          <GamesGameCardCompact
+            key={game.id}
+            game={game}
+            rank={ranks[game.id]}
+          />
+        ))}
       </div>
     </section>
   );

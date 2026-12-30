@@ -5,7 +5,6 @@ import { confirmThenCelebrate } from "../../src/components/juice/flow";
 describe("JUICE constants", () => {
   it("pins the spec's timing values", () => {
     expect(JUICE.pressScale).toBe(0.96);
-    expect(JUICE.pageFadeMs).toBe(150);
     expect(JUICE.loveBurstCount).toBe(6);
     expect(JUICE.nopeShakeMs).toBe(300);
     expect(JUICE.pickBannerMs).toBe(800);

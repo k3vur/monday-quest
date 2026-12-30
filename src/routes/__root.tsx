@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
 import { MotionConfig } from "motion/react";
-import { HeadContent, Scripts, createRootRoute, redirect, useRouterState } from "@tanstack/react-router";
+import { HeadContent, Scripts, createRootRouteWithContext, redirect, useRouterState } from "@tanstack/react-router";
+import type { QueryClient } from "@tanstack/react-query";
 import { Nav } from "../components/Nav";
-import { PageFade } from "../components/juice/primitives";
 import { getMe } from "../server/auth/fns";
 import appCss from "../styles.css?url";
 
-export const Route = createRootRoute({
+export const Route = createRootRouteWithContext<{
+  queryClient: QueryClient;
+}>()({
   beforeLoad: async ({ location }) => {
     if (location.pathname.startsWith("/join")) return;
     try {
@@ -45,7 +47,6 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: ReactNode }) {
   const isJoin = useRouterState({ select: (s) => s.location.pathname.startsWith("/join") });
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
   return (
     <html lang="en">
       <head>
@@ -58,7 +59,7 @@ function RootDocument({ children }: { children: ReactNode }) {
           ) : (
             <div className="flex min-h-screen flex-col">
               <main className="flex-1 px-4 pb-[calc(5rem+env(safe-area-inset-bottom))] pt-4 landscape:pb-[calc(4rem+env(safe-area-inset-bottom))]">
-                <PageFade key={pathname}>{children}</PageFade>
+                {children}
               </main>
               <Nav />
             </div>

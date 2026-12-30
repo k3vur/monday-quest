@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { useRouter } from "@tanstack/react-router";
 import { NOPE_BLOCK_THRESHOLD } from "../lib/config";
-import { flagGame, unflagGame } from "../server/voting/fns";
+import { useFlagGame } from "../lib/mutations";
 
 export interface VotingNopeToggleProps {
   gameId: string;
@@ -16,30 +15,27 @@ export function VotingNopeToggle({
   flagCount,
   onFlagged,
 }: VotingNopeToggleProps) {
-  const router = useRouter();
-  const [pending, setPending] = useState(false);
+  const flagMutation = useFlagGame();
   const [error, setError] = useState<string | null>(null);
   const blocked = flagCount >= NOPE_BLOCK_THRESHOLD;
+  const pending = flagMutation.isPending;
 
-  async function toggle() {
+  function toggle() {
     if (pending) return;
-    setPending(true);
     setError(null);
-    try {
-      if (myFlag) {
-        await unflagGame({ data: { gameId } });
-      } else {
-        await flagGame({ data: { gameId } });
-        onFlagged?.();
-      }
-      await router.invalidate();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not update your nope flag.",
-      );
-    } finally {
-      setPending(false);
-    }
+    flagMutation.mutate(
+      { gameId, currentlyFlagged: myFlag },
+      {
+        onSuccess: () => {
+          if (!myFlag) onFlagged?.();
+        },
+        onError: (err) => {
+          setError(
+            err instanceof Error ? err.message : "Could not update your nope flag.",
+          );
+        },
+      },
+    );
   }
 
   return (

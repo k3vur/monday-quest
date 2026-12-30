@@ -128,20 +128,3 @@ export function ShakeRow({ shake, children }: ShakeRowProps) {
     </motion.div>
   );
 }
-
-export interface PageFadeProps {
-  children: ReactNode;
-}
-
-/** Quick fade/slide-in for page content on route change. */
-export function PageFade({ children }: PageFadeProps) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: JUICE.pageFadeMs / 1000, ease: "easeOut" }}
-    >
-      {children}
-    </motion.div>
-  );
-}

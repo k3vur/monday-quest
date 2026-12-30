@@ -1,21 +1,23 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { splitVotingTiers } from "../../components/VotingOrder";
 import { hasNoVotes } from "../../components/VoteEmptyState";
 import { VotingGameRow } from "../../components/VotingGameRow";
 import { VotingLovesCounter } from "../../components/VotingLovesCounter";
 import { PageHeader } from "../../components/PageHeader";
-import { getRound } from "../../server/voting/fns";
+import { roundQueryOptions } from "../../lib/queries";
 
 export const Route = createFileRoute("/vote/")({
-  loader: async () => {
-    const round = await getRound({ data: {} });
-    return { round };
-  },
+  loader: ({ context }) =>
+    context.queryClient.query({
+      ...roundQueryOptions,
+      staleTime: "static",
+    }),
   component: VotePage,
 });
 
 function VotePage() {
-  const { round } = Route.useLoaderData();
+  const { data: round } = useSuspenseQuery(roundQueryOptions);
   const picking = round.round.status === "picking";
   const lovesLeft = round.round.lovesLeft;
   const cutoffMs = Date.parse(round.round.openedAt);
