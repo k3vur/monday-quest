@@ -88,7 +88,7 @@ function BacklogPage() {
           to="/finished"
           className="text-sm text-zinc-500 transition-colors hover:text-zinc-300"
         >
-          Finished games →
+          Hall of Fame →
         </Link>
       </p>
     </div>
