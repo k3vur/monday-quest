@@ -61,29 +61,29 @@ export function DashboardStandingsPreview({
                 </span>
               )}
             </Link>
-            <span className="flex min-w-0 flex-1 items-center gap-2">
-              <Link
-                to="/games/$id"
-                params={{ id: game.id }}
-                className="min-w-0 break-words text-sm font-medium leading-snug text-zinc-200 transition-colors hover:text-violet-300"
-              >
-                {game.title}
-              </Link>
-              <VotingBreakdownBadge loves={game.loves} oks={game.oks} heat={game.heat} />
-            </span>
-            {game.blocked ? (
-              <span
-                title="Blocked by nope flags"
-                className="shrink-0 rounded-full border border-red-700 bg-red-950/90 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-red-300"
-              >
-                Blocked
-              </span>
-            ) : game.flagCount > 0 ? (
-              <span className="shrink-0 text-[11px] text-red-300/80">
-                {game.flagCount} {game.flagCount === 1 ? "nope" : "nopes"}
-              </span>
-            ) : null}
-            <div className="w-20 shrink-0">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <Link
+                  to="/games/$id"
+                  params={{ id: game.id }}
+                  className="min-w-0 break-words text-sm font-medium leading-snug text-zinc-200 transition-colors hover:text-violet-300"
+                >
+                  {game.title}
+                </Link>
+                <VotingBreakdownBadge loves={game.loves} oks={game.oks} heat={game.heat} />
+                {game.blocked ? (
+                  <span
+                    title="Blocked by nope flags"
+                    className="shrink-0 rounded-full border border-red-700 bg-red-950/90 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-red-300"
+                  >
+                    Blocked
+                  </span>
+                ) : game.flagCount > 0 ? (
+                  <span className="shrink-0 text-[11px] text-red-300/80">
+                    {game.flagCount} {game.flagCount === 1 ? "nope" : "nopes"}
+                  </span>
+                ) : null}
+              </div>
               <VotingScoreBar
                 score={game.score}
                 maxScore={Math.max(maxScore, game.score, 1)}
