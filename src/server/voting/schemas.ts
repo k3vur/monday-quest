@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SWIPE_DECISIONS } from "../../lib/types.ts";
 
 export const gameIdSchema = z.string().trim().min(1, "Game id is required.");
 
@@ -24,6 +25,11 @@ export const unflagGameInputSchema = z.object({
 export const recordSwipeInputSchema = z.object({
   gameId: gameIdSchema,
   liked: z.boolean(),
+});
+
+export const applySwipeDecisionInputSchema = z.object({
+  gameId: gameIdSchema,
+  decision: z.enum(SWIPE_DECISIONS),
 });
 
 export const confirmPickInputSchema = z.object({

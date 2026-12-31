@@ -3,6 +3,7 @@ import { getDb } from "../db/client.ts";
 import { withAdmin, withSession } from "../auth/fns.ts";
 import { schemaValidator } from "../auth/schemas.ts";
 import {
+  applySwipeDecisionInputSchema,
   confirmPickInputSchema,
   emptyInputSchema,
   flagGameInputSchema,
@@ -15,6 +16,7 @@ import {
   forceCloseRoundFor,
 } from "./rounds.ts";
 import {
+  applySwipeDecisionFor,
   flagGameFor,
   getRoundStateFor,
   getSwipeDeckFor,
@@ -70,6 +72,13 @@ export const recordSwipe = createServerFn({ method: "POST" })
     await recordSwipeFor(await getDb(), context.user.id, data.gameId, data.liked);
     return {};
   });
+
+export const applySwipeDecision = createServerFn({ method: "POST" })
+  .middleware([withSession])
+  .validator(schemaValidator(applySwipeDecisionInputSchema))
+  .handler(async ({ context, data }) =>
+    await applySwipeDecisionFor(await getDb(), context.user.id, data.gameId, data.decision),
+  );
 
 export const resetMySwipes = createServerFn({ method: "POST" })
   .middleware([withSession])

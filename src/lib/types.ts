@@ -29,3 +29,6 @@ export interface GameDetail extends GameSummary {
 export interface SwipeCard extends GameSummary {
   screenshots: { id: string; url: string; thumbUrl: string; caption: string }[];
 }
+
+export const SWIPE_DECISIONS = ["like", "pass", "love", "nope"] as const;
+export type SwipeDecision = (typeof SWIPE_DECISIONS)[number];

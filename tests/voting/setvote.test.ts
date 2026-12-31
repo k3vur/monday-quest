@@ -13,6 +13,7 @@ import {
   createGame,
   createRound,
   createUser,
+  insertFlag,
   insertVote,
 } from "./helpers";
 
@@ -161,12 +162,14 @@ describe("getRoundStateFor", () => {
     insertVote(db, { id: "v1", userId: "u1", gameId: "gHot", roundId: "r1", level: "love" });
     insertVote(db, { id: "v2", userId: "u2", gameId: "gHot", roundId: "r1", level: "ok" });
     insertVote(db, { id: "v3", userId: "u2", gameId: "gCold", roundId: "r1", level: "ok" });
+    insertFlag(db, "gCold", "u1");
 
     const state = await getRoundStateFor(db, "u1");
     expect(state.round).toMatchObject({
       id: "r1",
       status: "open",
       lovesLeft: 1,
+      myFlags: 1,
     });
 
     const hot = state.ranked.find((game) => game.id === "gHot");

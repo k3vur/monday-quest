@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createTestDb } from "../helpers/db";
-import { swipes } from "../../src/server/db/schema";
+import { swipes, vetoes, votes } from "../../src/server/db/schema";
 import {
+  applySwipeDecisionFor,
   getRoundStateFor,
   getSwipeDeckFor,
   recordSwipeFor,
@@ -168,7 +169,7 @@ describe("recordSwipeFor", () => {
     expect(await db.select().from(swipes).all()).toHaveLength(0);
   });
 
-  it("never votes by itself and review voting uses normal love-limit rules", async () => {
+  it("recordSwipeFor never votes by itself; setVoteFor keeps normal love-limit rules", async () => {
     const db = createTestDb();
     seedDeck(db);
 
@@ -209,5 +210,173 @@ describe("resetMySwipesFor", () => {
     ]);
     expect((await getSwipeDeckFor(db, "u1")).map((card) => card.id)).toEqual(["gNew", "gMid", "gOld"]);
     expect((await getSwipeDeckFor(db, "u2")).map((card) => card.id)).toEqual(["gNew", "gOld"]);
+  });
+});
+
+describe("applySwipeDecisionFor", () => {
+  it("like downgrades my love to ok, frees the love slot, and records the swipe", async () => {
+    const db = createTestDb();
+    seedDeck(db);
+
+    const result = await applySwipeDecisionFor(db, "u1", "gNew", "like");
+    expect(result).toEqual({ lovesLeft: 2, myFlags: 0 });
+
+    const state = await getRoundStateFor(db, "u1");
+    expect(state.ranked.find((game) => game.id === "gNew")).toMatchObject({ myVote: "ok" });
+    const rows = await db.select().from(swipes).all();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ userId: "u1", gameId: "gNew", liked: true });
+    expect((await getSwipeDeckFor(db, "u1")).map((card) => card.id)).not.toContain("gNew");
+  });
+
+  it("like clears my flag on that game", async () => {
+    const db = createTestDb();
+    seedDeck(db);
+    insertFlag(db, "gMid", "u1");
+
+    const result = await applySwipeDecisionFor(db, "u1", "gMid", "like");
+    expect(result.myFlags).toBe(0);
+    expect(result.lovesLeft).toBe(1); // u1's gNew love untouched
+
+    const state = await getRoundStateFor(db, "u1");
+    expect(state.ranked.find((game) => game.id === "gMid")).toMatchObject({
+      myVote: "ok",
+      myFlag: false,
+      flagCount: 0,
+    });
+  });
+
+  it("pass withdraws my vote and records the swipe", async () => {
+    const db = createTestDb();
+    seedDeck(db);
+
+    const result = await applySwipeDecisionFor(db, "u1", "gNew", "pass");
+    expect(result.lovesLeft).toBe(2);
+
+    const state = await getRoundStateFor(db, "u1");
+    expect(state.ranked.find((game) => game.id === "gNew")?.myVote).toBeNull();
+    const rows = await db.select().from(swipes).all();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ gameId: "gNew", liked: false });
+  });
+
+  it("love casts a love, clears my flag, and spends the slot", async () => {
+    const db = createTestDb();
+    seedDeck(db);
+    insertFlag(db, "gMid", "u1");
+
+    const result = await applySwipeDecisionFor(db, "u1", "gMid", "love");
+    expect(result.lovesLeft).toBe(0); // gNew love + gMid love = LOVE_LIMIT
+    expect(result.myFlags).toBe(0);
+
+    const state = await getRoundStateFor(db, "u1");
+    expect(state.ranked.find((game) => game.id === "gMid")).toMatchObject({
+      myVote: "love",
+      myFlag: false,
+    });
+    const rows = await db.select().from(swipes).all();
+    expect(rows[0]).toMatchObject({ gameId: "gMid", liked: true });
+  });
+
+  it("love refused at the limit leaves vote and swipe untouched", async () => {
+    const db = createTestDb();
+    seedDeck(db);
+    insertVote(db, { id: "vX", userId: "u1", gameId: "gMid", roundId: "r1", level: "love" });
+
+    await expect(applySwipeDecisionFor(db, "u1", "gOld", "love")).rejects.toThrow(
+      /at most 2 games per round/,
+    );
+    expect(await db.select().from(swipes).all()).toHaveLength(0);
+    const state = await getRoundStateFor(db, "u1");
+    expect(state.ranked.find((game) => game.id === "gOld")?.myVote).toBeNull();
+  });
+
+  it("nope flags the game, withdraws my vote, and records the swipe", async () => {
+    const db = createTestDb();
+    seedDeck(db);
+    insertVote(db, { id: "vY", userId: "u1", gameId: "gMid", roundId: "r1", level: "ok" });
+
+    const result = await applySwipeDecisionFor(db, "u1", "gMid", "nope");
+    expect(result.myFlags).toBe(1);
+    expect(result.lovesLeft).toBe(1); // u1's gNew love untouched
+
+    const state = await getRoundStateFor(db, "u1");
+    expect(state.ranked.find((game) => game.id === "gMid")).toMatchObject({
+      myVote: null,
+      myFlag: true,
+      flagCount: 1,
+    });
+    const rows = await db.select().from(swipes).all();
+    expect(rows[0]).toMatchObject({ gameId: "gMid", liked: false });
+  });
+
+  it("nope refused at the flag limit writes nothing and keeps my vote", async () => {
+    const db = createTestDb();
+    seedDeck(db);
+    insertFlag(db, "gMid", "u1");
+    insertFlag(db, "gOld", "u1"); // u1 at NOPE_LIMIT
+
+    await expect(applySwipeDecisionFor(db, "u1", "gNew", "nope")).rejects.toThrow(
+      /at most 2 games at a time/,
+    );
+    const state = await getRoundStateFor(db, "u1");
+    expect(state.ranked.find((game) => game.id === "gNew")?.myVote).toBe("love");
+    expect(await db.select().from(swipes).all()).toHaveLength(0);
+  });
+
+  it("rejects unknown games before any write", async () => {
+    const db = createTestDb();
+    seedDeck(db);
+
+    await expect(applySwipeDecisionFor(db, "u1", "missing", "like")).rejects.toThrow(
+      /Game not found/,
+    );
+    expect(await db.select().from(swipes).all()).toHaveLength(0);
+  });
+
+  it("rejects non-backlog games before any write", async () => {
+    const db = createTestDb();
+    seedDeck(db);
+
+    await expect(applySwipeDecisionFor(db, "u1", "gPlaying", "like")).rejects.toThrow(
+      /Only backlog games can be swiped/,
+    );
+    await expect(applySwipeDecisionFor(db, "u1", "gFinished", "pass")).rejects.toThrow(
+      /Only backlog games can be swiped/,
+    );
+    expect(await db.select().from(swipes).all()).toHaveLength(0);
+  });
+
+  it("rejects decisions while a round is picking before any write", async () => {
+    const db = createTestDb();
+    seedDeck(db);
+    createRound(db, "r2", "picking");
+
+    await expect(applySwipeDecisionFor(db, "u1", "gMid", "nope")).rejects.toThrow(
+      /Voting is closed/,
+    );
+    expect(await db.select().from(swipes).all()).toHaveLength(0);
+    expect((await db.select().from(vetoes).all()).filter((v) => v.userId === "u1")).toHaveLength(0);
+    // my existing vote row survives untouched
+    const voteRows = await db.select().from(votes).all();
+    expect(voteRows.filter((v) => v.userId === "u1" && v.gameId === "gNew")).toHaveLength(1);
+  });
+
+  it("is idempotent on retry", async () => {
+    const db = createTestDb();
+    seedDeck(db);
+
+    await applySwipeDecisionFor(db, "u1", "gOld", "like");
+    await applySwipeDecisionFor(db, "u1", "gOld", "like");
+    expect(await db.select().from(swipes).all()).toHaveLength(1);
+    let voteRows = await db.select().from(votes).all();
+    expect(voteRows.filter((v) => v.userId === "u1" && v.gameId === "gOld")).toHaveLength(1);
+
+    await applySwipeDecisionFor(db, "u1", "gOld", "nope");
+    await applySwipeDecisionFor(db, "u1", "gOld", "nope");
+    expect((await db.select().from(vetoes).all()).filter((v) => v.userId === "u1")).toHaveLength(1);
+    expect(await db.select().from(swipes).all()).toHaveLength(1);
+    voteRows = await db.select().from(votes).all();
+    expect(voteRows.filter((v) => v.userId === "u1" && v.gameId === "gOld")).toHaveLength(0);
   });
 });

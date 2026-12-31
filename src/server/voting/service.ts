@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { LOVE_LIMIT, NOPE_LIMIT } from "../../lib/config.ts";
 import { newId } from "../../lib/ids.ts";
-import type { GameSummary, SwipeCard } from "../../lib/types.ts";
+import type { GameSummary, SwipeCard, SwipeDecision } from "../../lib/types.ts";
 import { splitVotingTiers, votingTiersOrdered } from "../../components/VotingOrder.ts";
 import type { DB } from "../db/client.ts";
 import { games, rounds, screenshots, swipes, vetoes, votes } from "../db/schema.ts";
@@ -26,6 +26,7 @@ export interface RoundState {
     status: "open" | "picking";
     openedAt: string; // ISO — cutoff for "recently added" ordering
     lovesLeft: number;
+    myFlags: number;
     standings?: StandingEntry[];
   };
   ranked: GameSummary[];
@@ -48,6 +49,7 @@ export async function getRoundStateFor(
     .where(eq(votes.roundId, current.id))
     .all();
   const lovesLeftForUser = lovesLeft(userId, roundVotes, current.id);
+  const myFlagsForUser = await myFlagCountFor(db, userId);
 
   const backlogGames = await db
     .select()
@@ -70,13 +72,20 @@ export async function getRoundStateFor(
         status: "picking",
         openedAt: current.openedAt.toISOString(),
         lovesLeft: lovesLeftForUser,
+        myFlags: myFlagsForUser,
         standings: parseStandings(current.standingsJson),
       },
       ranked,
     };
   }
   return {
-    round: { id: current.id, status: "open", openedAt: current.openedAt.toISOString(), lovesLeft: lovesLeftForUser },
+    round: {
+      id: current.id,
+      status: "open",
+      openedAt: current.openedAt.toISOString(),
+      lovesLeft: lovesLeftForUser,
+      myFlags: myFlagsForUser,
+    },
     ranked,
   };
 }
@@ -100,6 +109,15 @@ async function currentLovesLeft(
     .where(eq(votes.roundId, roundId))
     .all();
   return lovesLeft(userId, roundVotes, roundId);
+}
+
+async function myFlagCountFor(db: DB, userId: string): Promise<number> {
+  const myFlags = await db
+    .select()
+    .from(vetoes)
+    .where(eq(vetoes.userId, userId))
+    .all();
+  return memberFlagCount(userId, myFlags);
 }
 
 export async function setVoteFor(
@@ -352,4 +370,44 @@ export async function recordSwipeFor(
 
 export async function resetMySwipesFor(db: DB, userId: string): Promise<void> {
   await db.delete(swipes).where(eq(swipes.userId, userId)).run();
+}
+
+export interface ApplySwipeResult {
+  lovesLeft: number;
+  myFlags: number;
+}
+
+export async function applySwipeDecisionFor(
+  db: DB,
+  userId: string,
+  gameId: string,
+  decision: SwipeDecision,
+): Promise<ApplySwipeResult> {
+  // Upfront checks — before ANY write, so a refused decision leaves no trace.
+  const game = await db.select().from(games).where(eq(games.id, gameId)).get();
+  if (!game) throw new Error("Game not found.");
+  if (game.status !== "backlog") {
+    throw new Error("Only backlog games can be swiped.");
+  }
+  const picking = await db
+    .select()
+    .from(rounds)
+    .where(eq(rounds.status, "picking"))
+    .get();
+  if (picking) {
+    throw new Error("Voting is closed while the group picks the next game.");
+  }
+
+  // Vote/flag changes first, recordSwipeFor last: a failure never marks a
+  // game seen without its decision applied. Every helper is idempotent, so
+  // a retried decision converges.
+  if (decision === "nope") await flagGameFor(db, userId, gameId);
+  const voteLevel = decision === "like" ? "ok" : decision === "love" ? "love" : "none";
+  const { lovesLeft: remainingLoves } = await setVoteFor(db, userId, gameId, voteLevel);
+  if (decision === "like" || decision === "love") {
+    await unflagGameFor(db, userId, gameId);
+  }
+  await recordSwipeFor(db, userId, gameId, decision === "like" || decision === "love");
+
+  return { lovesLeft: remainingLoves, myFlags: await myFlagCountFor(db, userId) };
 }
