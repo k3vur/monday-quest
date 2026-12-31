@@ -52,9 +52,11 @@ games is silently lost while new releases dominate by hype.
   an admin can still override deliberately. Flags are visible
   with names attached — transparency is the feature.
 - **Swipe mode:** a Tinder-style deck of backlog games — trailer and
-  screenshots, swipe right to like, left to pass. Liking doesn't vote; at
-  the end you see your liked games and can ok/love them right there.
-  Great for digesting a backlog that has grown for months.
+  screenshots, four decisions per card: like (ok vote), pass (withdraws my
+  vote), love (love vote), nope (flag + withdraws my vote). Decisions apply
+  immediately and leave exactly one state per game (ok / love / noped /
+  none); votes stay changeable on the vote page until the pick. Great for
+  digesting a backlog that has grown for months.
 - Finished games land on a stats page that summarizes the group's history
   (games finished, total playing days).
 
@@ -448,7 +450,8 @@ Notes:
 - `closedReason` keeps `"finish"` in its enum for legacy rows, but only
   `"forced"` is ever written now — the close is always the admin's (§3.2).
 - `swipes` feed the swipe deck (§7): the deck is backlog games the user has
-  not swiped yet, newest first. Likes never vote by themselves.
+  not swiped yet, newest first. The row records seen-state only; the
+  decision's vote/flag effects are applied by `applySwipeDecision` (§8).
 - `pitches` are member pitches, distinct from the suggester's `games.pitch`:
   any member (including the game's creator) may add exactly one pitch per game
   (unique `(gameId, userId)`); authors edit/delete their own, admins delete
@@ -661,7 +664,7 @@ my own flag state shows as a toggleable "Nope" button on game cards.
 | `/backlog` | **Scores** — read-only scoreboard: rank, cover, title, score bar + breakdown badge, added date, my vote, flag counts; two-tier order like `/vote`; **no voting UI** (a "Vote" button links to `/vote`, a "Loves left" chip in the header). Also the anchor for the dashboard's "All scores" link. |
 | `/games/new`, `/games/$id/edit` | Create is **RAWG-only**: search, pick a match — the results list is replaced in the same card by a selected-game panel (cover, title, "← Change selection" link) holding the optional pitch, trailer and the save button; typing a new query also returns to the results. Matches already in the library (any status) are disabled in the results with a reason ("Already in the backlog" / "Currently playing" / "Already finished") from the `listRawgGames` index, and the save button stays disabled if a duplicate is somehow selected. The match's title, `rawgId` and `rawgSlug` are submitted and cover + screenshots are imported; no title field at add time (the trailer field matches the edit form). Edit form: title*, pitch (textarea), trailer URL; no manual upload zone. |
 | `/games/$id` | **Pitch page**: title, status badge, trailer embed, screenshot gallery (lightbox optional, thumbs → full file), pitch text, ok/love controls, nope toggle, score + breakdown, "Who voted" list (name + ♥/ok). |
-| `/swipe` | **Tinder mode**: full-screen card per unswiped backlog game — cover/screenshots (tap-through gallery), trailer embed (click-to-play), title (links to the detail page), RAWG details link, pitch, current score — in the canonical two-tier order. Right swipe (or → / like button) = like, left = pass; mobile touch-drag and arrow keys. Progress counter ("7 / 23"). **End of deck — or "Done" anytime — shows a review screen of liked games** with ok/love quick toggles each and a "Loves left" counter; voting uses the normal love-limit rules. Liking alone never votes. Empty deck → "you've seen every backlog game" + "Start over" (clears my swipes). |
+| `/swipe` | **Tinder mode**: full-screen card per unswiped backlog game — cover/screenshots (tap-through gallery), trailer embed (click-to-play), title (links to the detail page), RAWG details link, pitch, current score — in the canonical two-tier order. Four decisions per card, applied immediately via `applySwipeDecision`: **like** (right swipe / → / button) casts ok (downgrading an existing love), **pass** (left swipe / ← / button) withdraws my vote, **love** (button / ↑) casts a love (disabled at the love limit), **nope** (button / ↓) flags the game and withdraws my vote (disabled at the flag limit; shows "Noped" when I already flagged it). Like/love also clear my flag on that game — after any decision my state is exactly one of ok / love / noped / none. Progress counter ("7 / 23"). **End of deck — or "Done" anytime — shows a session summary** (decision counts, loves left, links to `/vote` and `/backlog`) instead of a review screen. Empty deck → "you've seen every backlog game" + "Start over" (clears my swipes). |
 | `/finished` | List of finished games with dates played and days spent per game. Header stats: games finished, total playing days (Σ finished−startedAt, where `startedAt` is the pick confirmation). |
 | `/settings` | My name (editable), logout. Admin: member list, invite + reserved re-invite management (create → copyable link, used/expired state, clear expired). |
 | `/join/$token` | Name picker (see §5.1). |
@@ -719,7 +722,8 @@ per-process token buckets on sqlite and durable fixed windows in the
 | `flagGame` | voting | `{ gameId }` → `{}` (enforces `NOPE_LIMIT`) |
 | `unflagGame` | voting | `{ gameId }` → `{}` |
 | `getSwipeDeck` | voting | `{}` → `{ deck: SwipeCard[] }` (backlog, not yet swiped by me, newest first) |
-| `recordSwipe` | voting | `{ gameId, liked }` → `{}` (idempotent per user+game) |
+| `recordSwipe` | voting | `{ gameId, liked }` → `{}` (idempotent per user+game; low-level primitive — clients use `applySwipeDecision`) |
+| `applySwipeDecision` | voting | `{ gameId, decision: like \| pass \| love \| nope }` → `{ lovesLeft, myFlags }` (applies the decision's vote/flag effects, then records the swipe; refused before any write while picking or on non-backlog games) |
 | `resetMySwipes` | voting | `{}` → `{}` (clears my swipes) |
 | `pickNow` | voting | `{}` (**admin**) → `{}` (forced close into picking only while no game is playing, §3.2) |
 | `confirmPick` | voting | `{ gameId }` (**admin**) → `{ winnerGameId }` (any backlog game; performs the §3.2 confirm: start the game, set heat, delete the round's votes, new round; rejected while a game is playing) |
@@ -863,8 +867,12 @@ in `tests/`). Key cases:
   picking keeps its heat; new round opened immediately; love slots implicitly
   reset.
 - **Swipe deck:** excludes already-swiped and non-backlog games;
-  `recordSwipe` idempotent; `resetMySwipes` clears; review-screen voting
-  goes through the normal love-limit rules.
+  `recordSwipe` idempotent; `resetMySwipes` clears.
+- **Swipe decisions:** `applySwipeDecisionFor` applies each decision's
+  vote/flag effects before recording the swipe; exclusivity (like/love
+  clear my flag, nope/pass withdraw my vote, like downgrades a love);
+  love- and flag-limit refusals write nothing; picking-round refusal
+  before any write; idempotent retry.
 - **Flags:** flag/unflag idempotence; only backlog games flaggable; limit
   enforcement; unflag frees a slot.
 - **Auth:** valid/used/expired token; first user becomes admin; generated/env
@@ -968,8 +976,8 @@ and any deviations.
   `confirmPick(db, gameId)` (guarded claim → start the game → consume → halve
   → open new round); `ensureOpenRound(db)`.
 - `fns.ts`: `getRound`, `castPoints`, `revokePoints`, `flagGame`, `unflagGame`,
-  `getSwipeDeck`, `recordSwipe`, `resetMySwipes`, `pickNow` (admin),
-  `confirmPick` (admin).
+  `getSwipeDeck`, `recordSwipe`, `applySwipeDecision`, `resetMySwipes`,
+  `pickNow` (admin), `confirmPick` (admin).
 - Full §11 voting/round/flag/swipe test set.
 - Acceptance: all engine + round tests green; casts blocked on non-backlog
   games.
@@ -1006,8 +1014,9 @@ screenshot upload UI in the edit pages' shared component)
   "Pick now" (confirm dialog), and the picking state (standings for all;
   pre-selected selectable list + confirm for admins).
 - `/swipe` implements Tinder mode per §7: card stack with trailer embed and
-  screenshot gallery, touch-drag + arrow keys + buttons, session likes kept
-  client-side, review screen with cast steppers calling `castPoints`.
+  screenshot gallery, touch-drag + arrow keys + four decision buttons
+  (like/pass/love/nope), decisions applied immediately via
+  `applySwipeDecision`, session summary instead of a review screen.
 - Acceptance: §11 round scenarios reflected in UI; the §11 integration
   scenario works manually via seeded users.
 

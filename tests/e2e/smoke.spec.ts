@@ -328,10 +328,13 @@ test.describe.serial("mondayquest smoke", () => {
     await expect(voteRow(admin, DOOM)).toContainText("Blocked");
   });
 
-  test("member swipes the deck, reviews likes, votes from the review screen", async () => {
+  test("member swipes the deck and votes apply immediately", async () => {
     await member.goto("/swipe");
     await expect(member.getByText(/1 \/ 3/)).toBeVisible();
 
+    // Deck order is score desc: DOOM, AURORA, PIXEL. Passing now withdraws
+    // the member's existing ok votes on DOOM/AURORA (restored below), and
+    // liking PIXEL casts a new ok — both visible on the vote page at once.
     for (let i = 0; i < 3; i += 1) {
       const currentTitle = (await member.locator("h2").first().textContent()) ?? "";
       const like = currentTitle.includes(PIXEL);
@@ -354,26 +357,37 @@ test.describe.serial("mondayquest smoke", () => {
         await expect(member.getByText(`${i + 2} / 3`)).toBeVisible();
       }
     }
-    await expect(member.getByRole("heading", { name: "Your likes" })).toBeVisible();
 
-    const loves = member.locator("section").filter({ hasText: "Loves left" });
-    await expect(loves).toBeVisible();
-    await expect(loves.locator("span").first()).toHaveText("2");
-
-    const likedRow = member.locator("li").filter({ hasText: PIXEL });
-    await expect(likedRow).toBeVisible();
-    await likedRow.getByRole("button", { name: "♥ Love" }).click();
-    await expect(loves.locator("span").first()).toHaveText("1");
+    // End of deck: a summary replaces the old review screen.
+    await expect(member.getByRole("heading", { name: "Session done" })).toBeVisible();
     await expect(
-      likedRow.getByRole("button", { name: "♥ Love" }),
+      member.getByText(/1 liked · 0 loved · 0 noped · 2 passed/),
+    ).toBeVisible();
+
+    // The like already cast an ok vote — the vote page shows it immediately.
+    await member.goto("/vote");
+    const pixelRow = voteRow(member, PIXEL);
+    await expect(
+      pixelRow.getByRole("button", { name: "Ok", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
 
-    // Un-pressing the love frees the slot again.
-    await likedRow.getByRole("button", { name: "♥ Love" }).click();
-    await expect(loves.locator("span").first()).toHaveText("2");
+    // Restore the pre-swipe ballot so the downstream frozen-standings
+    // assertions hold: un-press the new PIXEL ok, re-cast the oks that
+    // passing withdrew.
+    await pixelRow.getByRole("button", { name: "Ok", exact: true }).click();
     await expect(
-      likedRow.getByRole("button", { name: "♥ Love" }),
+      pixelRow.getByRole("button", { name: "Ok", exact: true }),
     ).toHaveAttribute("aria-pressed", "false");
+    for (const title of [DOOM, AURORA]) {
+      const row = voteRow(member, title);
+      await expect(
+        row.getByRole("button", { name: "Ok", exact: true }),
+      ).toHaveAttribute("aria-pressed", "false");
+      await row.getByRole("button", { name: "Ok", exact: true }).click();
+      await expect(
+        row.getByRole("button", { name: "Ok", exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
+    }
   });
 
   test("admin forces the pick; member waits; admin confirms the top eligible game", async () => {
