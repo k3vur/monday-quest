@@ -43,9 +43,10 @@ games is silently lost while new releases dominate by hype.
   warm; unloved games cool off and quietly leave the conversation. Nobody
   ever has to curate the backlog.
 - **Member pitches:** the game's suggester writes the game's own pitch (the
-  classic "pitch" field), and every *other* member can add their own pitch for
-  the game — one each, editable and deletable by its author. The detail page
-  shows the suggester's pitch first, then everyone else's with names attached.
+  classic "pitch" field), and every member — including the suggester — can add
+  their own pitch for the game, one each, editable and deletable by its
+  author. The detail page shows the suggester's pitch first, then everyone
+  else's with names attached.
 - **Nope flags:** each member can flag up to 2 games as "I really don't want
   to play this". Two flags keep a game from being the pre-selected pick;
   an admin can still override deliberately. Flags are visible
@@ -210,7 +211,7 @@ round's **close** and the **pick** are two separate steps:
   the write is retryable.
 - **Member** (everyone): add/edit games (open to all), import RAWG images when
   adding a game, delete their own imported media, add/edit/delete their own
-  pitch on games they did not suggest, vote (ok/love/remove), flag/unflag.
+  pitch on any game (one per member per game), vote (ok/love/remove), flag/unflag.
 - **Admin** (first user): additionally finish the playing game, "pick now"
   (forced close), and
   **confirming the pick** — accepting the pre-selected top game or choosing
@@ -449,7 +450,7 @@ Notes:
 - `swipes` feed the swipe deck (§7): the deck is backlog games the user has
   not swiped yet, newest first. Likes never vote by themselves.
 - `pitches` are member pitches, distinct from the suggester's `games.pitch`:
-  any member except the game's creator may add exactly one pitch per game
+  any member (including the game's creator) may add exactly one pitch per game
   (unique `(gameId, userId)`); authors edit/delete their own, admins delete
   any. `editedAt` is set on the first edit and kept afterwards.
 - There is **no cached score column** and no time-decay anywhere — a game's
@@ -707,7 +708,7 @@ per-process token buckets on sqlite and durable fixed windows in the
 | `createGame` | games | `{ title, pitch?, rawgId, rawgSlug? }` (RAWG match required; slug powers the RAWG details link) → `{ id }` (server-side RAWG import is best-effort; no client image URLs). Rejects a `rawgId` already in the library regardless of status — guarded insert plus the `games_rawg_id_unique_idx` index |
 | `updateGame` | games | `{ id, ...form }` → `{}` |
 | `searchGamesExternal` | rawg | `{ query }` → RAWG match list (id, title, cover, platforms); requires `RAWG_API_KEY` |
-| `addPitch` | games | `{ gameId, text }` → `{ id }` (non-creators, one per member per game) |
+| `addPitch` | games | `{ gameId, text }` → `{ id }` (any member, one per member per game) |
 | `editPitch` | games | `{ id, text }` → `{}` (own pitch only) |
 | `deletePitch` | games | `{ id }` → `{}` (own pitch or admin) |
 | `deleteGame` | games | `{ id }` (admin) → `{}` (also deletes media files) |

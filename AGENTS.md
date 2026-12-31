@@ -253,6 +253,12 @@ tests/               # mirrors src structure by domain
   not in app code. `img-src` allowlists only `i.ytimg.com` and
   `media.rawg.io`; `frame-src` only `www.youtube-nocookie.com`. Adding any
   other external image/video host requires editing the CSP there.
+- **`router.invalidate()` alone does not refetch loader queries** that use
+  `staleTime: "static"` — the re-run loader returns the cached Query data, so
+  `useSuspenseQuery` subscribers never see the mutation. After a mutation,
+  invalidate the affected query keys with `queryClient.invalidateQueries(...)`
+  (pattern in `src/lib/mutations.ts` and `GamesPitchSection.tsx`); keep
+  `router.invalidate()` only as a safety net for non-Query pages.
 - SQLite tables use `integer` columns with `{ mode: "boolean" }` /
   `{ mode: "timestamp_ms" }` — check `src/server/db/schema.ts` before writing
   queries.

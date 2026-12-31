@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import type { GameDetail } from "../lib/types";
 import { addPitch, deletePitch, editPitch } from "../server/games/fns";
 
@@ -14,13 +15,13 @@ const TEXTAREA_CLASS =
 
 export function GamesPitchSection({ game, me }: GamesPitchSectionProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
 
-  const isCreator = me.id === game.createdById;
   const myPitch = game.pitches.find((pitch) => pitch.mine);
 
   async function run(action: () => Promise<unknown>): Promise<boolean> {
@@ -29,6 +30,9 @@ export function GamesPitchSection({ game, me }: GamesPitchSectionProps) {
     setError(null);
     try {
       await action();
+      // router.invalidate() alone re-runs loaders whose static queries return
+      // cached data — invalidate the detail query so the list refreshes live.
+      await queryClient.invalidateQueries({ queryKey: ["games", game.id] });
       await router.invalidate();
       return true;
     } catch (err) {
@@ -162,7 +166,7 @@ export function GamesPitchSection({ game, me }: GamesPitchSectionProps) {
         </ul>
       ) : null}
 
-      {!isCreator && !myPitch ? (
+      {!myPitch ? (
         <form onSubmit={submitAdd} className="space-y-2">
           <label className="block space-y-1.5">
             <span className="text-sm font-medium text-zinc-300">Add your pitch</span>
@@ -171,7 +175,7 @@ export function GamesPitchSection({ game, me }: GamesPitchSectionProps) {
               onChange={(event) => setDraft(event.target.value)}
               rows={4}
               maxLength={5000}
-              placeholder="Why should the group also play this?"
+              placeholder="Why should the group play this?"
               className={`${TEXTAREA_CLASS} resize-y`}
             />
           </label>

@@ -65,15 +65,43 @@ describe("addPitchFor", () => {
     });
   });
 
-  it("rejects the game creator with a friendly error and no row", async () => {
+  it("lets the game creator add a member pitch too", async () => {
+    const db = createTestDb();
+    seedUsers(db);
+    seedGame(db, "g1", "u1", "Suggester's own pitch");
+
+    const { id } = await addPitchFor(db, "u1", "g1", "One more angle from me");
+    const rows = await pitchRows(db, "g1");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id, userId: "u1", text: "One more angle from me" });
+
+    const detail = await getGameFor(db, "u1", "g1");
+    expect(detail.pitch).toBe("Suggester's own pitch");
+    expect(detail.pitches).toEqual([
+      {
+        id,
+        text: "One more angle from me",
+        authorName: "Alex",
+        mine: true,
+        createdAt: expect.any(String),
+      },
+    ]);
+  });
+
+  it("lets several members each pitch the same game, one per person", async () => {
     const db = createTestDb();
     seedUsers(db);
     seedGame(db, "g1", "u1");
 
-    await expect(addPitchFor(db, "u1", "g1", "I made this")).rejects.toThrow(
-      /your pitch is the suggester's pitch/i,
+    await addPitchFor(db, "u1", "g1", "Creator pitch");
+    await addPitchFor(db, "u2", "g1", "Sam pitch");
+    await addPitchFor(db, "u3", "g1", "Jo pitch");
+
+    expect(await pitchRows(db, "g1")).toHaveLength(3);
+    await expect(addPitchFor(db, "u1", "g1", "Creator second")).rejects.toThrow(
+      /already added a pitch/i,
     );
-    expect(await pitchRows(db, "g1")).toHaveLength(0);
+    expect(await pitchRows(db, "g1")).toHaveLength(3);
   });
 
   it("rejects a second pitch by the same user", async () => {

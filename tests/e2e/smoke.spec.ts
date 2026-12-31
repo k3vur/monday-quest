@@ -228,6 +228,24 @@ test.describe.serial("mondayquest smoke", () => {
     // The trailer added at create time renders on the detail page right away.
     await expect(member.getByRole("button", { name: "Play trailer" })).toBeVisible();
 
+    // The creator can add a member pitch on their own game, too.
+    const memberPitchList = member.locator("section", { hasText: "Pitches" }).locator("ul");
+    await member.getByLabel("Add your pitch").fill("Creator's second angle.");
+    await member.getByRole("button", { name: "Add pitch" }).click();
+    await expect(memberPitchList.getByText("Creator's second angle.")).toBeVisible();
+    // One pitch per person: the add form is gone once you have pitched.
+    await expect(member.getByLabel("Add your pitch")).toHaveCount(0);
+
+    // A member can pitch a game they did not add; the suggester's own pitch
+    // stays separate above the member pitches.
+    await admin.goto(`/games/${pixelId}`);
+    await expect(admin.getByText(/Suggester's pitch/)).toBeVisible();
+    const adminPitchList = admin.locator("section", { hasText: "Pitches" }).locator("ul");
+    await expect(adminPitchList.getByText("Creator's second angle.")).toBeVisible();
+    await admin.getByLabel("Add your pitch").fill("Alex pitching Sam's game.");
+    await admin.getByRole("button", { name: "Add pitch" }).click();
+    await expect(adminPitchList.getByText("Alex pitching Sam's game.")).toBeVisible();
+
     await admin.goto(`/games/${auroraId}/edit`);
     await expect(admin.locator('input[name="title"]')).toHaveValue(AURORA);
     await expect(admin.locator('input[type="file"]')).toHaveCount(0);

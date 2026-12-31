@@ -300,16 +300,11 @@ export async function addPitchFor(
   text: string,
 ): Promise<{ id: string }> {
   const game = await db
-    .select({ id: games.id, createdBy: games.createdBy })
+    .select({ id: games.id })
     .from(games)
     .where(eq(games.id, gameId))
     .get();
   if (!game) throw new Error("Game not found.");
-  if (game.createdBy === userId) {
-    throw new Error(
-      "This is your game — your pitch is the suggester's pitch. Edit the game to change it.",
-    );
-  }
   const existing = await db
     .select({ id: pitches.id })
     .from(pitches)
