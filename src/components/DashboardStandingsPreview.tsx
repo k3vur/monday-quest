@@ -65,7 +65,7 @@ export function DashboardStandingsPreview({
               <Link
                 to="/games/$id"
                 params={{ id: game.id }}
-                className="min-w-0 truncate text-sm font-medium text-zinc-200 transition-colors hover:text-violet-300"
+                className="min-w-0 break-words text-sm font-medium leading-snug text-zinc-200 transition-colors hover:text-violet-300"
               >
                 {game.title}
               </Link>
@@ -83,7 +83,7 @@ export function DashboardStandingsPreview({
                 {game.flagCount} {game.flagCount === 1 ? "nope" : "nopes"}
               </span>
             ) : null}
-            <div className="w-24 shrink-0">
+            <div className="w-20 shrink-0">
               <VotingScoreBar
                 score={game.score}
                 maxScore={Math.max(maxScore, game.score, 1)}

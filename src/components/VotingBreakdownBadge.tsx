@@ -9,7 +9,7 @@ export interface VotingBreakdownBadgeProps {
 export function VotingBreakdownBadge({ loves, oks, heat }: VotingBreakdownBadgeProps) {
   if (loves === 0 && oks === 0 && heat === 0) return null;
   return (
-    <span className="text-xs tabular-nums text-zinc-400">
+    <span className="shrink-0 text-xs tabular-nums text-zinc-400">
       {loves > 0 ? (
         <span className="font-semibold text-violet-300">{loves}♥</span>
       ) : null}

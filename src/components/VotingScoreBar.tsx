@@ -23,7 +23,7 @@ export function VotingScoreBar({
         aria-valuenow={score}
         aria-valuemin={0}
         aria-valuemax={Math.max(maxScore, score)}
-        className="h-2.5 min-w-16 flex-1 overflow-hidden rounded-full bg-zinc-800"
+        className="h-2.5 min-w-10 flex-1 overflow-hidden rounded-full bg-zinc-800"
       >
         <motion.div
           className={
