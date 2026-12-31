@@ -19,7 +19,7 @@ export function SwipeCardStage({ card, pending, flying, onDecision }: SwipeCardS
   const hasTrailer = card.trailerYoutubeId !== null;
   const shots = card.screenshots;
   const hasShots = shots.length > 0;
-  const [mode, setMode] = useState<"shots" | "trailer">(hasShots ? "shots" : "trailer");
+  const [trailerPlaying, setTrailerPlaying] = useState(false);
   const [slideIndex, setSlideIndex] = useState(0);
   const [drag, setDrag] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -80,7 +80,7 @@ export function SwipeCardStage({ card, pending, flying, onDecision }: SwipeCardS
     movedRef.current = false;
   }
 
-  const showTrailer = mode === "trailer" && hasTrailer;
+  const showTrailer = trailerPlaying && hasTrailer;
   const safeIndex = shots.length === 0 ? 0 : Math.min(slideIndex, shots.length - 1);
   const shot = shots[safeIndex];
   const offset = flying === "right" ? 600 : flying === "left" ? -600 : drag;
@@ -124,16 +124,37 @@ export function SwipeCardStage({ card, pending, flying, onDecision }: SwipeCardS
 
       <div className="relative overflow-hidden border-b border-zinc-800 bg-zinc-950">
         {showTrailer && card.trailerYoutubeId ? (
-          <MediaTrailerEmbed youtubeId={card.trailerYoutubeId} />
+          <MediaTrailerEmbed youtubeId={card.trailerYoutubeId} autoPlay />
         ) : hasShots && shot ? (
-          <div className="aspect-video w-full">
+          <div className="relative aspect-video w-full">
             <img
               src={shot.url}
               alt={shot.caption || card.title}
               draggable={false}
               className="h-full w-full object-cover"
             />
+            {hasTrailer ? (
+              <button
+                type="button"
+                onClick={() => setTrailerPlaying(true)}
+                aria-label="Play trailer"
+                className="group absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full p-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+              >
+                <span className="flex h-14 w-14 items-center justify-center rounded-full bg-violet-500/90 text-white shadow-lg shadow-black/40 transition-transform group-hover:scale-105">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    className="ml-0.5 h-6 w-6"
+                    aria-hidden="true"
+                  >
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                </span>
+              </button>
+            ) : null}
           </div>
+        ) : hasTrailer && card.trailerYoutubeId ? (
+          <MediaTrailerEmbed youtubeId={card.trailerYoutubeId} />
         ) : (
           <div className="flex aspect-video w-full items-center justify-center bg-gradient-to-br from-violet-950/70 via-zinc-900 to-zinc-950">
             <span className="text-6xl font-bold tracking-tight text-violet-500/50">
@@ -141,35 +162,6 @@ export function SwipeCardStage({ card, pending, flying, onDecision }: SwipeCardS
             </span>
           </div>
         )}
-
-        {hasTrailer && hasShots ? (
-          <div className="absolute left-2 top-2 z-10 flex gap-1 rounded-lg border border-zinc-800 bg-zinc-950/80 p-1">
-            <button
-              type="button"
-              onClick={() => setMode("shots")}
-              aria-pressed={mode === "shots"}
-              className={
-                mode === "shots"
-                  ? "rounded-md bg-violet-500/25 px-2 py-1 text-[11px] font-semibold text-violet-200"
-                  : "rounded-md px-2 py-1 text-[11px] font-semibold text-zinc-400 transition-colors hover:text-zinc-200"
-              }
-            >
-              Screenshots
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("trailer")}
-              aria-pressed={mode === "trailer"}
-              className={
-                mode === "trailer"
-                  ? "rounded-md bg-violet-500/25 px-2 py-1 text-[11px] font-semibold text-violet-200"
-                  : "rounded-md px-2 py-1 text-[11px] font-semibold text-zinc-400 transition-colors hover:text-zinc-200"
-              }
-            >
-              Trailer
-            </button>
-          </div>
-        ) : null}
 
         {!showTrailer && shots.length > 1 ? (
           <>

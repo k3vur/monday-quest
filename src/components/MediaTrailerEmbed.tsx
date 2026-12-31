@@ -2,10 +2,12 @@ import { useState } from "react";
 
 export interface MediaTrailerEmbedProps {
   youtubeId: string;
+  /** Start directly on the iframe (used when another surface already showed a play overlay). */
+  autoPlay?: boolean;
 }
 
-export function MediaTrailerEmbed({ youtubeId }: MediaTrailerEmbedProps) {
-  const [playing, setPlaying] = useState(false);
+export function MediaTrailerEmbed({ youtubeId, autoPlay = false }: MediaTrailerEmbedProps) {
+  const [playing, setPlaying] = useState(autoPlay);
   const encodedId = encodeURIComponent(youtubeId);
 
   return (
