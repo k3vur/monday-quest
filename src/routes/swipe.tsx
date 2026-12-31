@@ -5,6 +5,7 @@ import { SwipeCardStage } from "../components/SwipeCardStage";
 import {
   createSwipeSession,
   currentSwipeCard,
+  decisionBlocked,
   swipeProgress,
   swipeSessionReducer,
 } from "../components/SwipeSession";
@@ -46,6 +47,9 @@ function SwipePage() {
   const handleDecision = useCallback(
     async (decision: SwipeDecision) => {
       if (!current || pending || flying !== null) return;
+      // Same gate as the buttons — keyboard and drag share it, so no input
+      // path can reach a decision the UI shows as disabled.
+      if (decisionBlocked(decision, current, lovesLeft, myFlags)) return;
       setPending(true);
       setError(null);
       setFlying(decision === "like" || decision === "love" ? "right" : "left");
@@ -65,7 +69,7 @@ function SwipePage() {
         setPending(false);
       }
     },
-    [current, pending, flying, decisionMutation],
+    [current, pending, flying, decisionMutation, lovesLeft, myFlags],
   );
 
   useEffect(() => {
@@ -231,8 +235,9 @@ function SwipePage() {
   if (!current) return null;
 
   const progress = swipeProgress(session);
-  const loveBlocked = lovesLeft === 0 && current.myVote !== "love";
-  const nopeBlocked = myFlags >= NOPE_LIMIT && !current.myFlag;
+  const loveBlocked = decisionBlocked("love", current, lovesLeft, myFlags);
+  const nopeBlocked = decisionBlocked("nope", current, lovesLeft, myFlags);
+  const nopeLimitReached = myFlags >= NOPE_LIMIT && !current.myFlag;
 
   return (
     <div className="space-y-4 overflow-x-hidden">
@@ -328,10 +333,10 @@ function SwipePage() {
             onClick={() => {
               void handleDecision("nope");
             }}
-            disabled={pending || flying !== null || nopeBlocked || current.myFlag}
+            disabled={pending || flying !== null || nopeBlocked}
             aria-label="Nope this game"
             aria-pressed={current.myFlag}
-            title={nopeBlocked ? "Nope limit reached" : undefined}
+            title={nopeLimitReached ? "Nope limit reached" : undefined}
             className={
               current.myFlag
                 ? "flex-1 rounded-xl border border-red-800 bg-red-950/60 px-4 py-2 text-sm font-semibold text-red-300 transition-colors disabled:cursor-not-allowed disabled:opacity-50"

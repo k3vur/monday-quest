@@ -1,3 +1,4 @@
+import { NOPE_LIMIT } from "../lib/config";
 import type { SwipeCard, SwipeDecision } from "../lib/types";
 
 export const SWIPE_THRESHOLD = 100;
@@ -83,4 +84,22 @@ export function swipeProgress(state: SwipeSessionState): SwipeProgress {
   const total = state.queue.length;
   if (total === 0) return { position: 0, total: 0 };
   return { position: Math.min(state.index + 1, total), total };
+}
+
+/**
+ * Client-side gate shared by every input path (buttons, keyboard, drag):
+ * love is blocked when no loves are left and the game is not already my
+ * love; nope is blocked at the flag limit or when I already flagged the
+ * game. Like and pass are always allowed. The server re-enforces all of
+ * these — this only keeps every input path consistent with the buttons.
+ */
+export function decisionBlocked(
+  decision: SwipeDecision,
+  card: { myVote: "ok" | "love" | null; myFlag: boolean },
+  lovesLeft: number,
+  myFlags: number,
+): boolean {
+  if (decision === "love") return lovesLeft === 0 && card.myVote !== "love";
+  if (decision === "nope") return card.myFlag || myFlags >= NOPE_LIMIT;
+  return false;
 }

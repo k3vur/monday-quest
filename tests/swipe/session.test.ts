@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { NOPE_LIMIT } from "../../src/lib/config";
 import {
   createSwipeSession,
   currentSwipeCard,
+  decisionBlocked,
   swipeProgress,
   swipeSessionReducer,
 } from "../../src/components/SwipeSession";
@@ -141,5 +143,33 @@ describe("swipe session", () => {
     expect(
       swipeSessionReducer(state, { type: "restart", deck: [], backlogCount: 1 }).phase,
     ).toBe("empty-deck");
+  });
+});
+
+describe("decisionBlocked", () => {
+  const card = (myVote: "ok" | "love" | null, myFlag: boolean) => ({ myVote, myFlag });
+
+  it("blocks love when no loves are left and the game is not already my love", () => {
+    expect(decisionBlocked("love", card(null, false), 0, 0)).toBe(true);
+    expect(decisionBlocked("love", card("ok", false), 0, 0)).toBe(true);
+  });
+
+  it("allows love when loves remain or the game is already my love", () => {
+    expect(decisionBlocked("love", card(null, false), 1, 0)).toBe(false);
+    expect(decisionBlocked("love", card("love", false), 0, 0)).toBe(false);
+  });
+
+  it("blocks nope at the flag limit or when I already flagged the game", () => {
+    expect(decisionBlocked("nope", card(null, false), 2, NOPE_LIMIT)).toBe(true);
+    expect(decisionBlocked("nope", card(null, true), 2, 0)).toBe(true);
+  });
+
+  it("allows nope below the limit when not already flagged", () => {
+    expect(decisionBlocked("nope", card(null, false), 2, NOPE_LIMIT - 1)).toBe(false);
+  });
+
+  it("never blocks like or pass", () => {
+    expect(decisionBlocked("like", card("love", true), 0, NOPE_LIMIT)).toBe(false);
+    expect(decisionBlocked("pass", card("love", true), 0, NOPE_LIMIT)).toBe(false);
   });
 });
