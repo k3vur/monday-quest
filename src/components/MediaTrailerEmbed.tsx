@@ -17,6 +17,11 @@ export function MediaTrailerEmbed({ youtubeId, autoPlay = false }: MediaTrailerE
           className="h-full w-full"
           src={`https://www.youtube-nocookie.com/embed/${encodedId}?autoplay=1`}
           title="Game trailer"
+          // YouTube's player rejects embed requests without a Referer
+          // ("Error 153: video player configuration error"). The global
+          // Referrer-Policy: no-referrer header would strip it, so override
+          // per-iframe: origin only, never path/query.
+          referrerPolicy="strict-origin-when-cross-origin"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
           allowFullScreen
           loading="lazy"
