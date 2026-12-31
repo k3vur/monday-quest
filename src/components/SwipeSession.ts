@@ -1,18 +1,25 @@
-import type { GameSummary, SwipeCard } from "../lib/types";
+import type { SwipeCard, SwipeDecision } from "../lib/types";
 
 export const SWIPE_THRESHOLD = 100;
 
-export type SwipePhase = "swiping" | "review" | "empty-deck" | "empty-backlog";
+export type SwipePhase = "swiping" | "done" | "empty-deck" | "empty-backlog";
+
+export interface SwipeDecisionCounts {
+  liked: number;
+  loved: number;
+  noped: number;
+  passed: number;
+}
 
 export interface SwipeSessionState {
   phase: SwipePhase;
   queue: SwipeCard[];
   index: number;
-  liked: SwipeCard[];
+  counts: SwipeDecisionCounts;
 }
 
 export type SwipeSessionAction =
-  | { type: "swipe"; liked: boolean }
+  | { type: "swipe"; decision: SwipeDecision }
   | { type: "finish" }
   | { type: "restart"; deck: SwipeCard[]; backlogCount: number };
 
@@ -20,6 +27,15 @@ export interface SwipeProgress {
   position: number;
   total: number;
 }
+
+const ZERO_COUNTS: SwipeDecisionCounts = { liked: 0, loved: 0, noped: 0, passed: 0 };
+
+const COUNT_KEY: Record<SwipeDecision, keyof SwipeDecisionCounts> = {
+  like: "liked",
+  love: "loved",
+  nope: "noped",
+  pass: "passed",
+};
 
 export function createSwipeSession(
   deck: SwipeCard[],
@@ -31,7 +47,7 @@ export function createSwipeSession(
       : backlogCount > 0
         ? "empty-deck"
         : "empty-backlog";
-  return { phase, queue: deck, index: 0, liked: [] };
+  return { phase, queue: deck, index: 0, counts: { ...ZERO_COUNTS } };
 }
 
 export function swipeSessionReducer(
@@ -43,14 +59,15 @@ export function swipeSessionReducer(
       if (state.phase !== "swiping") return state;
       const current = state.queue[state.index];
       if (!current) return state;
-      const liked = action.liked ? [...state.liked, current] : state.liked;
+      const key = COUNT_KEY[action.decision];
+      const counts = { ...state.counts, [key]: state.counts[key] + 1 };
       const index = state.index + 1;
-      const phase: SwipePhase = index >= state.queue.length ? "review" : "swiping";
-      return { ...state, liked, index, phase };
+      const phase: SwipePhase = index >= state.queue.length ? "done" : "swiping";
+      return { ...state, counts, index, phase };
     }
     case "finish": {
       if (state.phase !== "swiping") return state;
-      return { ...state, phase: "review" };
+      return { ...state, phase: "done" };
     }
     case "restart":
       return createSwipeSession(action.deck, action.backlogCount);
@@ -66,16 +83,4 @@ export function swipeProgress(state: SwipeSessionState): SwipeProgress {
   const total = state.queue.length;
   if (total === 0) return { position: 0, total: 0 };
   return { position: Math.min(state.index + 1, total), total };
-}
-
-export function mergeLikedCards(
-  liked: readonly SwipeCard[],
-  ranked: readonly GameSummary[],
-): SwipeCard[] {
-  if (ranked.length === 0) return [...liked];
-  const freshById = new Map(ranked.map((game) => [game.id, game]));
-  return liked.map((card) => {
-    const fresh = freshById.get(card.id);
-    return fresh ? { ...card, ...fresh } : card;
-  });
 }

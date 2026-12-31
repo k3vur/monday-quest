@@ -2,8 +2,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { updateMyName } from "../server/auth/fns";
 import { createGame, deleteGame, finishGame, updateGame } from "../server/games/fns";
-import { confirmPick, flagGame, pickNow, setVote, unflagGame } from "../server/voting/fns";
-import type { GameSummary } from "./types";
+import { applySwipeDecision, confirmPick, flagGame, pickNow, setVote, unflagGame } from "../server/voting/fns";
+import type { GameSummary, SwipeDecision } from "./types";
 
 // --- Vote mutation (optimistic) ---
 
@@ -74,6 +74,100 @@ export function useFlagGame() {
                   myFlag: !currentlyFlagged,
                   flagCount: g.flagCount + (currentlyFlagged ? -1 : 1),
                 }
+              : g,
+          ),
+        };
+      });
+
+      return { previousRound };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previousRound) {
+        queryClient.setQueryData(["round"], context.previousRound);
+      }
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["round"] });
+      queryClient.invalidateQueries({ queryKey: ["games"] });
+      void router.invalidate();
+    },
+  });
+}
+
+// --- Swipe decision mutation (optimistic) ---
+
+export function useApplySwipeDecision() {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+
+  return useMutation({
+    mutationFn: ({ gameId, decision }: { gameId: string; decision: SwipeDecision }) =>
+      applySwipeDecision({ data: { gameId, decision } }),
+    onMutate: async ({ gameId, decision }) => {
+      await queryClient.cancelQueries({ queryKey: ["round"] });
+      const previousRound = queryClient.getQueryData(["round"]);
+
+      queryClient.setQueryData(["round"], (old: unknown) => {
+        if (!old || typeof old !== "object" || !("ranked" in old)) return old;
+        const state = old as {
+          round: { lovesLeft: number; myFlags: number };
+          ranked: GameSummary[];
+        };
+        const game = state.ranked.find((g) => g.id === gameId);
+        if (!game) return old;
+
+        const prevVote = game.myVote;
+        const prevFlag = game.myFlag;
+        let lovesLeft = state.round.lovesLeft;
+        let myFlags = state.round.myFlags;
+        let myVote = game.myVote;
+        let myFlag = game.myFlag;
+        let flagCount = game.flagCount;
+
+        switch (decision) {
+          case "like":
+            myVote = "ok";
+            if (prevVote === "love") lovesLeft += 1;
+            if (prevFlag) {
+              myFlag = false;
+              flagCount -= 1;
+              myFlags -= 1;
+            }
+            break;
+          case "pass":
+            if (prevVote === "love") lovesLeft += 1;
+            myVote = null;
+            break;
+          case "love":
+            if (prevVote !== "love") lovesLeft -= 1;
+            myVote = "love";
+            if (prevFlag) {
+              myFlag = false;
+              flagCount -= 1;
+              myFlags -= 1;
+            }
+            break;
+          case "nope":
+            if (prevVote === "love") lovesLeft += 1;
+            myVote = null;
+            if (!prevFlag) {
+              myFlag = true;
+              flagCount += 1;
+              myFlags += 1;
+            }
+            break;
+        }
+
+        return {
+          ...state,
+          round: {
+            ...state.round,
+            lovesLeft: Math.max(0, lovesLeft),
+            myFlags: Math.max(0, myFlags),
+          },
+          ranked: state.ranked.map((g) =>
+            g.id === gameId
+              ? { ...g, myVote, myFlag, flagCount: Math.max(0, flagCount) }
               : g,
           ),
         };

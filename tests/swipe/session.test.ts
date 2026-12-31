@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   createSwipeSession,
   currentSwipeCard,
-  mergeLikedCards,
   swipeProgress,
   swipeSessionReducer,
 } from "../../src/components/SwipeSession";
@@ -40,75 +39,72 @@ function deckOf(...ids: string[]): SwipeCard[] {
 }
 
 describe("swipe session", () => {
-  it("starts at the first card with an empty like list", () => {
+  it("starts at the first card with zeroed counts", () => {
     const state = createSwipeSession(deckOf("a", "b", "c"), 3);
     expect(state.phase).toBe("swiping");
     expect(state.index).toBe(0);
-    expect(state.liked).toEqual([]);
+    expect(state.counts).toEqual({ liked: 0, loved: 0, noped: 0, passed: 0 });
     expect(currentSwipeCard(state)?.id).toBe("a");
     expect(swipeProgress(state)).toEqual({ position: 1, total: 3 });
   });
 
-  it("advances through likes and passes, keeping only liked cards", () => {
-    const start = createSwipeSession(deckOf("a", "b", "c"), 3);
+  it("increments the counter matching each decision and advances", () => {
+    const start = createSwipeSession(deckOf("a", "b", "c", "d"), 4);
 
-    const afterLike = swipeSessionReducer(start, { type: "swipe", liked: true });
+    const afterLike = swipeSessionReducer(start, { type: "swipe", decision: "like" });
+    expect(afterLike.counts).toEqual({ liked: 1, loved: 0, noped: 0, passed: 0 });
     expect(afterLike.phase).toBe("swiping");
-    expect(afterLike.index).toBe(1);
-    expect(afterLike.liked.map((c) => c.id)).toEqual(["a"]);
     expect(currentSwipeCard(afterLike)?.id).toBe("b");
-    expect(swipeProgress(afterLike)).toEqual({ position: 2, total: 3 });
 
-    const afterPass = swipeSessionReducer(afterLike, { type: "swipe", liked: false });
-    expect(afterPass.phase).toBe("swiping");
-    expect(afterPass.index).toBe(2);
-    expect(afterPass.liked.map((c) => c.id)).toEqual(["a"]);
-    expect(currentSwipeCard(afterPass)?.id).toBe("c");
-    expect(swipeProgress(afterPass)).toEqual({ position: 3, total: 3 });
+    const afterLove = swipeSessionReducer(afterLike, { type: "swipe", decision: "love" });
+    expect(afterLove.counts).toEqual({ liked: 1, loved: 1, noped: 0, passed: 0 });
+    expect(currentSwipeCard(afterLove)?.id).toBe("c");
 
-    const afterFinalLike = swipeSessionReducer(afterPass, {
-      type: "swipe",
-      liked: true,
-    });
-    expect(afterFinalLike.phase).toBe("review");
-    expect(afterFinalLike.liked.map((c) => c.id)).toEqual(["a", "c"]);
-    expect(currentSwipeCard(afterFinalLike)).toBeNull();
+    const afterNope = swipeSessionReducer(afterLove, { type: "swipe", decision: "nope" });
+    expect(afterNope.counts).toEqual({ liked: 1, loved: 1, noped: 1, passed: 0 });
+    expect(currentSwipeCard(afterNope)?.id).toBe("d");
+
+    const afterPass = swipeSessionReducer(afterNope, { type: "swipe", decision: "pass" });
+    expect(afterPass.counts).toEqual({ liked: 1, loved: 1, noped: 1, passed: 1 });
+    expect(afterPass.phase).toBe("done");
+    expect(currentSwipeCard(afterPass)).toBeNull();
+    expect(swipeProgress(afterPass)).toEqual({ position: 4, total: 4 });
   });
 
-  it("moves to review when the last card is swiped", () => {
+  it("moves to done when the last card is decided", () => {
     const start = createSwipeSession(deckOf("only"), 1);
-    const next = swipeSessionReducer(start, { type: "swipe", liked: false });
-    expect(next.phase).toBe("review");
-    expect(next.liked).toEqual([]);
+    const next = swipeSessionReducer(start, { type: "swipe", decision: "pass" });
+    expect(next.phase).toBe("done");
+    expect(next.counts.passed).toBe(1);
     expect(next.index).toBe(1);
   });
 
-  it("enters review early on Done while keeping the unswiped queue", () => {
+  it("moves to done early on Done and freezes the session", () => {
     const start = createSwipeSession(deckOf("a", "b", "c"), 3);
-    const liked = swipeSessionReducer(start, { type: "swipe", liked: true });
+    const liked = swipeSessionReducer(start, { type: "swipe", decision: "like" });
     const done = swipeSessionReducer(liked, { type: "finish" });
-    expect(done.phase).toBe("review");
-    expect(done.liked.map((c) => c.id)).toEqual(["a"]);
+    expect(done.phase).toBe("done");
+    expect(done.counts.liked).toBe(1);
     expect(done.queue.map((c) => c.id)).toEqual(["a", "b", "c"]);
     expect(done.index).toBe(1);
     expect(currentSwipeCard(done)).toBeNull();
-    expect(swipeSessionReducer(done, { type: "swipe", liked: true })).toBe(done);
+    expect(swipeSessionReducer(done, { type: "swipe", decision: "like" })).toBe(done);
     expect(swipeSessionReducer(done, { type: "finish" })).toBe(done);
   });
 
-  it("enters review on Done immediately with no likes", () => {
+  it("enters done on Done immediately with no decisions", () => {
     const start = createSwipeSession(deckOf("a", "b"), 2);
     const done = swipeSessionReducer(start, { type: "finish" });
-    expect(done.phase).toBe("review");
-    expect(done.liked).toEqual([]);
+    expect(done.phase).toBe("done");
+    expect(done.counts).toEqual({ liked: 0, loved: 0, noped: 0, passed: 0 });
     expect(done.index).toBe(0);
   });
 
-  it("re-swipes from the top after restart", () => {
+  it("restarts from the top with reset counts", () => {
     const start = createSwipeSession(deckOf("a", "b"), 2);
-    const first = swipeSessionReducer(start, { type: "swipe", liked: true });
-    const second = swipeSessionReducer(first, { type: "swipe", liked: false });
-    expect(second.phase).toBe("review");
+    const first = swipeSessionReducer(start, { type: "swipe", decision: "love" });
+    const second = swipeSessionReducer(first, { type: "swipe", decision: "nope" });
+    expect(second.phase).toBe("done");
     const fresh = swipeSessionReducer(second, {
       type: "restart",
       deck: deckOf("b", "a"),
@@ -116,13 +112,13 @@ describe("swipe session", () => {
     });
     expect(fresh.phase).toBe("swiping");
     expect(fresh.index).toBe(0);
-    expect(fresh.liked).toEqual([]);
+    expect(fresh.counts).toEqual({ liked: 0, loved: 0, noped: 0, passed: 0 });
     expect(fresh.queue.map((c) => c.id)).toEqual(["b", "a"]);
     expect(currentSwipeCard(fresh)?.id).toBe("b");
-    const reSwiped = swipeSessionReducer(fresh, { type: "swipe", liked: false });
-    expect(reSwiped.index).toBe(1);
-    expect(reSwiped.liked).toEqual([]);
-    expect(currentSwipeCard(reSwiped)?.id).toBe("a");
+    const reDecided = swipeSessionReducer(fresh, { type: "swipe", decision: "pass" });
+    expect(reDecided.index).toBe(1);
+    expect(reDecided.counts.passed).toBe(1);
+    expect(currentSwipeCard(reDecided)?.id).toBe("a");
   });
 
   it("reports an empty deck when the backlog still has games", () => {
@@ -130,7 +126,7 @@ describe("swipe session", () => {
     expect(state.phase).toBe("empty-deck");
     expect(currentSwipeCard(state)).toBeNull();
     expect(swipeProgress(state)).toEqual({ position: 0, total: 0 });
-    expect(swipeSessionReducer(state, { type: "swipe", liked: true })).toBe(state);
+    expect(swipeSessionReducer(state, { type: "swipe", decision: "like" })).toBe(state);
   });
 
   it("reports an empty backlog when there are no backlog games", () => {
@@ -145,22 +141,5 @@ describe("swipe session", () => {
     expect(
       swipeSessionReducer(state, { type: "restart", deck: [], backlogCount: 1 }).phase,
     ).toBe("empty-deck");
-  });
-
-  it("merges fresh ranked summaries into liked cards for review", () => {
-    const liked = [
-      card("a", { myVote: null, score: 2 }),
-      card("c", { myVote: null, score: 1 }),
-    ];
-    const ranked: GameSummary[] = [
-      summary("a", { myVote: "love", score: 5 }),
-      summary("b", { myVote: null, score: 0 }),
-    ];
-    const merged = mergeLikedCards(liked, ranked);
-    expect(merged.map((c) => [c.id, c.myVote, c.score])).toEqual([
-      ["a", "love", 5],
-      ["c", null, 1],
-    ]);
-    expect(merged[0]?.screenshots).toEqual(liked[0]?.screenshots);
   });
 });

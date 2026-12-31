@@ -12,10 +12,10 @@ export interface SwipeCardStageProps {
   card: SwipeCard;
   pending: boolean;
   flying: "left" | "right" | null;
-  onSwipe: (liked: boolean) => void;
+  onDecision: (decision: "like" | "pass") => void;
 }
 
-export function SwipeCardStage({ card, pending, flying, onSwipe }: SwipeCardStageProps) {
+export function SwipeCardStage({ card, pending, flying, onDecision }: SwipeCardStageProps) {
   const hasTrailer = card.trailerYoutubeId !== null;
   const shots = card.screenshots;
   const hasShots = shots.length > 0;
@@ -42,9 +42,9 @@ export function SwipeCardStage({ card, pending, flying, onSwipe }: SwipeCardStag
       setDragging(false);
       setDrag(0);
       if (dx >= SWIPE_THRESHOLD) {
-        onSwipe(true);
+        onDecision("like");
       } else if (dx <= -SWIPE_THRESHOLD) {
-        onSwipe(false);
+        onDecision("pass");
       }
     }
     function handleCancel(event: PointerEvent) {
@@ -61,7 +61,7 @@ export function SwipeCardStage({ card, pending, flying, onSwipe }: SwipeCardStag
       window.removeEventListener("pointerup", handleUp);
       window.removeEventListener("pointercancel", handleCancel);
     };
-  }, [dragging, onSwipe]);
+  }, [dragging, onDecision]);
 
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (pending || flying) return;
