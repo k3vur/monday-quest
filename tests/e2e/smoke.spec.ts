@@ -669,6 +669,9 @@ test.describe.serial("mondayquest smoke", () => {
     await admin.goto("/settings");
     await admin.locator('nav a[aria-label="Home"]').click();
     await admin.waitForURL("/");
+    // The dashboard title is the MondayQuest wordmark (logo as the Q); its
+    // accessible name must be the full word, not "Monday uest".
+    await expect(admin.getByRole("heading", { name: "MondayQuest" })).toBeVisible();
   });
 
   test("active tab shows equipped glow on each route", async () => {

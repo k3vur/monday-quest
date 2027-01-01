@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { AppWordmark } from "../components/AppWordmark";
 import { DashboardLifecyclePanel } from "../components/DashboardLifecyclePanel";
 import { DashboardPickPendingBanner } from "../components/DashboardPickPendingBanner";
 import { DashboardPlayingCard } from "../components/DashboardPlayingCard";
@@ -38,7 +39,7 @@ function DashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Dashboard"
+        title={<AppWordmark />}
         actions={
           <>
             <Link
