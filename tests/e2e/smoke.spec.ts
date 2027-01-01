@@ -258,7 +258,10 @@ test.describe.serial("mondayquest smoke", () => {
     await expect(admin.locator('img[alt="Game screenshot"]')).toHaveCount(0);
 
     await admin.goto("/backlog");
-    await expect(admin.getByText("Loves left")).toBeVisible();
+    // The header's primary action is "+ Add game"; the loves-left chip and
+    // the Vote button no longer live on this page.
+    await expect(admin.getByRole("link", { name: "+ Add game" })).toBeVisible();
+    await expect(admin.getByText("Loves left")).toHaveCount(0);
     const auroraCard = backlogCard(admin, AURORA);
     await expect(auroraCard).toBeVisible();
     // Every game on this page is backlog status, so the status pill is redundant.
@@ -460,12 +463,13 @@ test.describe.serial("mondayquest smoke", () => {
         "No game is on right now. Your loves decide what the group plays next. 2 of 2 loves left — oks are unlimited.",
       ),
     ).toBeVisible();
-    await expect(
-      admin.getByRole("main").getByRole("link", { name: "Vote" }),
-    ).toBeVisible();
-    await expect(
-      admin.getByRole("link", { name: "Tinder Mode" }),
-    ).toBeVisible();
+    // The dashboard header also carries a "Vote" link, so scope these to the
+    // prominent between-games CTA panel.
+    const voteCta = admin.locator("section", {
+      hasText: "You haven't used your loves yet",
+    });
+    await expect(voteCta.getByRole("link", { name: "Vote" })).toBeVisible();
+    await expect(voteCta.getByRole("link", { name: "Tinder Mode" })).toBeVisible();
     // No pick is pending yet — only the admin's forced close freezes the round.
     await expect(
       admin.getByText("Vote closed — waiting for the admin to confirm the next game."),
@@ -477,7 +481,9 @@ test.describe.serial("mondayquest smoke", () => {
     // Voting stays open for members too.
     await member.goto("/");
     await expect(
-      member.getByRole("main").getByRole("link", { name: "Vote" }),
+      member
+        .locator("section", { hasText: "You haven't used your loves yet" })
+        .getByRole("link", { name: "Vote" }),
     ).toBeVisible();
 
     await admin.goto("/finished");

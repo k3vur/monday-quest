@@ -18,7 +18,6 @@ function Tick({ value, className }: { value: number; className?: string }) {
 
 export interface VotingLovesCounterProps {
   lovesLeft: number;
-  variant: "header" | "chip";
 }
 
 /**
@@ -26,17 +25,7 @@ export interface VotingLovesCounterProps {
  * Rendered strings must stay byte-identical to the pre-juice copy — the e2e
  * smoke suite asserts them.
  */
-export function VotingLovesCounter({ lovesLeft, variant }: VotingLovesCounterProps) {
-  if (variant === "chip") {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-400">
-        Loves left
-        <span className="font-semibold tabular-nums text-violet-300">
-          <Tick value={lovesLeft} /> / {LOVE_LIMIT}
-        </span>
-      </span>
-    );
-  }
+export function VotingLovesCounter({ lovesLeft }: VotingLovesCounterProps) {
   return (
     <p className="text-sm text-zinc-400">
       You have <Tick value={lovesLeft} /> of {LOVE_LIMIT} loves left — oks are unlimited.

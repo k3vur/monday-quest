@@ -33,7 +33,7 @@ function VotePage() {
           <>
             <Link
               to="/swipe"
-              className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-300 transition-colors hover:border-violet-500 hover:text-violet-200"
+              className="rounded-lg bg-violet-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-violet-400"
             >
               Tinder Mode →
             </Link>
@@ -49,7 +49,7 @@ function VotePage() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         {!picking ? (
           round.ranked.length > 0 ? (
-            <VotingLovesCounter lovesLeft={lovesLeft} variant="header" />
+            <VotingLovesCounter lovesLeft={lovesLeft} />
           ) : (
             <p className="text-sm text-zinc-400">No backlog games are up for a vote yet.</p>
           )

@@ -4,7 +4,6 @@ import { useState } from "react";
 import { scoreRanks } from "../components/BacklogSorting";
 import { GamesGameCardCompact } from "../components/GamesGameCardCompact";
 import { splitVotingTiers } from "../components/VotingOrder";
-import { VotingLovesCounter } from "../components/VotingLovesCounter";
 import { PageHeader } from "../components/PageHeader";
 import { roundQueryOptions } from "../lib/queries";
 
@@ -18,7 +17,6 @@ function BacklogPage() {
   const { data: roundState } = useSuspenseQuery(roundQueryOptions);
   const [search, setSearch] = useState("");
   const ranked = roundState.ranked;
-  const lovesLeft = roundState.round.lovesLeft;
   const picking = roundState.round.status === "picking";
   const openedAt = roundState.round.openedAt;
   const createdAtById: Record<string, string> = {};
@@ -46,15 +44,12 @@ function BacklogPage() {
       <PageHeader
         title="Pile of Shame"
         actions={
-          <>
-            <VotingLovesCounter lovesLeft={lovesLeft} variant="chip" />
-            <Link
-              to="/vote"
-              className="rounded-lg bg-violet-500 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-violet-400"
-            >
-              Vote
-            </Link>
-          </>
+          <Link
+            to="/games/new"
+            className="rounded-lg bg-violet-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-violet-400"
+          >
+            + Add game
+          </Link>
         }
       />
 
