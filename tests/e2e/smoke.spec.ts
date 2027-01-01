@@ -428,7 +428,7 @@ test.describe.serial("mondayquest smoke", () => {
     await admin.waitForURL("/");
     // The confirmed pick starts playing immediately: the dashboard shows the
     // playing card with the finish action instead of a start button.
-    await expect(admin.getByText("Now playing")).toBeVisible();
+    await expect(admin.getByText("Current game")).toBeVisible();
     await expect(admin.locator("article").filter({ hasText: AURORA })).toBeVisible();
     await expect(
       admin.getByRole("button", { name: "Start playing" }),
@@ -443,7 +443,7 @@ test.describe.serial("mondayquest smoke", () => {
 
   test("finish the playing game, finished stats and the new pick screen", async () => {
     await admin.goto("/");
-    await expect(admin.getByText("Now playing")).toBeVisible();
+    await expect(admin.getByText("Current game")).toBeVisible();
     await expect(
       admin.getByRole("button", { name: "Start playing" }),
     ).toHaveCount(0);
@@ -527,7 +527,7 @@ test.describe.serial("mondayquest smoke", () => {
     await admin.waitForURL("/");
     // The confirmed pick starts playing immediately: the dashboard shows the
     // playing card with the finish action instead of a start button.
-    await expect(admin.getByText("Now playing")).toBeVisible();
+    await expect(admin.getByText("Current game")).toBeVisible();
     await expect(admin.locator("article").filter({ hasText: PIXEL })).toBeVisible();
     await expect(
       admin.getByRole("button", { name: "Start playing" }),
@@ -637,7 +637,7 @@ test.describe.serial("mondayquest smoke", () => {
     // finish → pick-next cycle client-side — no page reloads — so the
     // dashboard's component state persists across the cycle.
     await admin.goto("/");
-    await expect(admin.getByText("Now playing")).toBeVisible();
+    await expect(admin.getByText("Current game")).toBeVisible();
 
     await admin.getByRole("button", { name: "Finish game" }).click();
     await expect(admin.getByRole("button", { name: "Pick now" })).toBeVisible();
@@ -652,7 +652,7 @@ test.describe.serial("mondayquest smoke", () => {
       await admin.locator('input[name="next-game"]').first().check();
     }
     await admin.getByRole("button", { name: "Accept Quest" }).click();
-    await expect(admin.getByText("Now playing")).toBeVisible();
+    await expect(admin.getByText("Current game")).toBeVisible();
 
     // Regression: the finished game's celebration must not fire on the game
     // that was just started.

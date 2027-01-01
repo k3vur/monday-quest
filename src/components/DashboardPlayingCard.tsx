@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import type { GameSummary } from "../lib/types";
 import { GamesCopyCoverButton } from "./GamesCopyCoverButton";
-import { GamesStatusBadge } from "./GamesStatusBadge";
 import { Stamp } from "./juice/primitives";
 
 export interface DashboardPlayingCardProps {
@@ -25,6 +24,9 @@ export function DashboardPlayingCard({
     >
       <Stamp text={stamp ?? ""} show={stamp != null} />
       <div className="flex flex-col gap-4 p-4">
+        <h2 className="text-lg font-semibold tracking-tight text-zinc-100">
+          Current game
+        </h2>
         <Link
           to="/games/$id"
           params={{ id: game.id }}
@@ -43,13 +45,7 @@ export function DashboardPlayingCard({
           )}
         </Link>
         <div className="min-w-0 flex-1 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <GamesStatusBadge status={game.status} />
-            <span className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-              Now playing
-            </span>
-          </div>
-          <h2 className="text-xl font-semibold leading-snug tracking-tight">
+          <h3 className="text-xl font-semibold leading-snug tracking-tight">
             <Link
               to="/games/$id"
               params={{ id: game.id }}
@@ -57,7 +53,7 @@ export function DashboardPlayingCard({
             >
               {game.title}
             </Link>
-          </h2>
+          </h3>
           {game.coverThumb ? (
             <GamesCopyCoverButton coverUrl={game.coverThumb} />
           ) : null}
