@@ -15,7 +15,7 @@ function HowVotingWorksPage() {
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">How voting works</h1>
         <p className="text-sm text-zinc-400">
-          Mark each backlog game ok or love. The highest-backed eligible game is preselected when
+          Mark each backlog game like or love. The highest-backed eligible game is preselected when
           the admin picks — but the group can always decide otherwise.
         </p>
       </header>
@@ -25,7 +25,7 @@ function HowVotingWorksPage() {
           {`You get ${LOVE_LIMIT} loves per round, each worth ${LOVE_WEIGHT} points — they are the real signal. Pick the ${LOVE_LIMIT} games you most want to play.`}
         </li>
         <li>
-          Ok votes are unlimited and worth 1 point each. They are the tie-breaker: a game everyone
+          Like votes are unlimited and worth 1 point each. They are the tie-breaker: a game everyone
           is fine with can beat a game only two people love.
         </li>
         <li>
@@ -42,7 +42,7 @@ function HowVotingWorksPage() {
         <li>
           {`Heat: games that did well but didn't win keep ${HEAT_DIVISOR === 2 ? "half" : `1/${HEAT_DIVISOR}`} of their score as warmth ("+N past") and fade each round. It is the group's memory of past support.`}
         </li>
-        <li>Tinder Mode likes are for discovery only — only ok and love votes count.</li>
+        <li>Tinder Mode casts the same votes right away — a like there counts as a like vote here.</li>
       </ul>
 
       <div>

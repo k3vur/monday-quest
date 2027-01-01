@@ -270,32 +270,32 @@ test.describe.serial("mondayquest smoke", () => {
     await expect(
       auroraCard.getByRole("button", { name: "♥ Love" }),
     ).toHaveCount(0);
-    await expect(auroraCard.getByRole("button", { name: "Ok", exact: true })).toHaveCount(0);
+    await expect(auroraCard.getByRole("button", { name: "Like", exact: true })).toHaveCount(0);
   });
 
   test("both vote on the vote page; two nopes block the top game", async () => {
     await admin.goto("/vote");
     await expect(admin.locator('nav a[aria-label="Vote"]')).toHaveClass(/bg-violet-500\/10/);
     await expect(admin.locator('nav a[aria-label="Pile of Shame"]')).not.toHaveClass(/bg-violet-500\/10/);
-    await expect(admin.getByText("You have 2 of 2 loves left — oks are unlimited.")).toBeVisible();
+    await expect(admin.getByText("You have 2 of 2 loves left — likes are unlimited.")).toBeVisible();
 
     await voteRow(admin, DOOM).getByRole("button", { name: "♥ Love" }).click();
     await expect(voteRow(admin, DOOM).getByRole("button", { name: "♥ Love" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await expect(admin.getByText("You have 1 of 2 loves left — oks are unlimited.")).toBeVisible();
+    await expect(admin.getByText("You have 1 of 2 loves left — likes are unlimited.")).toBeVisible();
 
     await voteRow(admin, AURORA).getByRole("button", { name: "♥ Love" }).click();
     await expect(
       voteRow(admin, AURORA).getByRole("button", { name: "♥ Love" }),
     ).toHaveAttribute("aria-pressed", "true");
-    await expect(admin.getByText("You have 0 of 2 loves left — oks are unlimited.")).toBeVisible();
+    await expect(admin.getByText("You have 0 of 2 loves left — likes are unlimited.")).toBeVisible();
 
-    // Oks are unlimited even with both loves spent.
-    await voteRow(admin, PIXEL).getByRole("button", { name: "Ok", exact: true }).click();
+    // Likes are unlimited even with both loves spent.
+    await voteRow(admin, PIXEL).getByRole("button", { name: "Like", exact: true }).click();
     await expect(
-      voteRow(admin, PIXEL).getByRole("button", { name: "Ok", exact: true }),
+      voteRow(admin, PIXEL).getByRole("button", { name: "Like", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
 
     // The love limit is spent — the third game's Love button is disabled with
@@ -305,11 +305,11 @@ test.describe.serial("mondayquest smoke", () => {
     await expect(thirdLove).toHaveAttribute("title", "Loves used");
 
     await member.goto("/vote");
-    await voteRow(member, DOOM).getByRole("button", { name: "Ok", exact: true }).click();
+    await voteRow(member, DOOM).getByRole("button", { name: "Like", exact: true }).click();
     await expect(
       voteRow(member, DOOM).locator('[role="progressbar"]'),
     ).toHaveAttribute("aria-valuenow", "3");
-    await voteRow(member, AURORA).getByRole("button", { name: "Ok", exact: true }).click();
+    await voteRow(member, AURORA).getByRole("button", { name: "Like", exact: true }).click();
     await expect(
       voteRow(member, AURORA).locator('[role="progressbar"]'),
     ).toHaveAttribute("aria-valuenow", "3");
@@ -336,8 +336,8 @@ test.describe.serial("mondayquest smoke", () => {
     await expect(member.getByText(/1 \/ 3/)).toBeVisible();
 
     // Deck order is score desc: DOOM, AURORA, PIXEL. Passing now withdraws
-    // the member's existing ok votes on DOOM/AURORA (restored below), and
-    // liking PIXEL casts a new ok — both visible on the vote page at once.
+    // the member's existing like votes on DOOM/AURORA (restored below), and
+    // liking PIXEL casts a new like — both visible on the vote page at once.
     for (let i = 0; i < 3; i += 1) {
       const currentTitle = (await member.locator("h2").first().textContent()) ?? "";
       const like = currentTitle.includes(PIXEL);
@@ -367,28 +367,28 @@ test.describe.serial("mondayquest smoke", () => {
       member.getByText(/1 liked · 0 loved · 0 noped · 2 passed/),
     ).toBeVisible();
 
-    // The like already cast an ok vote — the vote page shows it immediately.
+    // The like already cast a like vote — the vote page shows it immediately.
     await member.goto("/vote");
     const pixelRow = voteRow(member, PIXEL);
     await expect(
-      pixelRow.getByRole("button", { name: "Ok", exact: true }),
+      pixelRow.getByRole("button", { name: "Like", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
 
     // Restore the pre-swipe ballot so the downstream frozen-standings
-    // assertions hold: un-press the new PIXEL ok, re-cast the oks that
+    // assertions hold: un-press the new PIXEL like, re-cast the likes that
     // passing withdrew.
-    await pixelRow.getByRole("button", { name: "Ok", exact: true }).click();
+    await pixelRow.getByRole("button", { name: "Like", exact: true }).click();
     await expect(
-      pixelRow.getByRole("button", { name: "Ok", exact: true }),
+      pixelRow.getByRole("button", { name: "Like", exact: true }),
     ).toHaveAttribute("aria-pressed", "false");
     for (const title of [DOOM, AURORA]) {
       const row = voteRow(member, title);
       await expect(
-        row.getByRole("button", { name: "Ok", exact: true }),
+        row.getByRole("button", { name: "Like", exact: true }),
       ).toHaveAttribute("aria-pressed", "false");
-      await row.getByRole("button", { name: "Ok", exact: true }).click();
+      await row.getByRole("button", { name: "Like", exact: true }).click();
       await expect(
-        row.getByRole("button", { name: "Ok", exact: true }),
+        row.getByRole("button", { name: "Like", exact: true }),
       ).toHaveAttribute("aria-pressed", "true");
     }
   });
@@ -405,7 +405,7 @@ test.describe.serial("mondayquest smoke", () => {
     const standings = admin.locator("section").filter({ hasText: "Frozen standings" });
     await expect(standings).toContainText(DOOM);
     await expect(standings).toContainText(AURORA);
-    await expect(standings).toContainText("1♥ · 1 ok");
+    await expect(standings).toContainText("1♥ · 1 like");
     await expect(
       admin.locator("li").filter({ hasText: DOOM }).filter({ hasText: "Blocked" }),
     ).toBeVisible();
@@ -460,7 +460,7 @@ test.describe.serial("mondayquest smoke", () => {
     ).toBeVisible();
     await expect(
       admin.getByText(
-        "No game is on right now. Your loves decide what the group plays next. 2 of 2 loves left — oks are unlimited.",
+        "No game is on right now. Your loves decide what the group plays next. 2 of 2 loves left — likes are unlimited.",
       ),
     ).toBeVisible();
     // The dashboard header also carries a "Vote" link, so scope these to the
@@ -512,7 +512,7 @@ test.describe.serial("mondayquest smoke", () => {
       admin.getByRole("heading", { name: "Confirm the next game" }),
     ).toBeVisible();
 
-    // Doom carries one heat point (floor(3 / 2) from its love + ok round) but
+    // Doom carries one heat point (floor(3 / 2) from its love + like round) but
     // stays blocked by the group's two nopes, so Pixel is the pre-selected
     // top eligible game.
     const doomRow = admin.locator("label").filter({ hasText: DOOM });

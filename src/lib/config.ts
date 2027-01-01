@@ -1,5 +1,5 @@
 export const LOVE_LIMIT = 2;        // max love votes per member per round
-export const LOVE_WEIGHT = 2;       // score contribution of a love vote (an ok is 1)
+export const LOVE_WEIGHT = 2;       // score contribution of a love vote (a like is 1)
 export const HEAT_DIVISOR = 2;      // heat = floor(frozenScore / divisor) on pick confirm
 export const NOPE_LIMIT = 2;       // max active flags per member
 export const NOPE_BLOCK_THRESHOLD = 2; // flags at/beyond this block a win

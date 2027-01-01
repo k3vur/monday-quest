@@ -103,7 +103,7 @@ export function GamesGameCard({ game, maxScore }: GamesGameCardProps) {
             {game.myVote !== null ? (
               <>
                 <span className="font-semibold text-zinc-300">
-                  {game.myVote === "love" ? "♥ from you" : "ok from you"}
+                  {game.myVote === "love" ? "♥ from you" : "like from you"}
                 </span>
                 {game.flagCount > 0 ? " · " : null}
               </>

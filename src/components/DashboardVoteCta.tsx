@@ -13,8 +13,8 @@ export interface DashboardVoteCtaProps {
 export function DashboardVoteCta({ lovesLeft, prominent }: DashboardVoteCtaProps) {
   const lovesLine =
     lovesLeft > 0
-      ? `${lovesLeft} of ${LOVE_LIMIT} loves left — oks are unlimited`
-      : `All ${LOVE_LIMIT} loves used — oks are open`;
+      ? `${lovesLeft} of ${LOVE_LIMIT} loves left — likes are unlimited`
+      : `All ${LOVE_LIMIT} loves used — likes are open`;
 
   if (!prominent) {
     return (

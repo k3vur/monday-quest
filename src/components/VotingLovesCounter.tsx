@@ -28,7 +28,7 @@ export interface VotingLovesCounterProps {
 export function VotingLovesCounter({ lovesLeft }: VotingLovesCounterProps) {
   return (
     <p className="text-sm text-zinc-400">
-      You have <Tick value={lovesLeft} /> of {LOVE_LIMIT} loves left — oks are unlimited.
+      You have <Tick value={lovesLeft} /> of {LOVE_LIMIT} loves left — likes are unlimited.
     </p>
   );
 }

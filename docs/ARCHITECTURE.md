@@ -29,7 +29,7 @@ games is silently lost while new releases dominate by hype.
   RPCs, and browser-supplied screenshot URLs are not supported.
 - There is exactly **one vote, always running**: the vote for the *next* game.
   A voting round opens fresh as soon as a pick is made, and every member
-  marks backlog games **Ok** (unlimited, +1) or **Love** (2 per round, +2
+  marks backlog games **Like** (unlimited, +1) or **Love** (2 per round, +2
   each), changeable anytime until the round closes.
 - **Picking is admin-triggered, not tied to a lifecycle event:** the round's
   only close is the admin's **"Pick now"**, which freezes voting into a pick
@@ -52,9 +52,9 @@ games is silently lost while new releases dominate by hype.
   an admin can still override deliberately. Flags are visible
   with names attached — transparency is the feature.
 - **Swipe mode:** a Tinder-style deck of backlog games — trailer and
-  screenshots, four decisions per card: like (ok vote), pass (withdraws my
-  vote), love (love vote), nope (flag + withdraws my vote). Decisions apply
-  immediately and leave exactly one state per game (ok / love / noped /
+  screenshots, four decisions per card: like (a like vote), pass (withdraws my
+  vote), love (a love vote), nope (flag + withdraws my vote). Decisions apply
+  immediately and leave exactly one state per game (like / love / noped /
   none); votes stay changeable on the vote page until the pick. Great for
   digesting a backlog that has grown for months.
 - Finished games land on a stats page that summarizes the group's history
@@ -74,7 +74,7 @@ toggle frameworks (ship dark-only, see §7).
 
 | Topic        | Decision |
 |--------------|----------|
-| Voting model | One always-open round per playthrough; members mark games ok (unlimited, +1) or love (2 per round, +2); non-winning games keep half their frozen score as heat into the next round; the only close is the admin's forced "Pick now", then the admin confirms the pick with the top game pre-selected |
+| Voting model | One always-open round per playthrough; members mark games like (unlimited, +1) or love (2 per round, +2); non-winning games keep half their frozen score as heat into the next round; the only close is the admin's forced "Pick now", then the admin confirms the pick with the top game pre-selected |
 | Nope flags   | Max 2 active per member; ≥2 flags block a game from winning; visible with names |
 | Stack        | TanStack Start (TypeScript, file-based routes, server functions, Nitro) |
 | Database     | Dual driver via env `DB_DRIVER`: better-sqlite3 + Drizzle for local dev, tests, and e2e (single file `data/app.db`), Cloudflare D1 (binding `DB`) for Workers; both expose the same async Drizzle surface, `runBatch` for atomic multi-statement writes |
@@ -122,7 +122,7 @@ round's **close** and the **pick** are two separate steps:
 
 **Round lifecycle:**
 
-- **Open:** members mark backlog games ok or love (§3.4). Voting is
+- **Open:** members mark backlog games like or love (§3.4). Voting is
   allowed only while a round is open.
 - **Close, forced (the only close):** an admin presses **"Pick now"** only
   while no game is playing (between games) — used when the group is ready to
@@ -158,7 +158,7 @@ round's **close** and the **pick** are two separate steps:
   the game) and its heat resets to 0; every other standing backlog game
   gets `heat = floor(frozenScore / HEAT_DIVISOR)` (its standings score —
   loves, oks and previous heat summed — so a strong runner-up fades
-  4 → 2 → 1 → 0 over rounds while a lone ok leaves no warmth); all of the
+  4 → 2 → 1 → 0 over rounds while a lone like leaves no warmth); all of the
   closed round's **votes are deleted** (the standings snapshot is the
   history); the round is `done`; a fresh round opens immediately
   (`ensureOpenRound`) and love slots reset, so voting for the round **after**
@@ -188,20 +188,24 @@ round's **close** and the **pick** are two separate steps:
   the point is to surface disagreement for the couch conversation, not to
   hide it. One flag is a warning badge; two is a block.
 
-### 3.4 Voting: ok and love
+### 3.4 Voting: like and love
 
-- Each member marks each backlog game **Ok** or **Love** — one vote level per
+- Each member marks each backlog game **Like** or **Love** — one vote level per
   member per game per round, changeable freely (re-clicking the pressed
   button removes the vote; switching level overwrites in place).
+- **Naming:** members see the lower vote as **Like**; the stored value and
+  code identifiers keep the legacy term `ok` (`votes.level` enum
+  `"ok" | "love"`, the `oks` count fields, the `setVote` input) — a
+  labels-only rename, no data migration.
 - **Loves** are limited to `LOVE_LIMIT` (2) per member per round and worth
   `LOVE_WEIGHT` (2) points — the real signal. The counter ("N of 2 loves
   left") is computed, not banked; members joining mid-round get the full
   limit.
-- **Oks** are unlimited and worth 1 point — the tie-breaker. With
-  `LOVE_WEIGHT = 2`, a game ok'd by everyone can outvote a game loved by
+- **Likes** are unlimited and worth 1 point — the tie-breaker. With
+  `LOVE_WEIGHT = 2`, a game liked by everyone can outvote a game loved by
   only two members (majority rules).
 - A game's **score** = `LOVE_WEIGHT × loves + oks + heat` (§3.2). Loves and
-  oks are exclusive per member: re-loving my loved game consumes nothing.
+  likes are exclusive per member: re-loving my loved game consumes nothing.
 - Votes are only counted for the **current round** and only on backlog
   games; voting is rejected while a round is `picking`.
 
@@ -213,7 +217,7 @@ round's **close** and the **pick** are two separate steps:
   the write is retryable.
 - **Member** (everyone): add/edit games (open to all), import RAWG images when
   adding a game, delete their own imported media, add/edit/delete their own
-  pitch on any game (one per member per game), vote (ok/love/remove), flag/unflag.
+  pitch on any game (one per member per game), vote (like/love/remove), flag/unflag.
 - **Admin** (first user): additionally finish the playing game, "pick now"
   (forced close), and
   **confirming the pick** — accepting the pre-selected top game or choosing
@@ -648,7 +652,7 @@ the top-scored backlog game (max width = 100%), rounded integer next to it.
 Bars use a subtle gradient violet→fuchsia so more points = more saturated.
 Blocked games (≥2 flags) show a red-tinted bar and a "blocked" badge.
 Next to every score the **honest vote breakdown** is shown
-(`VotingBreakdownBadge`): `2♥ · 3 ok · +2 past` — loves, oks and heat as
+(`VotingBreakdownBadge`): `2♥ · 3 likes · +2 past` — loves, likes and heat as
 separate segments, heat only when > 0, so past-round warmth never
 masquerades as current sentiment.
 
@@ -660,11 +664,11 @@ my own flag state shows as a toggleable "Nope" button on game cards.
 | Route | Purpose |
 |-------|---------|
 | `/` | **Dashboard**: current `playing` game card (with the Finish button and a "copy cover image" button) — after a pick is confirmed the picked game simply is the playing card; when a pick is pending (**only after a forced close**), a banner "vote closed — waiting for the admin to confirm the next game" plus the frozen standings and (admin) the pick panel; otherwise a voting CTA whose prominence scales with state: while a game is playing, a quiet link with loves left; between games, a prominent panel — strongest for members who haven't used their loves (`lovesLeft === LOVE_LIMIT`, heading "You haven't used your loves yet — pick your two favorites") — plus a live top-5 standings preview with breakdown badges linking to `/backlog`, and an "+ Add game" link. |
-| `/vote` | **The active ballot** for the always-open round: compact rows (`VotingGameRow`) — cover, title, breakdown badge, score bar, Ok/Love toggles and the nope toggle — in the canonical two-tier order ("Added this round" / "The older backlog"); header shows "N of 2 loves left — oks are unlimited"; the Love button disables with a "Loves used" title at the limit; a "How voting works" link opens the explainer. During `picking` the page shows a closed notice linking back to `/`. |
+| `/vote` | **The active ballot** for the always-open round: compact rows (`VotingGameRow`) — cover, title, breakdown badge, score bar, Like/Love toggles and the nope toggle — in the canonical two-tier order ("Added this round" / "The older backlog"); header shows "N of 2 loves left — likes are unlimited"; the Love button disables with a "Loves used" title at the limit; a "How voting works" link opens the explainer. During `picking` the page shows a closed notice linking back to `/`. |
 | `/backlog` | **Scores** — read-only scoreboard: rank, cover, title, score bar + breakdown badge, added date, my vote, flag counts; two-tier order like `/vote`; **no voting UI** (a "Vote" button links to `/vote`, a "Loves left" chip in the header). Also the anchor for the dashboard's "All scores" link. |
 | `/games/new`, `/games/$id/edit` | Create is **RAWG-only**: search, pick a match — the results list is replaced in the same card by a selected-game panel (cover, title, "← Change selection" link) holding the optional pitch, trailer and the save button; typing a new query also returns to the results. Matches already in the library (any status) are disabled in the results with a reason ("Already in the backlog" / "Currently playing" / "Already finished") from the `listRawgGames` index, and the save button stays disabled if a duplicate is somehow selected. The match's title, `rawgId` and `rawgSlug` are submitted and cover + screenshots are imported; no title field at add time (the trailer field matches the edit form). Edit form: title*, pitch (textarea), trailer URL; no manual upload zone. |
-| `/games/$id` | **Pitch page**: title, status badge, trailer embed, screenshot gallery (lightbox optional, thumbs → full file), pitch text, ok/love controls, nope toggle, score + breakdown, "Who voted" list (name + ♥/ok). |
-| `/swipe` | **Tinder mode**: full-screen card per unswiped backlog game — cover/screenshots (tap-through gallery), trailer embed (click-to-play), title (links to the detail page), RAWG details link, pitch, current score — in the canonical two-tier order. Four decisions per card, applied immediately via `applySwipeDecision`: **like** (right swipe / → / button) casts ok (downgrading an existing love), **pass** (left swipe / ← / button) withdraws my vote, **love** (button / ↑) casts a love (disabled at the love limit), **nope** (button / ↓) flags the game and withdraws my vote (disabled at the flag limit; shows "Noped" when I already flagged it). Like/love also clear my flag on that game — after any decision my state is exactly one of ok / love / noped / none. Progress counter ("7 / 23"). **End of deck — or "Done" anytime — shows a session summary** (decision counts, loves left, links to `/vote` and `/backlog`) instead of a review screen. Empty deck → "you've seen every backlog game" + "Start over" (clears my swipes). |
+| `/games/$id` | **Pitch page**: title, status badge, trailer embed, screenshot gallery (lightbox optional, thumbs → full file), pitch text, like/love controls, nope toggle, score + breakdown, "Who voted" list (name + ♥/like). |
+| `/swipe` | **Tinder mode**: full-screen card per unswiped backlog game — cover/screenshots (tap-through gallery), trailer embed (click-to-play), title (links to the detail page), RAWG details link, pitch, current score — in the canonical two-tier order. Four decisions per card, applied immediately via `applySwipeDecision`: **like** (right swipe / → / button) casts a like (downgrading an existing love), **pass** (left swipe / ← / button) withdraws my vote, **love** (button / ↑) casts a love (disabled at the love limit), **nope** (button / ↓) flags the game and withdraws my vote (disabled at the flag limit; shows "Noped" when I already flagged it). Like/love also clear my flag on that game — after any decision my state is exactly one of like / love / noped / none. Progress counter ("7 / 23"). **End of deck — or "Done" anytime — shows a session summary** (decision counts, loves left, links to `/vote` and `/backlog`) instead of a review screen. Empty deck → "you've seen every backlog game" + "Start over" (clears my swipes). |
 | `/finished` | List of finished games with dates played and days spent per game. Header stats: games finished, total playing days (Σ finished−startedAt, where `startedAt` is the pick confirmation). |
 | `/settings` | My name (editable), logout. Admin: member list, invite + reserved re-invite management (create → copyable link, used/expired state, clear expired). |
 | `/join/$token` | Name picker (see §5.1). |
@@ -794,7 +798,7 @@ Conventions (all agents must follow):
 **`src/lib/config.ts` is the only authoritative source for domain constants**;
 do not duplicate or hardcode their values elsewhere. It currently defines:
 
-- Voting: love limit 2 per member per round, love weight 2 (an ok is 1),
+- Voting: love limit 2 per member per round, love weight 2 (a like is 1),
   heat divisor 2, 2-flag member limit and 2-flag block threshold; invite TTL
   7 days and session TTL 30 days.
 - Media/import: 30 screenshot rows per game, 15 MiB per imported source image,

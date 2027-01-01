@@ -80,7 +80,7 @@ export function VotingVoteControls({
               : "rounded-md px-2.5 py-1 text-xs font-semibold text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-40"
           }
         >
-          Ok
+          Like
         </motion.button>
         <span className="relative inline-flex">
           <motion.button

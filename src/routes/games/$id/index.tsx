@@ -149,7 +149,7 @@ function GameDetailPage() {
               <li key={voter.userId} className="flex items-center justify-between gap-3 text-sm">
                 <span className="text-zinc-300">{voter.name}</span>
                 <span className="font-semibold text-violet-300">
-                  {voter.level === "love" ? "♥" : "ok"}
+                  {voter.level === "love" ? "♥" : "like"}
                 </span>
               </li>
             ))}

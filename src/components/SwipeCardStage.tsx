@@ -252,7 +252,7 @@ export function SwipeCardStage({ card, pending, flying, onDecision }: SwipeCardS
           <p className="text-xs text-zinc-400">
             Your vote:{" "}
             <span className="font-semibold text-violet-300">
-              {card.myVote === "love" ? "♥" : card.myVote === "ok" ? "ok" : "—"}
+              {card.myVote === "love" ? "♥" : card.myVote === "ok" ? "like" : "—"}
             </span>
           </p>
         </div>
